@@ -1,0 +1,11 @@
+{
+  "name": "home-summaries",
+  "version": "0.1.0",
+  "description": "A device-first home dashboard for Home Assistant: home and area summaries, area cards and device cards.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --serve"
+  }
+}

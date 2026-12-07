@@ -1,0 +1,1888 @@
+// Home Summaries 0.1.0 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+// ---- src/00-ha-icons-art.js
+// Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 998742e): one two-tints drawing per device on a 48 grid.
+// Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
+(() => {
+const ART_CSS = `
+/* ---------- artwork: two tints ----------
+   Drawn on a 48 grid, always on a --panel background. Every shape is a body part unless it has a class:
+   acc    the main trait: solid, empties when off
+   mark   drawn on the accent, in the background colour (ln = open line, thin = no outline)
+   light  status lights and pictogram traits: solid, no outline
+   ln     open line (cord, bumper)
+   detail only at 72px and up (da = sits on the accent, ln = open line) */
+.art{--state:var(--ink);--l-line:var(--state);--l-fill:color-mix(in srgb,var(--state) 22%,var(--panel));--l-acc:var(--state);--l-mark:var(--panel);--l-light:var(--state);flex:none;display:block;overflow:visible}
+.art :where(rect,circle,path,polygon){fill:var(--l-fill);stroke:var(--l-line);stroke-width:2px;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.art .ln{fill:none}
+.art .acc{fill:var(--l-acc)}
+.art .acc.flush{stroke:none}
+.art .light{fill:var(--l-light);stroke:none}
+.art .slat{fill:var(--l-line);stroke:none}
+.art .mark{fill:var(--l-mark);stroke:var(--l-mark);stroke-width:1.5px;vector-effect:none}
+.art .mark.thin{stroke:none}
+.art .mark.ln{fill:none;stroke-width:2px;vector-effect:non-scaling-stroke}
+.art text{fill:var(--l-mark);font:600 9px system-ui;text-anchor:middle}
+.art .detail{display:none}
+.art.big .detail{display:inline;fill:var(--l-line);stroke:none}
+.art.big .detail.ln{fill:none;stroke:var(--l-line);stroke-width:1px}
+.art.big .detail.da{fill:var(--l-mark)}
+.art.big .detail.da.ln{fill:none;stroke:var(--l-mark)}
+/* Off: art() passes the lighter grey as --state; the accent empties. Unavailable: the off drawing at 40%. */
+.art.off{--l-acc:var(--panel);--l-mark:var(--l-line);--l-light:var(--l-line)}
+.art.unavail{opacity:.4}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+@media (prefers-reduced-motion:no-preference){.art:not(.off) .spin{animation:spin 2.4s linear infinite}}
+`;
+// The pictograms drawn inside the artwork: [filled, stroked]
+const GLYPHS = {"bell":["M6 14L6.13 14Q6 13.51 6 13L6 8Q6 6.81 6.46 5.7Q6.91 4.6 7.76 3.76Q8.6 2.91 9.7 2.46Q10.81 2 12 2Q13.19 2 14.3 2.46Q15.4 2.91 16.24 3.76Q17.09 4.6 17.54 5.7Q18 6.81 18 8L18 13Q18 13.51 17.87 14L18 14Q18.4 14 18.77 14.15Q19.13 14.3 19.41 14.59Q19.7 14.87 19.85 15.23Q20 15.6 20 16Q20 16.4 19.85 16.77Q19.7 17.13 19.41 17.41Q19.13 17.7 18.77 17.85Q18.4 18 18 18L6 18Q5.6 18 5.23 17.85Q4.87 17.7 4.59 17.41Q4.3 17.13 4.15 16.77Q4 16.4 4 16Q4 15.6 4.15 15.23Q4.3 14.87 4.59 14.59Q4.87 14.3 5.23 14.15Q5.6 14 6 14ZM11 20L13 20Q13.41 20 13.71 20.29Q14 20.59 14 21Q14 21.41 13.71 21.71Q13.41 22 13 22L11 22Q10.59 22 10.29 21.71Q10 21.41 10 21Q10 20.59 10.29 20.29Q10.59 20 11 20Z","M5 16L6 16L6 8Q6 5.51 7.76 3.76Q9.51 2 12 2Q14.49 2 16.24 3.76Q18 5.51 18 8L18 16L19 16Q19.41 16 19.71 16.29Q20 16.59 20 17Q20 17.41 19.71 17.71Q19.41 18 19 18L5 18Q4.59 18 4.29 17.71Q4 17.41 4 17Q4 16.59 4.29 16.29Q4.59 16 5 16ZM8 16L16 16L16 8Q16 4 12 4Q8 4 8 8ZM11 20L13 20Q13.41 20 13.71 20.29Q14 20.59 14 21Q14 21.41 13.71 21.71Q13.41 22 13 22L11 22Q10.59 22 10.29 21.71Q10 21.41 10 21Q10 20.59 10.29 20.29Q10.59 20 11 20Z"],"fan":["M9.83 11L4.17 11Q3.77 11 3.41 10.85Q3.04 10.7 2.76 10.41Q2.48 10.13 2.32 9.77Q2.17 9.4 2.17 9Q2.17 8.66 2.29 8.33Q2.33 8.21 2.38 8.09Q2.76 7.17 3.46 6.46Q4.17 5.76 5.09 5.38Q6.01 5 7 5Q7.99 5 8.91 5.38Q9.83 5.76 10.54 6.46Q11.24 7.17 11.62 8.09Q11.67 8.21 11.71 8.33Q11.85 8.71 11.83 9.1Q11.81 9.5 11.63 9.86Q11.59 9.96 11.53 10.06Q11.76 10 12 10Q12.4 10 12.77 10.15Q12.92 10.22 13.06 10.3Q13 10.07 13 9.83L13 4.17Q13 3.77 13.15 3.41Q13.3 3.04 13.59 2.76Q13.87 2.48 14.23 2.32Q14.6 2.17 15 2.17Q15.34 2.17 15.67 2.29Q15.79 2.33 15.91 2.38Q16.83 2.76 17.54 3.46Q18.24 4.17 18.62 5.09Q19 6.01 19 7Q19 7.99 18.62 8.91Q18.24 9.83 17.54 10.54Q16.83 11.24 15.91 11.62Q15.79 11.67 15.67 11.71Q15.29 11.85 14.9 11.83Q14.5 11.81 14.14 11.63Q14.04 11.59 13.94 11.53Q14 11.76 14 12Q14 12.4 13.85 12.77Q13.78 12.92 13.7 13.06Q13.93 13 14.17 13L19.83 13Q20.23 13 20.59 13.15Q20.96 13.3 21.24 13.59Q21.52 13.87 21.68 14.23Q21.83 14.6 21.83 15Q21.83 15.34 21.71 15.67Q21.67 15.79 21.62 15.91Q21.24 16.83 20.54 17.54Q19.83 18.24 18.91 18.62Q17.99 19 17 19Q16.01 19 15.09 18.62Q14.17 18.24 13.46 17.54Q12.76 16.83 12.38 15.91Q12.33 15.79 12.29 15.67Q12.15 15.29 12.17 14.9Q12.19 14.5 12.37 14.14Q12.41 14.04 12.47 13.94Q12.24 14 12 14Q11.6 14 11.23 13.85Q11.08 13.78 10.94 13.7Q11 13.93 11 14.17L11 19.83Q11 20.23 10.85 20.59Q10.7 20.96 10.41 21.24Q10.13 21.52 9.77 21.68Q9.4 21.83 9 21.83Q8.66 21.83 8.33 21.71Q8.21 21.67 8.09 21.62Q7.17 21.24 6.46 20.54Q5.76 19.83 5.38 18.91Q5 17.99 5 17Q5 16.01 5.38 15.09Q5.76 14.17 6.46 13.46Q7.17 12.76 8.09 12.38Q8.21 12.33 8.33 12.29Q8.71 12.15 9.1 12.17Q9.5 12.19 9.86 12.37Q9.96 12.41 10.06 12.47Q10 12.24 10 12Q10 11.6 10.15 11.23Q10.22 11.08 10.3 10.94Q10.07 11 9.83 11Z","M22 14Q22 16.07 20.54 17.54Q19.07 19 17 19Q14.93 19 13.46 17.54Q12 16.07 12 14Q11.41 14 11 13.83L11 21Q11 21.41 10.71 21.71Q10.41 22 10 22Q7.93 22 6.46 20.54Q5 19.07 5 17Q5 14.93 6.46 13.46Q7.93 12 10 12Q10 11.41 10.17 11L3 11Q2.59 11 2.29 10.71Q2 10.41 2 10Q2 7.93 3.46 6.46Q4.93 5 7 5Q9.07 5 10.54 6.46Q12 7.93 12 10Q12.59 10 13 10.17L13 3Q13 2.59 13.29 2.29Q13.59 2 14 2Q16.07 2 17.54 3.46Q19 4.93 19 7Q19 9.07 17.54 10.54Q16.07 12 14 12Q14 12.59 13.83 13L21 13Q21.41 13 21.71 13.29Q22 13.59 22 14ZM15 4.1L15 9.9Q17 9.45 17 7Q17 4.55 15 4.1ZM4.1 9L9.9 9Q9.45 7 7 7Q4.55 7 4.1 9ZM9 19.9L9 14.1Q7 14.55 7 17Q7 19.45 9 19.9ZM19.9 15L14.1 15Q14.55 17 17 17Q19.45 17 19.9 15Z"],"fire":["M13.34 4.86L16.83 10.44Q17.24 10.99 17.51 11.63Q17.79 12.28 17.91 12.98Q18.03 13.69 17.99 14.4Q17.94 15.11 17.73 15.79Q17.51 16.47 17.15 17.08Q16.78 17.69 16.28 18.2Q15.78 18.71 15.18 19.09Q14.57 19.47 13.9 19.69Q13.22 19.92 12.51 19.98Q11.8 20.04 11.1 19.93Q10.39 19.82 9.73 19.55Q9.07 19.28 8.49 18.87Q7.91 18.45 7.45 17.91Q6.98 17.37 6.66 16.73Q6.33 16.1 6.17 15.41Q6.02 14.78 6 14.14Q6 13.92 6.04 13.7L6.65 10.64Q6.73 10.25 6.95 9.92Q7.17 9.58 7.5 9.36Q7.84 9.14 8.23 9.07Q8.62 8.99 9.01 9.07Q9.12 9.09 9.23 9.12L9.66 5.67Q9.71 5.27 9.9 4.93Q10.1 4.58 10.42 4.34Q10.73 4.09 11.11 3.99Q11.5 3.88 11.89 3.93Q12.84 4.05 13.34 4.86ZM14 16Q14 15.6 13.85 15.23Q13.7 14.87 13.41 14.59Q13.13 14.3 12.77 14.15Q12.4 14 12 14Q11.6 14 11.23 14.15Q10.87 14.3 10.59 14.59Q10.3 14.87 10.15 15.23Q10 15.6 10 16Q10 16.4 10.15 16.77Q10.3 17.13 10.59 17.41Q10.87 17.7 11.23 17.85Q11.6 18 12 18Q12.4 18 12.77 17.85Q13.13 17.7 13.41 17.41Q13.7 17.13 13.85 16.77Q14 16.4 14 16Z","M11.85 2.47L16.83 10.44Q18.64 12.88 17.73 15.79Q16.81 18.72 13.9 19.69Q10.98 20.66 8.49 18.87Q6 17.07 6 14Q6 13.9 6.02 13.8L7.02 8.8Q7.1 8.4 7.45 8.17Q7.79 7.94 8.2 8.02Q8.49 8.08 8.71 8.29L9.26 8.85L10.01 2.88Q10.06 2.46 10.39 2.21Q10.71 1.96 11.12 2.01Q11.6 2.07 11.85 2.47ZM11.64 5.92L10.99 11.12Q10.95 11.46 10.71 11.71Q10.41 12 10 12Q9.59 12 9.29 11.71L8.61 11.03L8 14.09Q8.04 16.08 9.66 17.24Q11.32 18.44 13.26 17.79Q15.21 17.15 15.82 15.19Q16.43 13.24 15.2 11.6Q15.17 11.57 15.15 11.53Z"],"hub":["M16 12Q16 12.8 15.7 13.53Q15.59 13.79 15.45 14.03L18.48 17.07Q18.73 17 19 17Q19.4 17 19.77 17.15Q20.13 17.3 20.41 17.59Q20.7 17.87 20.85 18.23Q21 18.6 21 19Q21 19.4 20.85 19.77Q20.7 20.13 20.41 20.41Q20.13 20.7 19.77 20.85Q19.4 21 19 21Q18.6 21 18.23 20.85Q17.87 20.7 17.59 20.41Q17.3 20.13 17.15 19.77Q17 19.4 17 19Q17 18.73 17.07 18.48L14.03 15.45Q13.79 15.59 13.53 15.7Q12.8 16 12 16Q11.2 16 10.47 15.7Q10.21 15.59 9.97 15.45L6.93 18.48Q7 18.73 7 19Q7 19.4 6.85 19.77Q6.7 20.13 6.41 20.41Q6.13 20.7 5.77 20.85Q5.4 21 5 21Q4.6 21 4.23 20.85Q3.87 20.7 3.59 20.41Q3.3 20.13 3.15 19.77Q3 19.4 3 19Q3 18.6 3.15 18.23Q3.3 17.87 3.59 17.59Q3.87 17.3 4.23 17.15Q4.6 17 5 17Q5.27 17 5.52 17.07L8.55 14.03Q8.41 13.79 8.3 13.53Q8 12.8 8 12Q8 11.2 8.3 10.47Q8.41 10.21 8.55 9.97L5.52 6.93Q5.27 7 5 7Q4.6 7 4.23 6.85Q3.87 6.7 3.59 6.41Q3.3 6.13 3.15 5.77Q3 5.4 3 5Q3 4.6 3.15 4.23Q3.3 3.87 3.59 3.59Q3.87 3.3 4.23 3.15Q4.6 3 5 3Q5.4 3 5.77 3.15Q6.13 3.3 6.41 3.59Q6.7 3.87 6.85 4.23Q7 4.6 7 5Q7 5.27 6.93 5.52L9.97 8.55Q10.21 8.41 10.47 8.3Q11.2 8 12 8Q12.8 8 13.53 8.3Q13.79 8.41 14.03 8.55L17.07 5.52Q17 5.27 17 5Q17 4.6 17.15 4.23Q17.3 3.87 17.59 3.59Q17.87 3.3 18.23 3.15Q18.6 3 19 3Q19.4 3 19.77 3.15Q20.13 3.3 20.41 3.59Q20.7 3.87 20.85 4.23Q21 4.6 21 5Q21 5.4 20.85 5.77Q20.7 6.13 20.41 6.41Q20.13 6.7 19.77 6.85Q19.4 7 19 7Q18.73 7 18.48 6.93L15.45 9.97Q15.59 10.21 15.7 10.47Q16 11.2 16 12Z","M16 12Q16 13.3 15.58 14.18Q15.64 14.23 15.71 14.29L18.48 17.07Q18.73 17 19 17Q19.4 17 19.77 17.15Q20.13 17.3 20.41 17.59Q20.7 17.87 20.85 18.23Q21 18.6 21 19Q21 19.4 20.85 19.77Q20.7 20.13 20.41 20.41Q20.13 20.7 19.77 20.85Q19.4 21 19 21Q18.6 21 18.23 20.85Q17.87 20.7 17.59 20.41Q17.3 20.13 17.15 19.77Q17 19.4 17 19Q17 18.73 17.07 18.48L14.29 15.71Q14.23 15.64 14.18 15.58Q13.3 16 12 16Q10.7 16 9.82 15.58Q9.77 15.64 9.71 15.71L6.93 18.48Q7 18.73 7 19Q7 19.4 6.85 19.77Q6.7 20.13 6.41 20.41Q6.13 20.7 5.77 20.85Q5.4 21 5 21Q4.6 21 4.23 20.85Q3.87 20.7 3.59 20.41Q3.3 20.13 3.15 19.77Q3 19.4 3 19Q3 18.6 3.15 18.23Q3.3 17.87 3.59 17.59Q3.87 17.3 4.23 17.15Q4.6 17 5 17Q5.27 17 5.52 17.07L8.29 14.29Q8.36 14.23 8.42 14.18Q8 13.3 8 12Q8 10.7 8.42 9.82Q8.36 9.77 8.29 9.71L5.52 6.93Q5.27 7 5 7Q4.6 7 4.23 6.85Q3.87 6.7 3.59 6.41Q3.3 6.13 3.15 5.77Q3 5.4 3 5Q3 4.6 3.15 4.23Q3.3 3.87 3.59 3.59Q3.87 3.3 4.23 3.15Q4.6 3 5 3Q5.4 3 5.77 3.15Q6.13 3.3 6.41 3.59Q6.7 3.87 6.85 4.23Q7 4.6 7 5Q7 5.27 6.93 5.52L9.71 8.29Q9.77 8.36 9.82 8.42Q10.7 8 12 8Q13.3 8 14.18 8.42Q14.23 8.36 14.29 8.29L17.07 5.52Q17 5.27 17 5Q17 4.6 17.15 4.23Q17.3 3.87 17.59 3.59Q17.87 3.3 18.23 3.15Q18.6 3 19 3Q19.4 3 19.77 3.15Q20.13 3.3 20.41 3.59Q20.7 3.87 20.85 4.23Q21 4.6 21 5Q21 5.4 20.85 5.77Q20.7 6.13 20.41 6.41Q20.13 6.7 19.77 6.85Q19.4 7 19 7Q18.73 7 18.48 6.93L15.71 9.71Q15.64 9.77 15.58 9.82Q16 10.7 16 12ZM14 12Q14 10 12 10Q10 10 10 12Q10 14 12 14Q14 14 14 12Z"],"lightning-bolt":["M12.16 2.46Q12.45 2 13 2Q13.41 2 13.71 2.29Q14 2.59 14 3L14 9L18 9Q18.29 9 18.54 9.16Q18.89 9.38 18.98 9.78Q19.07 10.19 18.84 10.54L11.84 21.54Q11.55 22 11 22Q10.59 22 10.29 21.71Q10 21.41 10 21L10 15L6 15Q5.71 15 5.46 14.84Q5.11 14.62 5.02 14.22Q4.93 13.81 5.16 13.46Z","M12.16 2.46Q12.45 2 13 2Q13.41 2 13.71 2.29Q14 2.59 14 3L14 9L18 9Q18.29 9 18.54 9.16Q18.89 9.38 18.98 9.78Q19.07 10.19 18.84 10.54L11.84 21.54Q11.55 22 11 22Q10.59 22 10.29 21.71Q10 21.41 10 21L10 15L6 15Q5.71 15 5.46 14.84Q5.11 14.62 5.02 14.22Q4.93 13.81 5.16 13.46ZM12 6.43L7.82 13L11 13Q11.41 13 11.71 13.29Q12 13.59 12 14L12 17.57L16.18 11L13 11Q12.59 11 12.29 10.71Q12 10.41 12 10Z"],"molecule-co2":["M8 11L10.27 11Q10.4 10.77 10.59 10.59Q10.87 10.3 11.23 10.15Q11.6 10 12 10Q12.4 10 12.77 10.15Q13.13 10.3 13.41 10.59Q13.6 10.77 13.73 11L16 11Q16.09 11 16.17 11.01Q16.2 10.93 16.23 10.85Q16.46 10.3 16.88 9.88Q17.3 9.46 17.85 9.23Q18.4 9 19 9Q19.6 9 20.15 9.23Q20.7 9.46 21.12 9.88Q21.54 10.3 21.77 10.85Q22 11.4 22 12Q22 12.6 21.77 13.15Q21.54 13.7 21.12 14.12Q20.7 14.54 20.15 14.77Q19.6 15 19 15Q18.4 15 17.85 14.77Q17.3 14.54 16.88 14.12Q16.46 13.7 16.23 13.15Q16.2 13.07 16.17 12.99Q16.09 13 16 13L13.73 13Q13.6 13.23 13.41 13.41Q13.13 13.7 12.77 13.85Q12.4 14 12 14Q11.6 14 11.23 13.85Q10.87 13.7 10.59 13.41Q10.4 13.23 10.27 13L8 13Q7.91 13 7.83 12.99Q7.8 13.07 7.77 13.15Q7.54 13.7 7.12 14.12Q6.7 14.54 6.15 14.77Q5.6 15 5 15Q4.4 15 3.85 14.77Q3.3 14.54 2.88 14.12Q2.46 13.7 2.23 13.15Q2 12.6 2 12Q2 11.4 2.23 10.85Q2.46 10.3 2.88 9.88Q3.3 9.46 3.85 9.23Q4.4 9 5 9Q5.6 9 6.15 9.23Q6.7 9.46 7.12 9.88Q7.54 10.3 7.77 10.85Q7.8 10.93 7.83 11.01Q7.91 11 8 11ZM20 12Q20 11.59 19.71 11.29Q19.41 11 19 11Q18.59 11 18.29 11.29Q18 11.59 18 12Q18 12.41 18.29 12.71Q18.59 13 19 13Q19.41 13 19.71 12.71Q20 12.41 20 12ZM6 12Q6 11.59 5.71 11.29Q5.41 11 5 11Q4.59 11 4.29 11.29Q4 11.59 4 12Q4 12.41 4.29 12.71Q4.59 13 5 13Q5.41 13 5.71 12.71Q6 12.41 6 12Z","M8 11L10.27 11Q10.4 10.77 10.59 10.59Q10.87 10.3 11.23 10.15Q11.6 10 12 10Q12.4 10 12.77 10.15Q13.13 10.3 13.41 10.59Q13.6 10.77 13.73 11L16 11Q16.05 11 16.1 11Q16.55 9 19 9Q22 9 22 12Q22 15 19 15Q16.55 15 16.1 13Q16.05 13 16 13L13.73 13Q13.6 13.23 13.41 13.41Q13.13 13.7 12.77 13.85Q12.4 14 12 14Q11.6 14 11.23 13.85Q10.87 13.7 10.59 13.41Q10.4 13.23 10.27 13L8 13Q7.95 13 7.9 13Q7.45 15 5 15Q2 15 2 12Q2 9 5 9Q7.45 9 7.9 11Q7.95 11 8 11ZM6 12Q6 11 5 11Q4 11 4 12Q4 13 5 13Q6 13 6 12ZM20 12Q20 11 19 11Q18 11 18 12Q18 13 19 13Q20 13 20 12Z"],"play":["M7 6Q7 5.45 7.29 4.97Q7.49 4.63 7.81 4.39Q8.13 4.16 8.51 4.06Q8.9 3.96 9.29 4.02Q9.69 4.08 10.03 4.29L20.03 10.29Q20.46 10.54 20.71 10.97Q20.92 11.31 20.98 11.71Q21.04 12.1 20.94 12.49Q20.84 12.87 20.61 13.19Q20.37 13.51 20.03 13.71L10.03 19.71Q9.55 20 9 20Q8.6 20 8.23 19.85Q7.87 19.7 7.59 19.41Q7.3 19.13 7.15 18.77Q7 18.4 7 18Z","M7 5Q7 4.73 7.14 4.5Q7.34 4.14 7.75 4.03Q8.15 3.93 8.5 4.14L20.5 11.14Q20.73 11.27 20.86 11.5Q21.07 11.85 20.97 12.25Q20.86 12.66 20.5 12.86L8.5 19.86Q8.27 20 8 20Q7.59 20 7.29 19.71Q7 19.41 7 19ZM9 6.74L9 17.26L18.02 12Z"]};
+const glyph = (n, x, y, s, cls = 'mark thin', variant = 0) => `<svg x="${x}" y="${y}" width="${s}" height="${s}" viewBox="0 0 24 24"><path class="${cls}" d="${GLYPHS[n][variant]}"/></svg>`;
+const spin = (cx, cy, g) => `<g class="spin" style="transform-origin:${cx}px ${cy}px">${g}</g>`;
+const each = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+
+// A device takes the colour of its primary entity's domain, so every light is amber and every media player blue:
+// the colour says what the device's main entity is, not which device it is. Domains (with a device class where
+// it changes the colour) without a colour in Home Assistant yet are placeholders.
+const DOMAIN = { light:'#ffb020', switch:'#f0a020', fan:'#12a5bd', climate:'#ff7a1a', cover:'#926bc7', lock:'#43a047',
+  media_player:'#3d7be0', vacuum:'#1e9e8e', camera:'#546fd6', 'binary_sensor.motion':'#7e57c2', 'binary_sensor.smoke':'#e53935',
+  'event.doorbell':'#7e57c2', 'sensor.co2':'#43a047', 'sensor.energy':'#f0a020', 'sensor.program':'#0b97d6', hub:'#2e9f6b' };
+// Off is a light grey: the text colour mixed into the panel, so it follows the theme.
+const OFF = 'color-mix(in srgb,var(--ink) 40%,var(--panel))';
+// Each drawing lists its shapes back to front on a 48 grid. Classes are explained in the stylesheet.
+const DEVICES = {
+  fan: { name:'Fan', domain:'fan', trait:'Blades', rule:'one fan entity', main:['fan','Fan'], ents:[['fan-speed-2','Speed'],['arrow-oscillating','Oscillation'],['thermometer','Temperature'],['air-filter','Filter']], draw: st =>
+      `<rect x="22" y="33" width="4" height="9" rx="1"/><rect x="13" y="40" width="22" height="4" rx="2"/>`
+    + `<circle cx="24" cy="19" r="16"/>`
+    // The blades are the fan pictogram: filled when on, stroked when off.
+    + spin(24, 19, glyph('fan', 10, 5, 28, 'light', st.off ? 1 : 0)) },
+  air: { name:'Air quality monitor', domain:'sensor.co2', trait:'Display', rule:'CO₂ + temperature + humidity sensors', main:['molecule-co2','CO₂'], ents:[['thermometer','Temperature'],['water-percent','Humidity'],['blur','PM2.5'],['battery-80','Battery']], draw: () =>
+      `<rect x="11" y="3" width="26" height="41" rx="7"/>`
+    + `<rect class="acc" x="15" y="21" width="18" height="17" rx="3"/>` + glyph('molecule-co2', 18, 22.5, 12)
+    + `<rect class="detail da" x="18" y="34.5" width="12" height="1.5" rx=".75" opacity=".3"/><rect class="detail da" x="18" y="34.5" width="4" height="1.5" rx=".75"/>`
+    + `<rect class="light" x="19" y="40" width="10" height="1.5" rx=".75"/>` },
+  thermostat: { name:'Thermostat', domain:'climate', trait:'Dial', rule:'one climate entity, wall mounted', main:['thermostat','Climate'], ents:[['thermometer','Temperature'],['water-percent','Humidity'],['fire','Heating']], draw: st =>
+      `<circle cx="24" cy="24" r="20"/><circle class="acc flush" cx="24" cy="24" r="16"/>`
+    + `<path class="detail da ln" d="M14.81 33.19A13 13 0 1 1 33.19 33.19" stroke-opacity=".3"/>`
+    + `<path class="mark ln" d="M14.81 33.19A13 13 0 1 1 33.19 33.19" pathLength="100" stroke-dasharray="${st.f ?? 62} 100"/>`
+    + glyph('fire', 20, 13, 8) + `<text class="detail da" x="24" y="31">${st.t ?? 21}°</text>` },  // st.t: the target, st.f: how far round the arc it is, 0 to 100
+  plug: { name:'Smart plug', domain:'switch', trait:'Socket', rule:'switch + power + energy sensors', main:['power-plug','Switch'], ents:[['flash','Power'],['lightning-bolt','Energy'],['current-ac','Current']], draw: () =>
+      `<rect x="6" y="6" width="36" height="36" rx="10"/><circle class="acc" cx="24" cy="24" r="11.5"/>`
+    + `<circle class="mark" cx="19.5" cy="24" r="2"/><circle class="mark" cx="28.5" cy="24" r="2"/>`
+    + `<rect class="detail da" x="22" y="13.2" width="4" height="1.8" rx=".9"/><rect class="detail da" x="22" y="33" width="4" height="1.8" rx=".9"/>`
+    + `<circle class="light" cx="36" cy="12" r="1.5"/>` },
+  blind: { name:'Window blind', domain:'cover', trait:'Slats', rule:'one cover entity, device class blind', main:['blinds-horizontal','Cover'], ents:[['battery-80','Battery']], draw: st => {
+      // st.pos: how far it is open, 0 to 100, as the more info dialog drags it; otherwise open when on
+      const p = (st.pos ?? (st.off ? 0 : 100)) / 100, n = Math.round(11 - 6 * p), step = 2.85 - .65 * p, yb = 10 + n * step + .4;
+      return `<rect x="5" y="5" width="38" height="39" rx="3"/>`
+        + each(n, i => `<rect class="slat" x="9" y="${10 + i * step}" width="30" height="${2.2 - p}" rx=".6"/>`)
+        + `<path class="detail ln" d="M15 9V${yb}M33 9V${yb}"/><rect class="light" x="8" y="${yb}" width="32" height="2.4" rx="1.2"/>`
+        + `<rect x="6" y="6" width="36" height="4" rx="2"/>`;
+    } },
+  lock: { name:'Smart lock', domain:'lock', trait:'Thumb turn', rule:'one lock entity + battery', main:['lock','Lock'], ents:[['door-closed','Door'],['battery-80','Battery'],['alert-circle','Jammed']], draw: () =>
+      `<rect x="14" y="3" width="20" height="42" rx="5"/><rect class="light" x="21" y="6" width="6" height="1.2" rx=".6"/>`
+    + `<rect x="23" y="33.2" width="18" height="3.6" rx="1.8"/><circle class="acc" cx="24" cy="35" r="5"/>` },
+  bulb: { name:'Smart bulb', domain:'light', trait:'Glass', rule:'one light entity', main:['lightbulb','Light'], ents:[['palette','Colour'],['wifi-strength-3','Signal']], draw: () =>
+      `<path class="acc" d="M24 5A13 13 0 0 1 31 29L30 33H18L17 29A13 13 0 0 1 24 5Z"/><rect x="17" y="32" width="14" height="4" rx="1.5"/>`
+    + `<rect class="detail" x="19" y="37" width="10" height="2.5" rx="1.25"/><rect class="detail" x="21" y="41" width="6" height="2.5" rx="1.25"/>` },
+  lamp: { name:'Floor lamp', domain:'light', trait:'Shade', rule:'one light entity, floor lamp', main:['lightbulb','Light'], ents:[['flash','Power']], draw: () =>
+      `<rect x="15" y="40" width="18" height="4" rx="2"/><rect x="22.75" y="19" width="2.5" height="22" rx="1"/>`
+    + `<path class="detail ln" d="M31 19.5V26"/><circle class="detail" cx="31" cy="27" r="1"/>`
+    + `<polygon class="acc" points="16,5 32,5 37.5,19.5 10.5,19.5"/>` },
+  pendant: { name:'Pendant light', domain:'light', trait:'Bulb', rule:'one light entity, ceiling', main:['lightbulb','Light'], ents:[], draw: () =>
+      `<path class="ln" d="M24 4V11"/><rect x="19" y="2" width="10" height="3" rx="1.5"/>`
+    + `<circle class="acc" cx="24" cy="33" r="6"/><rect x="21" y="10" width="6" height="4" rx="1"/>`
+    + `<polygon points="20,14 28,14 40,31 8,31"/>` },
+  motion: { name:'Motion sensor', domain:'binary_sensor.motion', trait:'Lens', rule:'binary sensor, device class motion', main:['motion-sensor','Motion'], ents:[['brightness-6','Illuminance'],['battery-80','Battery']], draw: () =>
+      `<rect x="11" y="24" width="26" height="16" rx="5"/><rect x="18" y="39" width="12" height="5" rx="1.5"/>`
+    + `<circle class="light" cx="24" cy="34" r="1.3"/><path class="acc" d="M12 26A12 12 0 0 1 36 26Z"/>`
+    + `<path class="detail da ln" d="M16 26A8 8 0 0 1 32 26M20 26A4 4 0 0 1 28 26M24 14V26"/>` },
+  speaker: { name:'Smart speaker', domain:'media_player', trait:'Driver', rule:'media player, device class speaker', main:['speaker','Media player'], ents:[['volume-high','Volume']], draw: () =>
+      `<rect x="12" y="5" width="24" height="39" rx="8"/><rect class="light" x="18" y="10" width="12" height="1.5" rx=".75"/>`
+    + `<circle class="detail" cx="24" cy="17" r="1.8"/><circle class="acc" cx="24" cy="30" r="7"/><circle class="detail da" cx="24" cy="30" r="2.2"/>` },
+  vacuum: { name:'Robot vacuum', domain:'vacuum', trait:'Turret', rule:'one vacuum entity', main:['robot-vacuum','Vacuum'], ents:[['battery-80','Battery'],['water','Mop intensity']], draw: () =>
+      // The side brush sits under the body at the front left: only its bristle tips show past the edge, and it spins while it cleans.
+      spin(11, 14, `<path class="ln" d="M11 14V4M11 14L19.66 19M11 14L2.34 19"/>`)
+    + `<circle cx="24" cy="24" r="20"/><path class="ln" d="M6.62 17.67A18.5 18.5 0 0 1 41.38 17.67"/>`
+    + `<path class="detail ln" d="M11 32H37"/><circle class="acc" cx="24" cy="15" r="4.5"/>` },
+  camera: { name:'Security camera', domain:'camera', trait:'Lens', rule:'camera entity', main:['cctv','Camera'], ents:[['motion-sensor','Motion'],['account','Person'],['record-rec','Recording']], draw: () =>
+      `<path class="ln" d="M30 27V36H40"/><rect x="38" y="30" width="5" height="12" rx="1.5"/>`
+    + `<rect x="9" y="11" width="31" height="16" rx="6"/><path class="detail ln" d="M14 15H36"/>`
+    + `<circle class="light" cx="34" cy="22" r="1.3"/><rect class="acc" x="5" y="10" width="9" height="18" rx="3"/>` },
+  doorbell: { name:'Video doorbell', domain:'event.doorbell', trait:'Button', rule:'event entity, device class doorbell', main:['doorbell','Doorbell'], ents:[['doorbell-video','Camera'],['motion-sensor','Motion'],['battery-80','Battery']], draw: () =>
+      `<rect x="15" y="3" width="18" height="42" rx="9"/><circle cx="24" cy="14" r="5.5"/><circle class="light" cx="24" cy="14" r="2"/>`
+    + `<circle class="acc" cx="24" cy="32" r="6.5"/>` + glyph('bell', 19.5, 27.5, 9) },
+  smoke: { name:'Smoke alarm', domain:'binary_sensor.smoke', trait:'Vents', rule:'binary sensor, device class smoke', main:['smoke-detector','Smoke'], ents:[['thermometer','Temperature'],['battery-80','Battery'],['alert-circle','Fault']], draw: () =>
+      `<rect x="7" y="5" width="34" height="5" rx="2"/><path d="M9 10H39V28A8 8 0 0 1 31 36H17A8 8 0 0 1 9 28Z"/>`
+    + `<rect class="acc flush" x="10.25" y="15" width="27.5" height="8" rx="1"/>`
+    + each(6, i => `<rect class="mark thin" x="${13.6 + i * 4}" y="17" width="1.6" height="4" rx=".8"/>`)
+    + `<circle class="light" cx="24" cy="29.5" r="1.4"/>` },
+  tv: { name:'TV', domain:'media_player', trait:'Screen', rule:'media player, device class tv', main:['television','Media player'], ents:[['volume-high','Volume'],['remote-tv','Remote']], draw: st =>
+      `<rect x="21" y="34" width="6" height="5" rx="1"/><rect x="14" y="38" width="20" height="4" rx="2"/>`
+    + `<rect x="3" y="7" width="42" height="28" rx="4"/><rect class="acc flush" x="6.25" y="10.25" width="35.5" height="21.5" rx="1.5"/>`
+    + (st.off ? '' : glyph('play', 18, 15, 12)) + `<circle class="detail" cx="24" cy="33.2" r=".7"/>` },
+  washer: { name:'Washing machine', domain:'sensor.program', trait:'Door', rule:'program + time left sensors', main:['washing-machine','Program'], ents:[['timer-sand','Time left'],['lock','Door lock'],['flash','Power']], draw: () =>
+      `<rect x="8" y="3" width="32" height="42" rx="5"/><path class="ln" d="M8 12H40"/>`
+    + `<rect class="light" x="12" y="6.5" width="10" height="2.5" rx="1.25"/>`
+    + `<circle class="acc" cx="24" cy="28" r="11"/><circle class="mark ln" cx="24" cy="28" r="6.5"/>` },
+  purifier: { name:'Air purifier', domain:'fan', trait:'Fan', rule:'fan entity + PM2.5 sensor', main:['air-purifier','Fan'], ents:[['blur','PM2.5'],['air-filter','Filter'],['fan-speed-2','Speed']], draw: st =>
+      `<rect x="11" y="3" width="26" height="42" rx="7"/>`
+    + `<rect class="light" x="19" y="9" width="10" height="1.5" rx=".75"/>`
+    + `<circle class="acc" cx="24" cy="29" r="10"/>` + spin(24, 29, glyph('fan', 15, 20, 18, 'mark thin', st.off ? 1 : 0)) },
+  meter: { name:'Energy meter', domain:'sensor.energy', trait:'Bolt', rule:'energy + power sensors, no switch', main:['lightning-bolt','Energy'], ents:[['flash','Power'],['current-ac','Current'],['sine-wave','Voltage']], noOff:true, draw: () =>
+      `<rect x="13" y="36" width="5" height="8" rx="1.5"/><rect x="30" y="36" width="5" height="8" rx="1.5"/>`
+    + `<circle cx="24" cy="21" r="18"/><rect class="detail ln" x="18" y="30.5" width="12" height="3.5" rx="1"/>`
+    + glyph('lightning-bolt', 14, 8, 20, 'acc') },
+  hub: { name:'Hub', domain:'hub', trait:'Radio', rule:'parent of other devices (via_device)', main:['hub','Hub'], ents:[['zigbee','Zigbee'],['wifi','Network'],['update','Firmware']], noOff:true, draw: () =>
+      `<path class="ln" d="M36 22V9"/><circle class="light" cx="36" cy="8" r="2"/>`
+    + `<rect x="4" y="22" width="40" height="18" rx="6"/><rect x="9" y="39" width="6" height="3" rx="1"/><rect x="33" y="39" width="6" height="3" rx="1"/>`
+    + `<circle class="acc" cx="15" cy="31" r="6"/>` + glyph('hub', 10.5, 26.5, 9) },
+};
+
+
+// size 48+: the drawing; color: the state colour (Home Assistant's); st: { off, unavail, pos }
+const art = (k, size = 48, st = {}, color) => `<svg class="art${st.off ? ' off' : ''}${size >= 72 ? ' big' : ''}${st.unavail ? ' unavail' : ''}" width="${size}" height="${size}" viewBox="0 0 48 48" style="--state:${st.off ? OFF : (color || DOMAIN[DEVICES[k].domain])}" aria-hidden="true">${DEVICES[k].draw(st)}</svg>`;
+window.HAI_ART = { css: ART_CSS, devices: DEVICES, art };
+window.dispatchEvent(new Event("hai-art-ready"));
+})();
+
+// ---- src/01-shared.js
+// Prototype font: Geist, loaded once into the page so every card and dialog here can use it.
+const HSC_FONT = "'Geist', var(--ha-font-family-body, Roboto), sans-serif";
+if (!document.getElementById("hsc-geist")) {
+  const l = document.createElement("link");
+  l.id = "hsc-geist"; l.rel = "stylesheet";
+  l.href = "https://fonts.googleapis.com/css2?family=Geist:wght@300..700&display=swap";
+  document.head.appendChild(l);
+}
+// Home summary + area summary cards (prototype, OHF UX exploration)
+// home-summary-card: the Home summary bar (category over value)
+// area-summary-card: an area with its share of the summaries (state over count)
+
+const ICON = {
+  lights: "mdi:lightbulb", climate: "mdi:thermostat", security: "mdi:shield-check",
+  securityAlert: "mdi:shield-alert", media: "mdi:speaker", maintenance: "mdi:wrench",
+  energy: "mdi:flash", open: "mdi:door-open", unlocked: "mdi:lock-open-variant",
+  heating: "mdi:fire", cooling: "mdi:snowflake",
+};
+const COLOR = {
+  lights: "var(--state-light-active-color, #ffc107)",
+  climate: "var(--state-climate-heat-color, #ff8100)",
+  heating: "var(--state-climate-heat-color, #ff8100)",
+  cooling: "var(--state-climate-cool-color, #2b9af9)",
+  security: "var(--primary-color, #009ac7)",
+  open: "var(--primary-color, #009ac7)",
+  unlocked: "var(--state-lock-unlocked-color, #e45e65)",
+  media: "var(--state-media_player-active-color, #4da6ff)",
+  maintenance: "var(--secondary-text-color, #727272)",
+  energy: "var(--state-light-active-color, #ffc107)",
+};
+
+const domainOf = (id) => id.split(".", 1)[0];
+
+function entityArea(hass, entityId) {
+  const e = hass.entities && hass.entities[entityId];
+  if (!e) return null;
+  if (e.area_id) return e.area_id;
+  if (e.device_id && hass.devices && hass.devices[e.device_id]) return hass.devices[e.device_id].area_id || null;
+  return null;
+}
+
+// What is going on, per entity. Returns a summary key or null.
+function classify(hass, st) {
+  const id = st.entity_id;
+  const reg = hass.entities && hass.entities[id];
+  if (reg && reg.hidden) return null;
+  const domain = domainOf(id);
+  const cat = reg && reg.entity_category;
+  const dc = st.attributes.device_class;
+  if (domain === "light") {
+    if (cat) return null;
+    if (Array.isArray(st.attributes.entity_id)) return null; // light groups would double count
+    return st.state === "on" ? "lights" : null;
+  }
+  if (domain === "media_player") return !cat && st.state === "playing" ? "media" : null;
+  if (domain === "climate") {
+    const a = st.attributes.hvac_action;
+    if (a === "heating" || a === "preheating") return "heating";
+    if (a === "cooling") return "cooling";
+    return null;
+  }
+  if (domain === "lock") return ["unlocked", "open", "opening", "unlocking"].includes(st.state) ? "unlocked" : null;
+  if (domain === "binary_sensor") {
+    if (dc === "problem") return st.state === "on" ? "problem" : null;
+    if (cat) return null;
+    if (["door", "window", "garage_door", "opening"].includes(dc)) return st.state === "on" ? "open" : null;
+  }
+  return null;
+}
+
+function tally(hass) {
+  const home = {}, areas = {}, homeIds = {}, areaIds = {};
+  for (const st of Object.values(hass.states)) {
+    const k = classify(hass, st);
+    if (!k) continue;
+    home[k] = (home[k] || 0) + 1;
+    (homeIds[k] = homeIds[k] || []).push(st.entity_id);
+    const a = entityArea(hass, st.entity_id);
+    if (a) {
+      areas[a] = areas[a] || {}; areas[a][k] = (areas[a][k] || 0) + 1;
+      areaIds[a] = areaIds[a] || {}; (areaIds[a][k] = areaIds[a][k] || []).push(st.entity_id);
+    }
+  }
+  return { home, areas, homeIds, areaIds };
+}
+
+// A small list dialog: the entities behind a summary. One entity skips straight to its more-info.
+function openMoreInfo(host, entityId) {
+  host.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+}
+function openSummaryDialog(host, hass, title, subtitle, ids, color, icon) {
+  ids = (ids || []).filter((id) => hass.states[id]);
+  if (ids.length === 1) { openMoreInfo(host, ids[0]); return; }
+  const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
+  const root = document.createElement("hsc-dialog-root");
+  const sh = root.attachShadow({ mode: "open" });
+  const areaName = (id) => { const a = entityArea(hass, id); return a && hass.areas && hass.areas[a] ? hass.areas[a].name : ""; };
+  const stateText = (st) => (hass.formatEntityState ? hass.formatEntityState(st) : st.state);
+  const nameOf = (st) => (hass.formatEntityName ? hass.formatEntityName(st) : st.attributes.friendly_name || st.entity_id);
+  sh.innerHTML = `
+    <style>
+      .scrim { position:fixed; inset:0; z-index:9999; background: rgba(0,0,0,.32); display:flex; align-items:center; justify-content:center;
+               font-family: ${HSC_FONT}; animation: fade .15s ease; }
+      .dlg { width:min(440px, 92vw); max-height:72vh; display:flex; flex-direction:column; border-radius:24px; overflow:hidden;
+             background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-shadow: 0 12px 40px rgba(0,0,0,.25);
+             animation: pop .2s ease; }
+      .hd { display:flex; align-items:center; gap:12px; padding:16px 12px 12px 20px; }
+      .hchip { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+               background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); --mdc-icon-size:24px; flex:none; }
+      .ht { flex:1; min-width:0; }
+      .t { font-size:20px; font-weight:700; line-height:26px; }
+      .s { font-size:14px; color: var(--secondary-text-color, #727272); }
+      button.x { all:unset; cursor:pointer; width:40px; height:40px; border-radius:20px; display:flex; align-items:center; justify-content:center;
+                 color: var(--secondary-text-color, #727272); --mdc-icon-size:22px; }
+      button.x:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); }
+      .list { overflow:auto; padding:0 8px 12px; }
+      .row { all:unset; box-sizing:border-box; width:100%; cursor:pointer; display:flex; align-items:center; gap:12px; padding:8px 12px; border-radius:12px; }
+      .row:hover, .row:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
+      .ric { width:40px; height:40px; border-radius:20px; flex:none; display:flex; align-items:center; justify-content:center;
+             background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); --mdc-icon-size:22px; }
+      .rt { flex:1; min-width:0; }
+      .rn { font-size:14px; font-weight:500; line-height:20px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .ra { font-size:12px; color: var(--secondary-text-color, #727272); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .rs { font-size:14px; color: var(--secondary-text-color, #727272); white-space:nowrap; }
+      .empty { padding:8px 20px 20px; color: var(--secondary-text-color, #727272); font-size:14px; }
+      @keyframes fade { from { opacity:0 } } @keyframes pop { from { opacity:0; transform: scale(.96) } }
+      @media (max-width: 600px) { .scrim { align-items:flex-end; } .dlg { width:100vw; border-radius:24px 24px 0 0; } }
+    </style>
+    <div class="scrim">
+      <div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="hd">
+          <div class="hchip" style="color:${color}"><ha-icon icon="${icon}"></ha-icon></div>
+          <div class="ht"><div class="t">${esc(title)}</div>${subtitle ? `<div class="s">${esc(subtitle)}</div>` : ""}</div>
+          <button class="x" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        <div class="list">${ids.length ? "" : `<div class="empty">Nothing here right now.</div>`}</div>
+      </div>
+    </div>`;
+  const list = sh.querySelector(".list");
+  for (const id of ids) {
+    const st = hass.states[id];
+    const b = document.createElement("button");
+    b.className = "row";
+    b.innerHTML = `<div class="ric"></div><div class="rt"><div class="rn"></div><div class="ra"></div></div><div class="rs"></div>`;
+    const ic = document.createElement("ha-state-icon");
+    ic.hass = hass; ic.stateObj = st; ic.style.color = color;
+    b.querySelector(".ric").appendChild(ic);
+    b.querySelector(".rn").textContent = nameOf(st);
+    b.querySelector(".ra").textContent = areaName(id);
+    b.querySelector(".rs").textContent = stateText(st);
+    b.addEventListener("click", () => { close(); openMoreInfo(host, id); });
+    list.appendChild(b);
+  }
+  const close = () => { root.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  sh.querySelector(".scrim").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
+  sh.querySelector("button.x").addEventListener("click", close);
+  document.body.appendChild(root);
+  const first = sh.querySelector(".row, button.x"); if (first) first.focus();
+}
+
+const num = (hass, id) => {
+  const s = id && hass.states[id];
+  if (!s) return null;
+  const v = parseFloat(s.state);
+  return Number.isFinite(v) ? v : null;
+};
+const fmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString(undefined, { maximumFractionDigits: d });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---- src/02-design-01.js
+// Design 01 (github.com/mbb365/design-01): when its plugin is on the page, these cards follow the rules switched on there.
+// The plugin writes its active rules as variables into <style id="design-01">; each card gets d01="cards colours …" to match.
+const D01_KEYS = { cards: "--ha-card-border-radius:", colours: "--ha-icon-rest-fill:", grid: "--ha-section-grid-column-gap:",
+  tiles: "--ha-tile-border-radius:", icons: "--ha-tile-icon-border-radius:" };
+const d01Hosts = new Set();
+const d01Read = () => { const st = document.getElementById("design-01"); const t = (st && st.textContent) || "";
+  return Object.keys(D01_KEYS).filter((k) => t.includes(D01_KEYS[k])).join(" "); };
+let d01On = d01Read();
+const d01Mark = (h) => { if ((h.getAttribute("d01") || "") !== d01On) { if (d01On) h.setAttribute("d01", d01On); else h.removeAttribute("d01"); } };
+new MutationObserver(() => {
+  const k = d01Read(); if (k === d01On) return;
+  d01On = k;
+  for (const h of d01Hosts) { if (h.isConnected) d01Mark(h); else d01Hosts.delete(h); }
+}).observe(document.head, { childList: true, subtree: true, characterData: true });
+function d01Patch(C) {
+  const orig = C.prototype.connectedCallback;
+  C.prototype.connectedCallback = function () { d01Hosts.add(this); d01Mark(this); if (orig) return orig.call(this); };
+  return C;
+}
+const D01_CSS = `
+  /* Cards: corner 36, hairline edge. Area cards pad 12 so the 24 well nests in the 36 corner. */
+  :host([d01~="cards"]) ha-card { border-radius: var(--ha-card-border-radius, 36px); border-width: var(--ha-card-border-width, 0.4px); }
+  :host([d01~="cards"]) ha-card:has(> .body) { padding:12px; }
+  :host([d01~="cards"]) .fade { border-radius: 0 var(--ha-card-border-radius, 36px) var(--ha-card-border-radius, 36px) 0; }
+  /* Colours: summaries get the grey chip with the icon in its colour, darkened toward the text so it reads */
+  :host([d01~="colours"]) .sum .chip, :host([d01~="colours"]) .item .chip { width:32px; height:32px; border-radius:12px; background: var(--ha-icon-rest-fill); --mdc-icon-size:20px; }
+  :host([d01~="colours"]) .chip ha-icon { color: color-mix(in srgb, currentColor 72%, var(--primary-text-color)); }
+  :host([d01~="colours"]) .sum { padding:6px 12px 6px 6px; gap:8px; }
+  /* Grid: 16 between cards */
+  :host([d01~="grid"]) .grid, :host([d01~="grid"]) .dgrid { gap: var(--ha-section-grid-column-gap, 16px); }
+  /* Icon buttons: icon boxes 40, corner 16 */
+  :host([d01~="icons"]) .ic, :host([d01~="icons"]) .dic { width:40px; height:40px; border-radius: var(--ha-tile-icon-border-radius, 16px); }
+  /* Tile layout: one-row tiles corner 24, padding 8; device tiles with controls corner 28, padding 16; no edge line */
+  :host([d01~="tiles"]) .tile { border-radius: var(--ha-tile-border-radius, 24px); padding:8px; border-color: transparent; }
+  :host([d01~="tiles"]) .dcard { border-radius: var(--ha-tile-border-radius-tall, 28px); padding:16px; border-color: transparent; }
+`;
+
+// ---- src/10-home-summary-card.js
+const BASE_CSS = `
+  :host { display:block; height:100%; font-family: ${HSC_FONT}; }
+  ha-card { height:100%; box-sizing:border-box; border-radius:28px; overflow:hidden; }
+  .chip { width:28px; height:40px; flex:none; display:flex; align-items:center; justify-content:center; background:none; --mdc-icon-size:24px; }
+  .lab { font-size:14px; font-weight:500; line-height:18px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .val { font-size:16px; line-height:20px; margin-top:4px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .txt2 { display:flex; flex-direction:column; min-width:0; }
+${D01_CSS}`;
+
+class HomeSummaryCard extends HTMLElement {
+  setConfig(config) { this._config = config || {}; this._sig = null; }
+  static getStubConfig() { return { title: "Home" }; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+  set hass(hass) {
+    this._hass = hass;
+    const m = this._model(hass);
+    const sig = JSON.stringify(m);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this._render(m);
+  }
+  _model(hass) {
+    if (this._config.area) return this._areaModel(hass);
+    const { home } = tally(hass);
+    const c = this._config;
+    // Climate: the range across the areas' own temperature sensors
+    const temps = [...new Set(Object.values(hass.areas || {}).map((a) => a.temperature_entity_id).filter(Boolean))]
+      .map((id) => num(hass, id)).filter((v) => v !== null);
+    const climate = temps.length ? (temps.length === 1 ? `${fmt(Math.min(...temps))} °` : `${fmt(Math.min(...temps))} – ${fmt(Math.max(...temps))} °`) : "No sensors";
+    const sec = [];
+    if (home.open) sec.push(`${home.open} open`);
+    if (home.unlocked) sec.push(`${home.unlocked} unlocked`);
+    const updates = Object.values(hass.states).filter((s) => domainOf(s.entity_id) === "update" && s.state === "on").length;
+    const maint = [];
+    if (home.problem) maint.push(`${home.problem} problem${home.problem > 1 ? "s" : ""}`);
+    if (updates) maint.push(`${updates} update${updates > 1 ? "s" : ""}`);
+    let energy = null;
+    if (Array.isArray(c.energy_entities) && c.energy_entities.length) {
+      const w = c.energy_entities.map((id) => num(hass, id)).filter((v) => v !== null).reduce((a, b) => a + b, 0);
+      energy = w >= 1000 ? `${fmt(w / 1000, 2)} kW now` : `${Math.round(w)} W now`;
+    }
+    const h = new Date().getHours();
+    const greet = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    const { homeIds } = tally(hass);
+    const tempIds = [...new Set(Object.values(hass.areas || {}).map((a) => a.temperature_entity_id).filter(Boolean))];
+    const updIds = Object.values(hass.states).filter((s) => domainOf(s.entity_id) === "update" && s.state === "on").map((s) => s.entity_id);
+    const items = [
+      { k: "lights", icon: ICON.lights, label: "Lights", value: home.lights ? `${home.lights} on` : "All off", ids: homeIds.lights || [], title: "Lights on" },
+      { k: "climate", icon: ICON.climate, label: "Climate", value: climate + (home.heating ? ` · ${home.heating} heating` : ""), ids: [...(homeIds.heating || []), ...(homeIds.cooling || []), ...tempIds], title: "Climate" },
+      { k: "security", icon: sec.length ? ICON.securityAlert : ICON.security, label: "Security", value: sec.length ? sec.join(", ") : "All secure", ids: [...(homeIds.open || []), ...(homeIds.unlocked || [])], title: "Security" },
+      { k: "media", icon: ICON.media, label: "Media players", value: home.media ? `${home.media} playing` : "Nothing playing", ids: homeIds.media || [], title: "Playing" },
+      { k: "maintenance", icon: ICON.maintenance, label: "Maintenance", value: maint.length ? maint.join(", ") : "All good", ids: [...(homeIds.problem || []), ...updIds], title: "Maintenance" },
+    ];
+    if (energy) items.push({ k: "energy", icon: ICON.energy, label: "Energy", value: energy, ids: c.energy_entities, title: "Energy" });
+    return { greet, title: c.title || hass.config.location_name || "Home", items, showHeader: c.show_header !== false, scope: "Whole home", rows2: c.mobile_rows === 2 };
+  }
+  _areaModel(hass) {
+    const c = this._config;
+    const area = (hass.areas && hass.areas[c.area]) || {};
+    const tl = tally(hass);
+    const n = tl.areas[c.area] || {}, ids = tl.areaIds[c.area] || {};
+    const tId = c.temperature_entity || area.temperature_entity_id, hId = c.humidity_entity || area.humidity_entity_id;
+    const t = num(hass, tId), hu = num(hass, hId);
+    const clim = [t !== null ? `${fmt(t)} °` : null, hu !== null ? `${Math.round(hu)} %` : null].filter(Boolean).join(" · ") || "No sensors";
+    const sec = [];
+    if (n.open) sec.push(`${n.open} open`);
+    if (n.unlocked) sec.push(`${n.unlocked} unlocked`);
+    const powerIds = Object.values(hass.states).filter((s) => domainOf(s.entity_id) === "sensor" && s.attributes.device_class === "power"
+      && s.attributes.unit_of_measurement === "W" && entityArea(hass, s.entity_id) === c.area
+      && !(hass.entities[s.entity_id] && (hass.entities[s.entity_id].hidden || hass.entities[s.entity_id].entity_category))).map((s) => s.entity_id);
+    const w = powerIds.map((id) => num(hass, id)).filter((v) => v !== null).reduce((a, b) => a + b, 0);
+    const floor = area.floor_id && hass.floors && hass.floors[area.floor_id] ? hass.floors[area.floor_id].name : "Area";
+    const items = [
+      { k: "lights", icon: ICON.lights, label: "Lights", value: n.lights ? `${n.lights} on` : "All off", ids: ids.lights || [], title: "Lights on" },
+      { k: "climate", icon: ICON.climate, label: "Climate", value: clim + (n.heating ? ` · heating` : ""), ids: [...(ids.heating || []), ...(ids.cooling || []), tId, hId].filter(Boolean), title: "Climate" },
+      { k: "security", icon: sec.length ? ICON.securityAlert : ICON.security, label: "Security", value: sec.length ? sec.join(", ") : "All secure", ids: [...(ids.open || []), ...(ids.unlocked || [])], title: "Security" },
+      { k: "media", icon: ICON.media, label: "Media players", value: n.media ? `${n.media} playing` : "Nothing playing", ids: ids.media || [], title: "Playing" },
+      { k: "maintenance", icon: ICON.maintenance, label: "Maintenance", value: n.problem ? `${n.problem} problem${n.problem > 1 ? "s" : ""}` : "All good", ids: ids.problem || [], title: "Maintenance" },
+    ];
+    if (powerIds.length) items.push({ k: "energy", icon: ICON.energy, label: "Energy", value: w >= 1000 ? `${fmt(w / 1000, 2)} kW now` : `${Math.round(w)} W now`, ids: powerIds, title: "Power" });
+    return { greet: floor, title: c.title || area.name || c.area, items, showHeader: c.show_header !== false, scope: area.name || c.area, rows2: c.mobile_rows === 2 };
+  }
+  _render(m) {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    this.shadowRoot.innerHTML = `
+      <style>${BASE_CSS}
+        :host { height:auto; container-type:inline-size; }
+        @container (max-width: 599px) {
+          ha-card.rows2 { display:grid; grid-auto-flow:column; grid-template-rows:repeat(2, auto); grid-auto-columns: calc((100% - 20px) / 2.25);
+                          gap:4px 8px; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scroll-padding-left:12px;
+                          scrollbar-width:none; overscroll-behavior-x:contain; padding:10px 0 10px 12px; }
+          ha-card.rows2::-webkit-scrollbar { display:none; }
+          ha-card.rows2 .item { margin:0; scroll-snap-align:start; }
+        }
+        .hdr { padding: 4px 4px 16px; }
+        .greet { font-size:16px; color: var(--secondary-text-color); }
+        .title { font-size:40px; font-weight:700; letter-spacing:-1px; line-height:44px; color: var(--primary-text-color); }
+        ha-card { height:auto; padding:12px 16px; display:flex; flex-wrap:wrap; gap:4px 24px; }
+        .item { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:6px 12px 6px 10px; margin:0 -8px; border-radius:16px; min-width:0; }
+        .item:hover, .item:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
+        .wrap { position:relative; }
+        .fade { position:absolute; top:0; right:0; bottom:0; width:56px; pointer-events:none; border-radius:0 28px 28px 0; opacity:0; transition: opacity .2s ease;
+                background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
+        .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
+      </style>
+      ${m.showHeader ? `<div class="hdr"><div class="greet">${esc(m.greet)}</div><div class="title">${esc(m.title)}</div></div>` : ""}
+      <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
+        ${m.items.map((i, n) => `
+          <button class="item" data-i="${n}">
+            <div class="chip" style="color:${COLOR[i.k]}"><ha-icon icon="${i.icon}"></ha-icon></div>
+            <div class="txt2"><div class="lab">${esc(i.label)}</div><div class="val">${esc(i.value)}</div></div>
+          </button>`).join("")}
+      </ha-card><div class="fade"></div></div>`;
+    // Fade on the right edge while the two-row strip has more to scroll to
+    const wrap = this.shadowRoot.querySelector(".wrap"), sc = wrap.querySelector("ha-card");
+    const fit = () => { wrap.classList.toggle("more", sc.scrollWidth > sc.clientWidth + 2); wrap.classList.toggle("end", sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2); };
+    sc.addEventListener("scroll", fit, { passive: true });
+    if (this._fro) this._fro.disconnect();
+    this._fro = new ResizeObserver(fit); this._fro.observe(sc);
+    requestAnimationFrame(fit);
+    this.shadowRoot.querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => {
+      const i = m.items[+b.dataset.i];
+      openSummaryDialog(this, this._hass, i.title, m.scope, i.ids, COLOR[i.k], i.icon);
+    }));
+  }
+}
+
+// What you would notice standing in a room where nothing is going on:
+// is it dark, is anything moving, is it shut, and for how long has it been like that.
+function ago(ts) {
+  const m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
+  if (m < 1) return "a moment";
+  if (m < 60) return `${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "a day" : `${d} days`;
+}
+function roomAtRest(hass, areaId) {
+  const lights = [], motion = [], openings = [], all = [];
+  for (const st of Object.values(hass.states)) {
+    const reg = hass.entities[st.entity_id];
+    if (!reg || reg.hidden || reg.entity_category) continue;
+    if (entityArea(hass, st.entity_id) !== areaId) continue;
+    if (["unavailable", "unknown"].includes(st.state)) continue;
+    all.push(st);
+    const d = domainOf(st.entity_id), dc = st.attributes.device_class;
+    if (d === "light") lights.push(st);
+    if (d === "binary_sensor" && ["motion", "occupancy", "presence"].includes(dc)) motion.push(st);
+    if ((d === "binary_sensor" && ["door", "window", "garage_door", "opening"].includes(dc))) openings.push(st);
+  }
+  const latest = (list) => list.reduce((a, s) => (!a || s.last_changed > a ? s.last_changed : a), null);
+  if (lights.length) {
+    const sub = motion.length ? `No movement for ${ago(latest(motion))}` : `Lights off for ${ago(latest(lights))}`;
+    return { big: "Dark", sub };
+  }
+  if (motion.length) return { big: "Still", sub: `No movement for ${ago(latest(motion))}` };
+  if (openings.length) return { big: "Closed", sub: `Shut for ${ago(latest(openings))}` };
+  if (all.length) return { big: "Calm", sub: `Nothing changed for ${ago(latest(all))}` };
+  return { big: "Empty", sub: "No devices here yet" };
+}
+
+// Generated room illustrations for area cards (flat style, 240x96 banner). No external files.
+const R = (x, y, w, h, f, rx = 0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}"/>`;
+const C = (cx, cy, r, f) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${f}"/>`;
+const P = (d, f, extra = "") => `<path d="${d}" fill="${f}" ${extra}/>`;
+const room = (wall, floor, body, floorY = 74) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 96" preserveAspectRatio="xMidYMid slice">${R(0, 0, 240, 96, wall)}${R(0, floorY, 240, 96 - floorY, floor)}${body}</svg>`;
+const plant = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">${P("M0 -6 C-10 -16 -12 -28 -4 -34 C-2 -24 2 -16 0 -6Z", "#6e9f6a")}${P("M0 -6 C8 -14 14 -26 8 -32 C4 -24 0 -16 0 -6Z", "#87b780")}${P("M-7 -6 h14 l-2 12 h-10Z", "#c98a5e")}</g>`;
+const frame = (x, y, w, h, a, b) => R(x - 2, y - 2, w + 4, h + 4, "#ffffff") + R(x, y, w, h, a) + P(`M${x} ${y + h} L${x + w * 0.4} ${y + h * 0.45} L${x + w * 0.65} ${y + h * 0.75} L${x + w * 0.8} ${y + h * 0.55} L${x + w} ${y + h}Z`, b);
+const lamp = (x, y, h, shade) => R(x - 1, y - h, 2, h, "#7a6a5a") + P(`M${x - 9} ${y - h} h18 l-4 -12 h-10Z`, shade) + R(x - 6, y - 2, 12, 3, "#7a6a5a", 1.5);
+
+const ROOM_ART = {
+  living_room: room("#efe4d6", "#d9c3a8",
+    frame(40, 18, 34, 24, "#a9c6d9", "#7fa58a") + lamp(200, 74, 34, "#f2c46b") +
+    R(88, 48, 86, 22, "#7d95a8", 8) + R(84, 40, 94, 16, "#93aabb", 8) + R(84, 52, 14, 18, "#6d8597", 6) + R(164, 52, 14, 18, "#6d8597", 6) +
+    R(100, 44, 18, 10, "#e9c98f", 3) + R(144, 44, 16, 10, "#d99a83", 3) + R(92, 70, 4, 6, "#5c4a3c") + R(166, 70, 4, 6, "#5c4a3c") + plant(26, 74, 1.1)),
+  kitchen: room("#e7eee9", "#c9b9a5",
+    R(20, 14, 200, 22, "#ffffff", 3) + [0, 1, 2, 3, 4].map((i) => R(24 + i * 39, 17, 36, 16, "#dfe6e2", 2) + R(40 + i * 39, 30, 4, 1.5, "#8a9a92")).join("") +
+    R(20, 50, 200, 26, "#9db7a6", 3) + R(18, 46, 204, 6, "#f4f1ea", 2) + [0, 1, 2, 3].map((i) => R(30 + i * 48, 60, 14, 2, "#e8efe9", 1)).join("") +
+    R(118, 38, 22, 8, "#55606a", 3) + R(122, 34, 14, 5, "#6c7883", 2) + P("M60 46 q6 -14 12 0Z", "#d98b6b") + C(66, 40, 2, "#f2c46b") + plant(196, 46, 0.7)),
+  office: room("#e4e8f0", "#b9a894",
+    frame(26, 16, 30, 22, "#c8d4e8", "#8fa3c9") + R(70, 50, 120, 5, "#8a6e55", 2) + R(76, 55, 4, 20, "#7a604a") + R(180, 55, 4, 20, "#7a604a") +
+    R(108, 22, 48, 28, "#3d4654", 3) + R(111, 25, 42, 22, "#7fb2e0", 1) + R(128, 50, 8, 2, "#3d4654") + R(150, 44, 14, 6, "#e8d5b5", 1) +
+    R(196, 40, 22, 30, "#4f5d75", 6) + R(204, 70, 6, 6, "#3a4558") + lamp(84, 50, 16, "#f2c46b") + plant(220, 74, 0.8)),
+  bedroom: room("#e9e2ee", "#cbb9a6",
+    frame(100, 12, 40, 20, "#d7c6e6", "#a891c4") + R(60, 34, 120, 24, "#8d7aa6", 6) + R(66, 46, 108, 22, "#f3eef7", 6) + R(66, 56, 108, 14, "#b9a7d2", 4) +
+    R(74, 40, 28, 12, "#ffffff", 5) + R(138, 40, 28, 12, "#ffffff", 5) + R(30, 52, 22, 22, "#a48b73", 3) + lamp(41, 52, 12, "#f2c46b") +
+    R(188, 52, 22, 22, "#a48b73", 3) + C(199, 47, 4, "#87b780")),
+  kids_room: room("#e2f0f2", "#d6c7a4",
+    [[30, 18], [62, 10], [180, 14], [212, 24], [150, 8]].map(([x, y]) => P(`M${x} ${y - 4} l1.2 3 3.2 0.3 -2.4 2 0.8 3.2 -2.8 -1.8 -2.8 1.8 0.8 -3.2 -2.4 -2 3.2 -0.3Z`, "#f2c46b")).join("") +
+    R(40, 36, 70, 8, "#e5866f", 3) + R(40, 58, 70, 8, "#e5866f", 3) + R(36, 30, 5, 44, "#c9705b") + R(110, 30, 5, 44, "#c9705b") + R(44, 31, 62, 6, "#ffffff", 3) + R(44, 53, 62, 6, "#ffffff", 3) +
+    R(150, 62, 14, 12, "#6cb4d9", 2) + R(166, 66, 10, 8, "#f2c46b", 2) + R(156, 52, 12, 10, "#87b780", 2) + C(196, 68, 7, "#e5866f") + R(186, 40, 30, 4, "#a48b73") + C(194, 36, 4, "#6cb4d9") + C(206, 36, 4, "#e5866f")),
+  bathroom: room("#e3eef3", "#c4d3da",
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => R(i * 20, 44, 19, 30, i % 2 ? "#d6e6ee" : "#dcebf2")).join("") +
+    R(36, 50, 100, 22, "#ffffff", 10) + R(30, 48, 112, 6, "#f5f8fa", 3) + R(130, 30, 3, 20, "#9fb3bf") + R(124, 30, 12, 3, "#9fb3bf", 1.5) +
+    C(70, 46, 5, "#ffffff") + C(80, 44, 4, "#ffffff") + C(88, 47, 3, "#ffffff") + R(166, 14, 30, 36, "#bcd6e3", 15) + R(168, 16, 26, 32, "#e9f4f9", 13) +
+    R(160, 54, 42, 6, "#ffffff", 2) + R(170, 60, 22, 14, "#9fb3bf", 2) + plant(216, 74, 0.7)),
+  balcony: room("#cfe5f2", "#b7a58f",
+    C(196, 22, 11, "#f6d27a") + P("M0 52 C40 40 70 48 110 42 C150 36 190 46 240 40 V60 H0Z", "#a9cfa2") + P("M0 58 C50 50 100 56 150 50 C190 46 220 52 240 50 V62 H0Z", "#8fbf88") +
+    R(0, 60, 240, 4, "#6e6a66") + Array.from({ length: 24 }, (_, i) => R(4 + i * 10, 64, 3, 10, "#6e6a66")).join("") +
+    plant(30, 74, 1) + plant(56, 74, 0.8) + R(150, 54, 30, 4, "#c98a5e", 2) + R(154, 58, 3, 16, "#a46e4a") + R(173, 58, 3, 16, "#a46e4a") + R(190, 48, 20, 26, "#e9e1d4", 4)),
+  hallway: room("#ece6dc", "#bfa98f",
+    R(30, 14, 34, 60, "#c7b199", 2) + C(58, 46, 2, "#7a6a5a") + R(176, 14, 34, 60, "#c7b199", 2) + C(182, 46, 2, "#7a6a5a") +
+    R(84, 22, 72, 3, "#7a6a5a") + [96, 116, 136].map((x) => R(x, 25, 2, 6, "#7a6a5a")).join("") +
+    P("M92 31 h12 l2 22 h-16Z", "#8fa3b5") + P("M130 31 h12 l2 18 h-16Z", "#d9a37f") + R(92, 64, 56, 10, "#a48b73", 2) + R(70, 80, 100, 8, "#b8735c", 3) + R(76, 82, 88, 4, "#c98a6e", 2)),
+  entry: room("#e8e3da", "#b49d84",
+    R(90, 10, 60, 64, "#6f8a9c", 3) + R(96, 16, 48, 22, "#9cb3c2", 2) + R(96, 42, 48, 26, "#647e90", 2) + C(140, 48, 2.5, "#f2c46b") +
+    R(84, 8, 72, 4, "#ffffff", 1) + R(94, 76, 52, 6, "#7a6a5a", 2) + R(40, 24, 26, 3, "#7a6a5a") + C(46, 30, 3, "#e5866f") + C(58, 30, 3, "#87b780") +
+    R(44, 33, 8, 18, "#8fa3b5", 3) + plant(186, 74, 1.1) + R(200, 64, 14, 10, "#c98a5e", 2)),
+  mirror: room("#f1e8e6", "#cdb8b0",
+    R(82, 8, 76, 52, "#c9a96e", 6) + R(86, 12, 68, 44, "#dfeaf0", 4) + P("M96 50 L118 20 L124 28 L110 50Z", "#ffffff", 'opacity=".6"') +
+    [0, 1, 2, 3, 4].map((i) => C(92 + i * 14, 8, 3, "#f6d27a")).join("") + R(70, 60, 100, 6, "#ffffff", 2) + R(74, 66, 92, 10, "#d7bfb6", 2) +
+    R(90, 54, 6, 6, "#e5866f", 1) + R(100, 52, 4, 8, "#8fa3b5", 1) + C(146, 56, 4, "#f3eef7") + plant(196, 74, 0.8)),
+  server: room("#dfe3e8", "#a9aeb5",
+    [44, 104, 164].map((x) => R(x, 10, 40, 64, "#38404b", 3) + [0, 1, 2, 3, 4, 5].map((i) => R(x + 4, 14 + i * 10, 32, 8, "#4a5361", 1) + C(x + 8, 18 + i * 10, 1.4, i % 3 ? "#59d18c" : "#f2c46b") + C(x + 12, 18 + i * 10, 1.4, "#59d18c") + R(x + 18, 17 + i * 10, 14, 2, "#2c333c")).join("")).join("") +
+    P("M84 30 C92 30 96 40 104 40", "none", 'stroke="#6cb4d9" stroke-width="2"') + P("M144 50 C152 50 156 34 164 34", "none", 'stroke="#e5866f" stroke-width="2"')),
+  basement: room("#dcd6cc", "#9e9384",
+    [0, 1, 2, 3, 4, 5].map((i) => R(20 + i * 12, 74 - (i + 1) * 9, 12 + (5 - i) * 0, 9, "#8a7563") + R(20 + i * 12, 74 - (i + 1) * 9, 12, 2, "#a48b73")).join("") +
+    R(120, 40, 40, 34, "#f1f1ef", 3) + C(140, 59, 10, "#9fb3bf") + C(140, 59, 7, "#c9dbe4") + R(124, 43, 20, 4, "#d6d6d2", 1) +
+    R(176, 52, 26, 22, "#c9a77f", 2) + R(184, 36, 22, 18, "#b8956c", 2) + R(176, 62, 26, 2, "#a48b73") + C(210, 16, 4, "#f6d27a") + R(209, 6, 2, 6, "#7a6a5a")),
+};
+
+// Areas without their own drawing borrow the closest one
+const ROOM_ART_ALIAS = { terrace: "balcony", garden: "balcony", guest_room: "bedroom", walk_in_closet: "mirror", workshop: "basement", storage: "basement",
+  garage: "basement", server_room: "server", home_gym: "office", dining_room: "kitchen", laundry: "bathroom", attic_studio: "living_room", bath: "bathroom" };
+const artFor = (a) => ROOM_ART[a] || ROOM_ART[ROOM_ART_ALIAS[a]] || "";
+const AREA_ORDER = [
+  ["lights", "On", ICON.lights], ["media", "Playing", ICON.media], ["heating", "Heating", ICON.heating],
+  ["cooling", "Cooling", ICON.cooling], ["open", "Open", ICON.open], ["unlocked", "Unlocked", ICON.unlocked],
+  ["problem", "Problem", ICON.maintenance],
+];
+
+// ---- src/20-area-summary-card.js
+class AreaSummaryCard extends HTMLElement {
+  setConfig(config) {
+    if (!config || !config.area) throw new Error("Set area: <area_id>");
+    this._config = config; this._sig = null;
+  }
+  static getStubConfig(hass) { return { area: Object.keys((hass && hass.areas) || {})[0] || "" }; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: 6, rows: "auto", min_columns: 4 }; }
+  set hass(hass) {
+    this._hass = hass;
+    const m = this._model(hass);
+    const sig = JSON.stringify(m);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this._render(m);
+  }
+  _model(hass) {
+    const c = this._config;
+    const area = (hass.areas && hass.areas[c.area]) || {};
+    const t = num(hass, c.temperature_entity || area.temperature_entity_id);
+    const hu = num(hass, c.humidity_entity || area.humidity_entity_id);
+    const tl = tally(hass);
+    const counts = tl.areas[c.area] || {};
+    const idsOf = tl.areaIds[c.area] || {};
+    const sums = AREA_ORDER.filter(([k]) => counts[k]).map(([k, label, icon]) => ({ k: k === "problem" ? "maintenance" : k, label, icon, n: counts[k], ids: idsOf[k] }));
+    this._bigIds = [c.temperature_entity || area.temperature_entity_id, c.humidity_entity || area.humidity_entity_id].filter(Boolean);
+    const status = [t !== null ? `${fmt(t)} °` : null, hu !== null ? `${Math.round(hu)} %` : null].filter(Boolean).join(" · ");
+    let big, sub;
+    if (t !== null) { big = `${fmt(t)}°`; sub = hu !== null ? `Humidity ${Math.round(hu)} %` : "Temperature"; }
+    else if (hu !== null) { big = `${Math.round(hu)} %`; sub = "Humidity"; }
+    else ({ big, sub } = roomAtRest(hass, c.area));
+    return { name: c.name || area.name || c.area, icon: c.icon || area.icon || "mdi:texture-box", status, big, sub, sums, active: sums.length > 0, nav: c.navigation_path || null };
+  }
+  _render(m) {
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `
+        <style>${BASE_CSS}
+          ha-card { padding:16px; display:flex; flex-direction:column; gap:12px; cursor:default; }
+          ha-card.nav { cursor:pointer; }
+          .pic { display:none; overflow:hidden; background-size:cover; background-position:center;
+                 position:absolute; top:0; left:0; right:0; height:76px; margin:0; }
+          /* banner (default): the picture is a band behind the header, washed with the card colour so the text reads */
+          .pic::after { content:""; position:absolute; inset:0;
+            background: linear-gradient(to right, color-mix(in srgb, var(--card-background-color, #fff) 85%, transparent) 0%, color-mix(in srgb, var(--card-background-color, #fff) 35%, transparent) 70%, transparent 100%); }
+          ha-card.haspic:not(.lay-cover):not(.lay-fade):not(.lay-thumb) .pic {
+            -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+          .pic svg { display:block; width:100%; height:100%; }
+          ha-card.haspic .pic { display:block; }
+          ha-card.haspic .aicon { display:none; }
+          ha-card.haspic .chev { margin-left:0; }
+          /* Picture layouts, picked with layout: banner (default) | cover | side | thumb | tall */
+          ha-card.haspic { position:relative; }
+          ha-card.haspic .head, ha-card.haspic .body { position:relative; z-index:1; }
+          /* cover: the picture is the card, text sits on a dark scrim */
+          ha-card.haspic.lay-fade .pic::after, ha-card.haspic.lay-thumb .pic::after { display:none; }
+          ha-card.haspic.lay-cover { justify-content:space-between; }
+          ha-card.haspic.lay-cover .pic { position:absolute; inset:0; margin:0; height:auto; opacity:.85; }
+          ha-card.haspic.lay-cover .pic::after { content:""; position:absolute; inset:0;
+            background: linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.25) 55%, rgba(0,0,0,.35) 100%); }
+          ha-card.haspic.lay-cover .name, ha-card.haspic.lay-cover .bigv { color:#fff; }
+          ha-card.haspic.lay-cover .status, ha-card.haspic.lay-cover .bigs { color: rgba(255,255,255,.85); }
+          ha-card.haspic.lay-cover .well { background: rgba(0,0,0,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+          ha-card.haspic.lay-cover .well .lab { color:#fff; } ha-card.haspic.lay-cover .well .val { color:#fff; } ha-card.haspic.lay-cover .well .sum.lbl .val { color: rgba(255,255,255,.8); }
+          ha-card.haspic.lay-cover .sum:hover { background: rgba(255,255,255,.12); }
+          /* fade: half of the picture sits where the icon was, fading out toward the text */
+          ha-card.haspic.lay-fade .pic { position:absolute; top:0; left:auto; right:0; width:60%; height:96px; margin:0;
+            -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 55%), linear-gradient(to top, transparent 0%, #000 45%);
+            -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0%, #000 55%), linear-gradient(to top, transparent 0%, #000 45%); mask-composite: intersect; }
+          /* thumb: a small rounded picture takes the place of the area icon */
+          ha-card.haspic.lay-thumb .pic { position:absolute; top:16px; left:auto; right:16px; width:48px; height:48px; margin:0; border-radius:18px; }
+          ha-card.haspic.lay-thumb .head { padding-right:56px; }
+          .head { display:flex; align-items:center; gap:12px; padding:2px 4px 0; }
+          .ht { flex:1; min-width:0; }
+          .name { font-size:20px; font-weight:700; line-height:26px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          .status { font-size:14px; line-height:18px; min-height:18px; color: var(--secondary-text-color); margin-top:2px;
+                    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition: opacity .35s ease; }
+          .aicon { --mdc-icon-size:32px; color: var(--secondary-text-color); opacity:.7; flex:none; }
+          .chev { display:none; flex:none; --mdc-icon-size:18px; color: var(--secondary-text-color); opacity:.6; margin-left:-8px; }
+          /* On a picture the chevron sits in a small translucent disc so it stays visible */
+          ha-card.haspic .chev { box-sizing:content-box; padding:3px; border-radius:50%; opacity:1; color: var(--primary-text-color);
+            background: color-mix(in srgb, var(--card-background-color, #fff) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+          ha-card.haspic.lay-cover .chev { background: rgba(0,0,0,.35); color:#fff; }
+          /* The body is as tall as what it shows: the big reading when quiet, the summary well when something is going on */
+          /* One fixed body height for both states, so a quiet room's reading and an active room's summaries take the same space */
+          ha-card { --body-h:56px; } ha-card.labels { --body-h:64px; }
+          .body { display:grid; grid-template-columns: minmax(0, 1fr); min-width:0; position:relative; height:var(--body-h); }
+          .big, .well { grid-area: 1 / 1; align-self:end; transition: opacity .4s ease, transform .4s ease; }
+          .big { align-self:stretch; display:flex; flex-direction:column; justify-content:center; box-sizing:border-box;
+                 padding:0 4px; margin:0; height:var(--body-h); overflow:hidden; }
+          .sum { cursor:pointer; } .sum:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.06); }
+          .bigv { font-size:30px; font-weight:400; line-height:36px; letter-spacing:-.5px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          .bigs { font-size:14px; line-height:18px; color: var(--secondary-text-color); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          ha-card { border-radius:40px; }
+          /* The well keeps its rounded shape; the summaries scroll inside it on their own track */
+          .well { display:flex; padding:6px; height:var(--body-h); box-sizing:border-box; border-radius:24px; min-width:0; overflow:hidden; background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
+          .track { display:flex; flex:1; flex-wrap:nowrap; gap:4px; min-width:0; border-radius:18px;
+                  overflow-x:auto; overflow-y:hidden; scrollbar-width:none; scroll-snap-type:x proximity; overscroll-behavior-x:contain; }
+          .track::-webkit-scrollbar { display:none; }
+          /* Overflow: only the summaries fade out, into the well's own tone, so the well's edge stays crisp */
+          .well.more .track { -webkit-mask-image: linear-gradient(to right, #000 62%, rgba(0,0,0,.25) 88%, transparent); mask-image: linear-gradient(to right, #000 62%, rgba(0,0,0,.25) 88%, transparent); }
+          .well.more.end .track { -webkit-mask-image:none; mask-image:none; }
+          .sum { display:flex; align-items:center; gap:8px; padding:6px 14px 6px 8px; border-radius:18px; flex:none; scroll-snap-align:start;
+                 box-sizing:border-box; min-width:0; overflow:hidden; white-space:nowrap; }
+          /* Compact summaries: icon and number on one line, no category label (set show_labels: true to bring it back) */
+          .sum { gap:4px; } .sum .chip { height:24px; width:24px; }
+          .sum .val { margin-top:0; font-weight:500; color: var(--primary-text-color); }
+          .sum.lbl { gap:8px; } .sum.lbl .chip { height:40px; width:28px; } .sum.lbl .val { margin-top:4px; font-weight:400; color: var(--secondary-text-color); }
+          .sum.only { flex:1 0 auto; }
+          .quiet .well { opacity:0; transform: translateY(24px); pointer-events:none; }
+          ha-card.quiet .status { opacity:0 !important; }
+          .active .big { opacity:0; transform: translateY(-16px); pointer-events:none; position:absolute; left:0; right:0; top:0; }
+          @media (prefers-reduced-motion: reduce) { .big, .well, .status { transition:none; } }
+        </style>
+        <ha-card>
+          <div class="pic" aria-hidden="true"></div>
+          <div class="head">
+            <div class="ht"><div class="name"></div><div class="status"></div></div>
+            <ha-icon class="aicon"></ha-icon>
+          </div>
+          <div class="body"><div class="big"><div class="bigv"></div><div class="bigs"></div></div><div class="well"><div class="track"></div></div></div>
+        </ha-card>`;
+      const wl = this.shadowRoot.querySelector(".well");
+      wl.addEventListener("click", (e) => {
+        const b = e.target.closest(".sum"); if (!b) return;
+        e.stopPropagation();
+        const s = this._sums.find((x) => x.k === b.dataset.k); if (!s) return;
+        const title = { On: "Lights on", Playing: "Playing", Heating: "Heating", Cooling: "Cooling", Open: "Open", Unlocked: "Unlocked", Problem: "Problems" }[s.label] || s.label;
+        openSummaryDialog(this, this._hass, title, this._name, s.ids, COLOR[s.k], s.icon);
+      });
+      const tr = wl.querySelector(".track");
+      tr.addEventListener("scroll", () => wl.classList.toggle("end", tr.scrollLeft + tr.clientWidth >= tr.scrollWidth - 2), { passive: true });
+      this._ro = new ResizeObserver(() => this._fit());
+      this._ro.observe(tr);
+      this.shadowRoot.querySelector("ha-card").addEventListener("click", () => {
+        if (!this._nav) return;
+        history.pushState(null, "", this._nav);
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      });
+    }
+    this._nav = m.nav; this._sums = m.sums; this._name = m.name;
+    const r = this.shadowRoot;
+    const card = r.querySelector("ha-card");
+    const body = r.querySelector(".body");
+    const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wasActive = card.classList.contains("active");
+    const h0 = this._drawn ? body.offsetHeight : 0;
+    card.classList.toggle("active", m.active);
+    card.classList.toggle("quiet", !m.active);
+    card.classList.toggle("nav", !!m.nav);
+    card.classList.toggle("labels", !!this._config.show_labels);
+    r.querySelector(".name").textContent = m.name;
+    r.querySelector(".status").textContent = m.status;
+    r.querySelector(".aicon").setAttribute("icon", m.icon);
+    for (const l of ["cover", "thumb", "fade"]) card.classList.toggle("lay-" + l, this._config.layout === l);
+    // Area picture: the one set in Home Assistant wins, otherwise the generated illustration (when images are on).
+    const areaReg = this._hass.areas && this._hass.areas[this._config.area];
+    const picUrl = this._config.image || (areaReg && areaReg.picture) || "";
+    const picKey = picUrl || (this._config.images ? "art:" + this._config.area : "");
+    if (picKey !== this._picKey) {
+      this._picKey = picKey;
+      const pic = r.querySelector(".pic");
+      pic.innerHTML = ""; pic.style.backgroundImage = "";
+      if (picUrl) pic.style.backgroundImage = `url("${picUrl.replace(/"/g, "%22")}")`;
+      else if (picKey && artFor(this._config.area)) pic.innerHTML = artFor(this._config.area);
+      card.classList.toggle("haspic", !!(picUrl || (picKey && artFor(this._config.area))));
+    }
+    r.querySelector(".bigv").textContent = m.big;
+    r.querySelector(".bigs").textContent = m.sub;
+    // When the card goes quiet the old summaries stay put and fade out with the well
+    if (m.sums.length) this._updateWell(r.querySelector(".track"), m.sums, motion && wasActive);
+    // Ease the card to its new height instead of jumping
+    const h1 = body.offsetHeight;
+    if (this._drawn && motion && h0 && h0 !== h1) {
+      if (this._hAnim) this._hAnim.cancel();
+      this._hAnim = body.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 400, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+    this._drawn = true;
+    requestAnimationFrame(() => this._fit());
+  }
+  // Update the summaries in place: new ones grow in, gone ones shrink out, the rest slide over, and a changed number rolls in.
+  _updateWell(well, sums, animate) {
+    const lbl = !!this._config.show_labels;
+    const order = AREA_ORDER.map(([k]) => (k === "problem" ? "maintenance" : k));
+    well.querySelectorAll(".sum").forEach((e) => { if (e._leaving) e.remove(); });
+    const old = new Map([...well.querySelectorAll(".sum")].map((e) => [e.dataset.k, e]));
+    const oldW = new Map([...old].map(([k, e]) => [k, e.offsetWidth]));
+    const keep = new Set(sums.map((s) => s.k));
+    const leaving = [...old].filter(([k]) => !keep.has(k)).map(([, e]) => e);
+    const entering = new Set();
+    const T = { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" };
+    const els = sums.map((s) => {
+      let el = old.get(s.k);
+      if (!el) {
+        el = document.createElement("div"); el.dataset.k = s.k; el.setAttribute("role", "button"); el.tabIndex = 0;
+        el.innerHTML = `<div class="chip"><ha-icon></ha-icon></div><div class="txt2"><div class="lab"></div><div class="val"></div></div>`;
+        entering.add(el);
+      }
+      el.className = "sum" + (sums.length === 1 ? " only" : "") + (lbl ? " lbl" : "");
+      el.title = s.label; el.setAttribute("aria-label", `${s.label}: ${s.n}`);
+      el.querySelector(".chip").style.color = COLOR[s.k];
+      el.querySelector("ha-icon").setAttribute("icon", s.icon);
+      const lab = el.querySelector(".lab"); lab.textContent = s.label; lab.hidden = !lbl;
+      const val = el.querySelector(".val"), n = String(s.n);
+      if (val.textContent !== n) {
+        const had = val.textContent !== "";
+        val.textContent = n;
+        if (had && animate) val.animate([{ transform: "translateY(8px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 280, easing: T.easing });
+      }
+      return el;
+    });
+    [...els, ...leaving].sort((a, b) => order.indexOf(a.dataset.k) - order.indexOf(b.dataset.k)).forEach((e) => well.appendChild(e));
+    if (!animate) { leaving.forEach((e) => e.remove()); return; }
+    const leaveW = new Map(leaving.map((e) => [e, e.offsetWidth]));
+    leaving.forEach((e) => { e.style.display = "none"; });
+    const newW = new Map(els.map((e) => [e, e.offsetWidth]));
+    leaving.forEach((e) => { e.style.display = ""; });
+    for (const e of els) {
+      const to = newW.get(e) + "px";
+      const gap = e.previousElementSibling ? "-4px" : "0px";
+      if (entering.has(e)) {
+        e.animate([{ width: "0px", marginLeft: gap, opacity: 0, transform: "scale(.85)", flexGrow: 0 },
+                   { width: to, marginLeft: "0px", opacity: 1, transform: "none", flexGrow: 0 }], T);
+      } else if (oldW.get(e.dataset.k) !== newW.get(e)) {
+        e.animate([{ width: oldW.get(e.dataset.k) + "px", flexGrow: 0 }, { width: to, flexGrow: 0 }], T);
+      }
+    }
+    for (const e of leaving) {
+      e._leaving = true; e.style.pointerEvents = "none"; e.removeAttribute("tabindex");
+      const gap = e.previousElementSibling ? "-4px" : "0px";
+      const a = e.animate([{ width: leaveW.get(e) + "px", marginLeft: "0px", opacity: 1, flexGrow: 0 },
+                           { width: "0px", marginLeft: gap, opacity: 0, transform: "scale(.85)", flexGrow: 0 }], { ...T, fill: "forwards" });
+      a.onfinish = () => e.remove();
+    }
+  }
+  _fit() {
+    const wl = this.shadowRoot && this.shadowRoot.querySelector(".well");
+    if (!wl) return;
+    const tr = wl.querySelector(".track");
+    wl.classList.toggle("more", tr.scrollWidth > tr.clientWidth + 2);
+    wl.classList.toggle("end", tr.scrollLeft + tr.clientWidth >= tr.scrollWidth - 2);
+  }
+}
+
+// ---- src/21-area-summary-grid.js
+const AREA_GRIDS = new Set();
+// A grid of area cards: 2 across on a phone, 6 across on a wide screen
+class AreaSummaryGrid extends HTMLElement {
+  setConfig(config) {
+    if (!config || !Array.isArray(config.areas)) throw new Error("Set areas: [area_id, ...]");
+    this._config = config; this._cards = null;
+  }
+  getCardSize() { return 6; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._cards) this._build();
+    for (const c of this._cards) c.hass = hass;
+  }
+  _build() {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    this.shadowRoot.innerHTML = `
+      <style>${D01_CSS}
+        :host { display:block; container-type:inline-size; }
+        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
+        @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        @container (max-width: 599px) {
+          .grid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: calc((100% - 8px) / 2.2);
+                        overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
+          .grid.rows2::-webkit-scrollbar { display:none; }
+          .grid.rows2 > * { scroll-snap-align:start; }
+        }
+        /* Hidden layout switcher: press L (Shift+L backwards) or open the page with ?area_layout=cover. A short note says which design is on. */
+        :host { position:relative; }
+        .toast { position:absolute; left:50%; top:8px; transform:translate(-50%, -6px); z-index:5; pointer-events:none; opacity:0;
+                 padding:8px 16px; border-radius:18px; background: rgba(0,0,0,.78); color:#fff; font: 500 14px ${HSC_FONT};
+                 transition: opacity .2s ease, transform .2s ease; }
+        .toast.on { opacity:1; transform:translate(-50%, 0); }
+      </style>
+      <div class="grid${this._config.mobile_rows === 2 ? " rows2" : ""}"></div>`;
+    const grid = this.shadowRoot.querySelector(".grid");
+    // Live switcher for trying picture layouts. The choice is kept per browser.
+    const LAYOUTS = [["none", "No picture"], ["banner", "Banner"], ["cover", "Cover"], ["thumb", "Thumbnail"], ["fade", "Fade"]];
+    const KEYS = LAYOUTS.map(([k]) => k);
+    const STORE = "hsc-area-layout";
+    let pick = null;
+    if (this._config.layout_switcher) {
+      try { pick = localStorage.getItem(STORE); } catch (e) {}
+      const q = new URLSearchParams(location.search).get("area_layout");
+      if (KEYS.includes(q)) { pick = q; try { localStorage.setItem(STORE, q); } catch (e) {} }
+      if (!KEYS.includes(pick)) pick = null;
+    }
+    const apply = (choice) => {
+      for (const el of this._cards || []) {
+        const base = el._baseConfig;
+        el.setConfig(choice === "none" ? { ...base, images: false } : { ...base, images: true, layout: choice });
+        el._picKey = undefined;
+        if (this._hass) el.hass = this._hass;
+      }
+    };
+    // One L key for every area grid on the page (a grid per floor), one note at the bottom of the screen
+    if (this._config.layout_switcher) {
+      this._layoutNow = pick || (this._config.images ? this._config.layout || "banner" : "none");
+      this._applyLayout = apply;
+      AREA_GRIDS.add(this);
+      if (!AREA_GRIDS.key) {
+        AREA_GRIDS.key = (e) => {
+          if (e.key.toLowerCase() !== "l" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+          const t = e.composedPath()[0];
+          if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+          for (const g of AREA_GRIDS) if (!g.isConnected) AREA_GRIDS.delete(g);
+          const grids = [...AREA_GRIDS];
+          if (!grids.length) return;
+          const next = KEYS[(KEYS.indexOf(grids[0]._layoutNow) + (e.shiftKey ? -1 : 1) + KEYS.length) % KEYS.length];
+          try { localStorage.setItem(STORE, next); } catch (err) {}
+          for (const g of grids) { g._layoutNow = next; g._applyLayout(next); }
+          let note = document.getElementById("hsc-layout-note");
+          if (!note) {
+            note = document.createElement("div"); note.id = "hsc-layout-note"; note.setAttribute("role", "status");
+            note.style.cssText = `position:fixed; left:50%; bottom:88px; transform:translate(-50%, 6px); z-index:9999; pointer-events:none; opacity:0;
+              padding:8px 16px; border-radius:18px; background:rgba(0,0,0,.78); color:#fff; font:500 14px ${HSC_FONT}; transition:opacity .2s ease, transform .2s ease;`;
+            document.body.appendChild(note);
+          }
+          note.textContent = `Area cards: ${LAYOUTS[KEYS.indexOf(next)][1]}`;
+          note.style.opacity = "1"; note.style.transform = "translate(-50%, 0)";
+          clearTimeout(AREA_GRIDS.t); AREA_GRIDS.t = setTimeout(() => { note.style.opacity = "0"; note.style.transform = "translate(-50%, 6px)"; }, 1400);
+        };
+        window.addEventListener("keydown", AREA_GRIDS.key);
+      }
+    }
+    this._cards = this._config.areas.map((a) => {
+      const el = document.createElement("area-summary-card");
+      const cfg = typeof a === "string" ? { area: a } : { ...a };
+      if (!cfg.navigation_path && this._config.navigation_base) cfg.navigation_path = this._config.navigation_base + cfg.area;
+      if (this._config.images && cfg.images === undefined) cfg.images = true;
+      if (this._config.layout && cfg.layout === undefined) cfg.layout = this._config.layout;
+      el._baseConfig = { ...cfg };
+      if (pick) { if (pick === "none") cfg.images = false; else { cfg.images = true; cfg.layout = pick; } }
+      el.setConfig(cfg);
+      grid.appendChild(el);
+      return el;
+    });
+  }
+}
+
+// Devices of an area, one tile per device, grouped by what the device is for
+const DOMAIN_RANK = ["light", "climate", "media_player", "cover", "fan", "lock", "vacuum", "humidifier", "water_heater", "switch", "camera", "binary_sensor", "sensor"];
+const GROUPS = [
+  ["Lights", ["light"]], ["Climate", ["climate", "humidifier", "water_heater", "fan"]], ["Media", ["media_player", "camera"]],
+  ["Covers and locks", ["cover", "lock"]], ["Switches and plugs", ["switch", "vacuum"]], ["Sensors", ["binary_sensor", "sensor"]],
+];
+const TOGGLE = new Set(["light", "switch", "fan", "input_boolean"]);
+function activeColor(st) {
+  const d = domainOf(st.entity_id), s = st.state, a = st.attributes;
+  if (d === "light" && s === "on") return COLOR.lights;
+  if (d === "climate") return a.hvac_action === "heating" ? COLOR.heating : a.hvac_action === "cooling" ? COLOR.cooling : null;
+  if (d === "media_player" && ["playing", "on", "paused", "idle"].includes(s)) return COLOR.media;
+  if (d === "cover" && s === "open") return "var(--state-cover-active-color, #9c27b0)";
+  if (d === "lock") return s === "locked" ? "var(--state-lock-locked-color, #43a047)" : COLOR.unlocked;
+  if ((d === "switch" || d === "fan") && s === "on") return "var(--state-switch-active-color, #ffc107)";
+  if (d === "binary_sensor" && s === "on") return COLOR.security;
+  if (d === "vacuum" && s === "cleaning") return "var(--state-vacuum-active-color, #009ac7)";
+  return null;
+}
+
+// ---- src/30-area-device-grid.js
+class AreaDeviceGrid extends HTMLElement {
+  setConfig(config) {
+    if (!config || (!config.area && !config.unassigned)) throw new Error("Set area: <area_id> or unassigned: true");
+    this._config = config; this._sig = null;
+  }
+  getCardSize() { return 6; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+  set hass(hass) {
+    this._hass = hass;
+    const m = this._model(hass);
+    const sig = JSON.stringify(m);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this._render(m);
+  }
+  _model(hass) {
+    const area = this._config.area;
+    const groups = new Map();
+    for (const st of Object.values(hass.states)) {
+      const id = st.entity_id, reg = hass.entities[id];
+      if (!reg || reg.hidden || reg.entity_category) continue;
+      if (this._config.unassigned) {
+        if (entityArea(hass, id) || !reg.device_id) continue;
+        const dv = hass.devices[reg.device_id];
+        if (!dv || dv.entry_type === "service") continue;
+      } else if (entityArea(hass, id) !== area) continue;
+      const d = domainOf(id);
+      if (!DOMAIN_RANK.includes(d)) continue;
+      const key = reg.device_id || id;
+      (groups.get(key) || groups.set(key, []).get(key)).push(st);
+    }
+    const tiles = [];
+    for (const [key, sts] of groups) {
+      sts.sort((a, b) => DOMAIN_RANK.indexOf(domainOf(a.entity_id)) - DOMAIN_RANK.indexOf(domainOf(b.entity_id))
+        || Number(a.state === "unavailable") - Number(b.state === "unavailable"));
+      const p = sts[0];
+      const dev = hass.devices[key];
+      const devName = dev ? dev.name_by_user || dev.name : null;
+      const pName = hass.formatEntityName ? hass.formatEntityName(p) : p.attributes.friendly_name || p.entity_id;
+      const power = sts.find((s) => s !== p && s.attributes.device_class === "power" && num(hass, s.entity_id) !== null);
+      let state = hass.formatEntityState ? hass.formatEntityState(p) : p.state;
+      if (power) state += ` · ${hass.formatEntityState ? hass.formatEntityState(power) : power.state}`;
+      const d = domainOf(p.entity_id);
+      const group = (GROUPS.find(([, ds]) => ds.includes(d)) || ["Other"])[0];
+      tiles.push({ id: p.entity_id, key, name: devName || pName, state, more: sts.length - 1, group, color: activeColor(p), toggle: TOGGLE.has(d), off: p.state === "unavailable", m: deviceModel(hass, key, p.entity_id) });
+    }
+    tiles.sort((a, b) => a.name.localeCompare(b.name));
+    if (this._config.flat) return tiles.length ? [{ g: "", tiles }] : [];
+    const order = [...GROUPS.map(([g]) => g), "Other"];
+    return order.map((g) => ({ g, tiles: tiles.filter((t) => t.group === g) })).filter((x) => x.tiles.length);
+  }
+  _render(m) {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const hideEmpty = this._config.hide_when_empty;
+    this.style.display = hideEmpty && !m.length ? "none" : "";
+    const count = m.reduce((a, g) => a + g.tiles.length, 0);
+    this.shadowRoot.innerHTML = `
+      <style>${DEVICE_CSS}${SHORTCUT_CSS}${COLLAPSE_CSS}
+        :host { display:block; container-type:inline-size; }
+        .title { display:flex; align-items:baseline; gap:8px; margin:0 4px 10px; font-size:16px; color: var(--primary-text-color); }
+        .title .c { font-size:14px; color: var(--secondary-text-color); }
+        .hint { margin:-6px 4px 12px; font-size:14px; color: var(--secondary-text-color); }
+        h2 { font-size:20px; font-weight:700; line-height:26px; margin:20px 4px 10px; color: var(--primary-text-color); }
+        .group:first-child h2 { margin-top:4px; }
+        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px; min-height:56px; min-width:0;
+                border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #fff));
+                border: 1px solid var(--divider-color, #e0e0e0); }
+        .tile:hover, .tile:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), .04); }
+        .tile.off { opacity:.55; }
+        .ic { width:36px; height:36px; border-radius:18px; flex:none; display:flex; align-items:center; justify-content:center; position:relative;
+              color: var(--state-inactive-color, #8a8a8a); --mdc-icon-size:22px; overflow:hidden; }
+        .ic::before { content:""; position:absolute; inset:0; background: currentColor; opacity:.18; }
+        .ic.tg { cursor:pointer; }
+        .t { flex:1; min-width:0; }
+        .n { font-size:14px; font-weight:500; line-height:20px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .s { font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .empty { color: var(--secondary-text-color); padding:8px 4px; }
+      </style>
+      ${this._config.title && !this._config.collapsible ? `<div class="title">${esc(this._config.title)}<span class="c">${count || ""}</span></div>` : ""}
+      ${this._config.hint && !this._config.collapsible ? `<div class="hint">${esc(this._config.hint)}</div>` : ""}
+      ${m.length ? "" : `<div class="empty">No devices in this area yet.</div>`}`;
+    if (this._config.collapsible) this.shadowRoot.appendChild(collapsibleHeader(this, this._config.title || "Devices", count, this._config.hint, this._config.title || "devices"));
+    for (const grp of m) {
+      const g = document.createElement("div"); g.className = "group";
+      g.innerHTML = `${grp.g ? `<h2>${esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}"></div>`;
+      const grid = g.querySelector(".grid, .dgrid");
+      if (!this._config.tiles) { for (const t of grp.tiles) if (t.m) grid.appendChild(buildDeviceCard(this, t.m, { showArea: !!this._config.unassigned })); this.shadowRoot.appendChild(g); continue; }
+      for (const t of grp.tiles) {
+        const b = document.createElement("button");
+        b.className = "tile" + (t.off ? " off" : "");
+        b.innerHTML = `<div class="ic${t.toggle ? " tg" : ""}"></div><div class="t"><div class="n"></div><div class="s"></div></div>`;
+        const ic = b.querySelector(".ic");
+        if (t.color) ic.style.color = t.color;
+        const si = document.createElement("ha-state-icon");
+        si.hass = this._hass; si.stateObj = this._hass.states[t.id];
+        ic.appendChild(si);
+        b.querySelector(".n").textContent = t.name;
+        b.querySelector(".s").textContent = t.state + (t.more ? ` · ${t.more} more` : "");
+        b.addEventListener("click", () => openMoreInfo(this, t.id));
+        if (t.toggle) ic.addEventListener("click", (e) => { e.stopPropagation(); this._hass.callService(domainOf(t.id), "toggle", { entity_id: t.id }); });
+        grid.appendChild(b);
+      }
+      this.shadowRoot.appendChild(g);
+    }
+  }
+}
+
+// ---- src/31-discovered-devices-card.js
+// Devices Home Assistant found on the network but nobody has added yet (admins only)
+// Example discoveries for trying the layout. They only exist in this card: nothing is added to Home Assistant.
+const SIMULATED_FLOWS = [
+  { handler: "hue", simulated: true, context: { source: "zeroconf", title_placeholders: { name: "Hue Bridge" } } },
+  { handler: "shelly", simulated: true, context: { source: "zeroconf", title_placeholders: { name: "Shelly Plus 1PM" } } },
+  { handler: "cast", simulated: true, context: { source: "zeroconf", title_placeholders: { name: "Kitchen speaker" } } },
+  { handler: "esphome", simulated: true, context: { source: "zeroconf", title_placeholders: { name: "Air quality sensor" } } },
+  { handler: "matter", simulated: true, context: { source: "zeroconf", title_placeholders: { name: "Eve Energy" } } },
+  { handler: "sonos", simulated: true, context: { source: "ssdp", title_placeholders: { name: "Sonos Era 100" } } },
+];
+class DiscoveredDevicesCard extends HTMLElement {
+  setConfig(config) { this._config = config || {}; this._flows = null; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+  connectedCallback() { this._timer = setInterval(() => this._load(), 60000); }
+  disconnectedCallback() { clearInterval(this._timer); }
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._load();
+  }
+  async _load() {
+    const hass = this._hass;
+    if (!hass || !hass.user || !hass.user.is_admin) { this._flows = []; this._render(); return; }
+    try {
+      const flows = await hass.callWS({ type: "config_entries/flow/progress" });
+      this._flows = flows.filter((f) => f.context && !["user", "reauth", "reconfigure", "import"].includes(f.context.source));
+    } catch (e) { this._flows = []; }
+    if (this._config.simulate) this._flows = this._flows.concat(SIMULATED_FLOWS);
+    this._render();
+  }
+  _render() {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const flows = this._flows || [];
+    this.style.display = flows.length ? "" : "none";
+    const hass = this._hass;
+    const title = (d) => (hass.localize && hass.localize(`component.${d}.title`)) || d.replace(/_/g, " ");
+    this.shadowRoot.innerHTML = `
+      <style>${COLLAPSE_CSS}${D01_CSS}
+        :host { display:block; container-type:inline-size; }
+        .title { display:flex; align-items:baseline; gap:8px; margin:0 4px 10px; font-size:16px; color: var(--primary-text-color); }
+        .title .c { font-size:14px; color: var(--secondary-text-color); }
+        .hint { margin:-6px 4px 12px; font-size:14px; color: var(--secondary-text-color); }
+        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px; min-height:56px; min-width:0;
+                border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #fff));
+                border: 1px dashed var(--primary-color, #009ac7); }
+        .tile:hover, .tile:focus-visible { background: rgba(var(--rgb-primary-color, 0,154,199), .06); }
+        .ic { width:36px; height:36px; border-radius:10px; flex:none; display:flex; align-items:center; justify-content:center; overflow:hidden;
+              background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
+        .ic img { width:24px; height:24px; object-fit:contain; }
+        .t { flex:1; min-width:0; }
+        .n { font-size:14px; font-weight:500; line-height:20px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .s { font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .add { font-size:13px; font-weight:500; color: var(--primary-color, #009ac7); padding:4px 10px; border-radius:999px;
+               background: rgba(var(--rgb-primary-color, 0,154,199), .12); flex:none; }
+      </style>
+      <div class="grid"></div>`;
+    const grid = this.shadowRoot.querySelector(".grid");
+    this.shadowRoot.insertBefore(collapsibleHeader(this, this._config.title || "Discovered", flows.length,
+      this._config.hint || "Found on your network. Add them to use them in Home Assistant.", "discovered"), grid);
+    for (const f of flows) {
+      const name = (f.context.title_placeholders && (f.context.title_placeholders.name || f.context.title_placeholders.model)) || title(f.handler);
+      const b = document.createElement("button");
+      b.className = "tile";
+      b.innerHTML = `<div class="ic"><img alt="" referrerpolicy="no-referrer"></div><div class="t"><div class="n"></div><div class="s"></div></div><span class="add">Add</span>`;
+      b.querySelector("img").src = `https://brands.home-assistant.io/_/${encodeURIComponent(f.handler)}/icon.png`;
+      b.querySelector("img").addEventListener("error", (e) => { e.target.replaceWith(Object.assign(document.createElement("ha-icon"), { icon: "mdi:devices" })); });
+      b.querySelector(".n").textContent = name;
+      b.querySelector(".s").textContent = title(f.handler);
+      if (f.simulated) b.title = "Example discovery for this prototype";
+      b.addEventListener("click", () => {
+        if (f.simulated) { openSummaryDialog(this, hass, name, "Example discovery: nothing to add", [], COLOR.security, "mdi:devices"); return; }
+        history.pushState(null, "", "/config/integrations/dashboard");
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      });
+      grid.appendChild(b);
+    }
+  }
+}
+if (!customElements.get("discovered-devices-card")) customElements.define("discovered-devices-card", d01Patch(DiscoveredDevicesCard));
+
+// ---- src/40-device-card.js
+// ---------------------------------------------------------------------------
+// Device card: one card per device. Main entity with its own control, up to two more readings,
+// and a tap that opens the whole device (every entity as a chip).
+const ROW_RANK = ["power", "energy", "temperature", "humidity", "battery", "illuminance", "carbon_dioxide", "pm25", "voltage", "current"];
+function devEntities(hass, key) {
+  if (!hass.devices[key]) return hass.states[key] ? [key] : [];
+  return Object.values(hass.entities).filter((e) => e.device_id === key && !e.hidden && hass.states[e.entity_id]).map((e) => e.entity_id);
+}
+function devName(hass, key, fallbackId) {
+  const d = hass.devices[key];
+  if (d) return d.name_by_user || d.name;
+  const st = hass.states[fallbackId || key];
+  return st ? st.attributes.friendly_name || st.entity_id : key;
+}
+function shortName(hass, id, dname) {
+  const st = hass.states[id];
+  const full = (st && st.attributes.friendly_name) || id;
+  if (dname && full.startsWith(dname)) {
+    const rest = full.slice(dname.length).trim();
+    if (rest) return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  const dc = st && st.attributes.device_class;
+  return full === dname && dc ? dc.charAt(0).toUpperCase() + dc.slice(1).replace(/_/g, " ") : full;
+}
+const fstate = (hass, st) => (hass.formatEntityState ? hass.formatEntityState(st) : st.state);
+function areaNameOf(hass, id) { const a = entityArea(hass, id); return a && hass.areas && hass.areas[a] ? hass.areas[a].name : ""; }
+function controlType(st) {
+  const d = domainOf(st.entity_id), a = st.attributes;
+  if (st.state === "unavailable") return null;
+  if (["light", "switch", "fan", "input_boolean", "siren"].includes(d)) return "toggle";
+  if (d === "lock") return "lock";
+  if (d === "climate" && typeof a.temperature === "number") return "climate";
+  if (d === "media_player" && ["playing", "paused", "idle", "on"].includes(st.state)) return "media";
+  if (d === "cover") return "cover";
+  return null;
+}
+function deviceModel(hass, key, primaryId) {
+  const p = hass.states[primaryId];
+  if (!p) return null;
+  const dname = devName(hass, key, primaryId);
+  const ents = devEntities(hass, key);
+  const cat = (id) => hass.entities[id] && hass.entities[id].entity_category;
+  const rows = ents.filter((id) => id !== primaryId && !cat(id) && ["sensor", "binary_sensor"].includes(domainOf(id))
+      && !["unavailable", "unknown"].includes(hass.states[id].state))
+    .sort((a, b) => {
+      const ra = ROW_RANK.indexOf(hass.states[a].attributes.device_class), rb = ROW_RANK.indexOf(hass.states[b].attributes.device_class);
+      return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb);
+    }).slice(0, 2)
+    .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
+  const pshort = shortName(hass, primaryId, dname);
+  const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
+  return { key, id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+           raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
+           off: p.state === "unavailable" };
+}
+function makeControl(host, st, big) {
+  const hass = host._hass, type = controlType(st);
+  if (!type) return null;
+  const d = domainOf(st.entity_id), id = st.entity_id, call = (dom, svc, data = {}) => host._hass.callService(dom, svc, { entity_id: id, ...data });
+  const stop = (fn) => (e) => { e.stopPropagation(); fn(e); };
+  let el;
+  if (type === "toggle") {
+    el = document.createElement("button");
+    el.className = "ctl tgl" + (st.state === "on" ? " on" : "");
+    el.setAttribute("aria-label", st.state === "on" ? "Turn off" : "Turn on");
+    el.innerHTML = `<span class="knob"></span>`;
+    el.style.setProperty("--tgl", activeColor({ ...st, state: "on" }) || "var(--primary-color)");
+    el.addEventListener("click", stop(() => call(d, "toggle")));
+  } else if (type === "climate") {
+    el = document.createElement("div");
+    el.className = "ctl step";
+    const t = st.attributes.temperature, step = st.attributes.target_temp_step || 0.5;
+    el.innerHTML = `<button aria-label="Lower">−</button><span>${fmt(t)}°</span><button aria-label="Raise">+</button>`;
+    const [minus, plus] = el.querySelectorAll("button");
+    minus.addEventListener("click", stop(() => call("climate", "set_temperature", { temperature: Math.round((t - step) * 10) / 10 })));
+    plus.addEventListener("click", stop(() => call("climate", "set_temperature", { temperature: Math.round((t + step) * 10) / 10 })));
+    el.addEventListener("click", (e) => e.stopPropagation());
+  } else {
+    el = document.createElement("button");
+    el.className = "ctl round";
+    let icon = "mdi:gesture-tap", label = "";
+    if (type === "lock") { const locked = st.state === "locked"; icon = locked ? "mdi:lock" : "mdi:lock-open-variant"; label = locked ? "Locked" : "Lock";
+      el.style.color = locked ? "var(--state-lock-locked-color, #43a047)" : COLOR.unlocked;
+      el.addEventListener("click", stop(() => (locked ? openMoreInfo(host, id) : call("lock", "lock")))); }
+    if (type === "media") { const playing = st.state === "playing"; icon = playing ? "mdi:pause" : "mdi:play"; label = playing ? "Pause" : "Play";
+      el.style.color = COLOR.media; el.addEventListener("click", stop(() => call("media_player", "media_play_pause"))); }
+    if (type === "cover") { const open = st.state === "open" || st.state === "opening"; icon = open ? "mdi:arrow-down" : "mdi:arrow-up"; label = open ? "Close" : "Open";
+      el.style.color = "var(--state-cover-active-color, #9c27b0)"; el.addEventListener("click", stop(() => call("cover", open ? "close_cover" : "open_cover"))); }
+    el.setAttribute("aria-label", label);
+    el.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
+  }
+  if (big) el.classList.add("big");
+  return el;
+}
+const DEVICE_CSS = `
+  :host { font-family: ${HSC_FONT}; }
+  .dgrid { display:grid; gap:8px; grid-template-columns: minmax(0, 1fr); }
+  @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @container (max-width: 519px) {
+    .dgrid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: 86%;
+                   overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
+    .dgrid.rows2::-webkit-scrollbar { display:none; }
+    .dgrid.rows2 > * { scroll-snap-align:start; }
+  }
+  .dcard { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:10px; padding:12px; min-width:0; position:relative;
+           border-radius:16px; background: var(--ha-card-background, var(--card-background-color, #fff)); border: 1px solid var(--divider-color, #e0e0e0); }
+  .dcard:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .03); }
+  .dcard.off { opacity:.55; }
+  .dtop { display:flex; align-items:center; gap:12px; min-width:0; }
+  .dic { width:40px; height:40px; border-radius:20px; flex:none; display:flex; align-items:center; justify-content:center; position:relative;
+         color: var(--state-inactive-color, #8a8a8a); --mdc-icon-size:24px; overflow:hidden; }
+  .dic::before { content:""; position:absolute; inset:0; background: currentColor; opacity:.18; }
+  .dt { flex:1; min-width:0; }
+  .da { font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dn { font-size:16px; font-weight:500; line-height:22px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ds { font-size:13px; line-height:18px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .drows { border-top:1px solid var(--divider-color, #e0e0e0); padding-top:6px; display:flex; flex-direction:column; }
+  .drow { display:flex; justify-content:space-between; gap:12px; font-size:13px; line-height:24px; min-width:0; }
+  .drow .l { color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .drow .v { color: var(--secondary-text-color); white-space:nowrap; }
+  .dmore { position:absolute; right:12px; bottom:10px; font-size:12px; color: var(--secondary-text-color); }
+  .ctl { flex:none; }
+  button.ctl, .ctl button { all:unset; box-sizing:border-box; cursor:pointer; }
+  .tgl { width:48px; height:28px; border-radius:14px; padding:3px; background: rgba(var(--rgb-primary-text-color, 0,0,0), .15); display:flex; transition: background .2s; }
+  .tgl .knob { width:22px; height:22px; border-radius:11px; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); transition: transform .2s; }
+  .tgl.on { background: var(--tgl); } .tgl.on .knob { transform: translateX(20px); }
+  .tgl.big { width:64px; height:36px; border-radius:18px; } .tgl.big .knob { width:30px; height:30px; border-radius:15px; } .tgl.big.on .knob { transform: translateX(28px); }
+  .round { width:40px; height:40px; border-radius:20px; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; --mdc-icon-size:22px; }
+  .round::before { content:""; position:absolute; inset:0; background: currentColor; opacity:.15; }
+  .round.big { width:56px; height:56px; border-radius:28px; --mdc-icon-size:28px; }
+  .step { display:flex; align-items:center; gap:4px; padding:3px; border-radius:20px; background: rgba(var(--rgb-primary-text-color, 0,0,0), .06);
+          font-size:14px; font-weight:500; color: var(--primary-text-color); }
+  .step button { width:30px; height:30px; border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:18px;
+                 background: var(--card-background-color, #fff); color: ${"var(--state-climate-heat-color, #ff8100)"}; }
+  .step.big { font-size:20px; padding:4px; gap:10px; border-radius:26px; } .step.big button { width:44px; height:44px; border-radius:22px; font-size:24px; }
+${D01_CSS}`;
+// Extra readings under the main state. Off for now: the code stays so it can come back.
+const SHOW_DEVICE_ROWS = false;
+// Row of up to three shortcuts at the bottom of the card. Off: the card now has one shortcut next to the name.
+const SHOW_SHORTCUT_ROW = false;
+// The device card is not a tile: the device itself is drawn as a bare glyph (no circle, so it does not read as a toggle),
+// and the things you can do sit apart, at the bottom, as shortcuts with their entity icons.
+const SHORTCUT_DOMAINS = ["light", "switch", "fan", "cover", "lock", "media_player", "climate", "button", "input_boolean", "siren", "vacuum"];
+function deviceGlyph(hass, m) {
+  const st = hass.states[m.id], d = domainOf(m.id), dc = st && st.attributes.device_class;
+  const byClass = { outlet: "mdi:power-socket-eu", tv: "mdi:television", speaker: "mdi:speaker", garage: "mdi:garage", door: "mdi:door",
+    window: "mdi:window-closed-variant", blind: "mdi:blinds", shade: "mdi:roller-shade", curtain: "mdi:curtains", motion: "mdi:motion-sensor",
+    temperature: "mdi:thermometer", humidity: "mdi:water-percent", power: "mdi:meter-electric-outline", energy: "mdi:meter-electric-outline" };
+  const byDomain = { light: "mdi:ceiling-light-outline", switch: "mdi:power-socket-eu", fan: "mdi:fan", cover: "mdi:blinds", lock: "mdi:lock-smart",
+    media_player: "mdi:speaker", climate: "mdi:thermostat", vacuum: "mdi:robot-vacuum", camera: "mdi:cctv", sensor: "mdi:access-point",
+    binary_sensor: "mdi:leak", button: "mdi:gesture-tap-button", update: "mdi:chip", siren: "mdi:alarm-light-outline" };
+  return byClass[dc] || byDomain[d] || "mdi:devices";
+}
+function deviceShortcuts(hass, key, primaryId) {
+  const cat = (id) => hass.entities[id] && hass.entities[id].entity_category;
+  const ids = devEntities(hass, key).filter((id) => SHORTCUT_DOMAINS.includes(domainOf(id)) && !cat(id) && hass.states[id].state !== "unavailable");
+  ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId) || SHORTCUT_DOMAINS.indexOf(domainOf(a)) - SHORTCUT_DOMAINS.indexOf(domainOf(b)));
+  return ids.slice(0, 3);
+}
+function runShortcut(host, key, id) {
+  const st = host._hass.states[id], d = domainOf(id), call = (dom, svc, data = {}) => host._hass.callService(dom, svc, { entity_id: id, ...data });
+  if (["light", "switch", "fan", "input_boolean", "siren"].includes(d)) return call(d, "toggle");
+  if (d === "lock") return st.state === "locked" ? openMoreInfo(host, id) : call("lock", "lock");
+  if (d === "media_player") return call("media_player", "media_play_pause");
+  if (d === "cover") return call("cover", st.state === "open" || st.state === "opening" ? "close_cover" : "open_cover");
+  if (d === "button") return call("button", "press");
+  if (d === "vacuum") return call("vacuum", st.state === "cleaning" ? "return_to_base" : "start");
+  return openDeviceDialog(host, key, id);
+}
+const SHORTCUT_CSS = `
+  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:14px; padding:14px; min-width:0;
+            border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border: 1px solid var(--divider-color, #e0e0e0); }
+  .dcard2:hover { border-color: rgba(var(--rgb-primary-text-color, 0,0,0), .24); }
+  .dcard2.off { opacity:.55; }
+  .dhead { display:flex; align-items:flex-start; gap:10px; min-width:0; }
+  .dhead .dt { flex:1; min-width:0; }
+  .dglyph { flex:none; --mdc-icon-size:36px; color: var(--secondary-text-color); opacity:.75; }
+  .dglyph.lg { --mdc-icon-size:40px; align-self:flex-start; opacity:.8; }
+  .dart { align-self:flex-start; line-height:0; }
+  .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
+  .dbot .dt { flex:1; min-width:0; }
+  .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:14px; --mdc-icon-size:22px; }
+  .dcard2 .dn { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .scs { display:flex; gap:6px; min-width:0; }
+  .sc { all:unset; box-sizing:border-box; cursor:pointer; flex:1 1 0; min-width:0; height:40px; padding:0 10px; border-radius:12px;
+        display:flex; align-items:center; justify-content:center; gap:6px; position:relative; overflow:hidden;
+        font-size:13px; font-weight:500; color: var(--primary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); --mdc-icon-size:20px; }
+  .sc::before { content:""; position:absolute; inset:0; background: var(--sc, transparent); opacity:.2; }
+  .sc > * { position:relative; }
+  .sc ha-state-icon { color: var(--sc, var(--secondary-text-color)); flex:none; }
+  .sc span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sc:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .09); }
+  .sc:focus-visible { outline:2px solid var(--primary-color); outline-offset:1px; }
+  .dreading { font-size:22px; line-height:28px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+`;
+// Device artwork from ha-icons (loaded as its own module, window.HAI_ART). Home Assistant devices have no type,
+// so the artwork comes from the device's entities ("entity signature"); no match keeps the main entity's icon.
+function devArtKey(hass, key, primaryId) {
+  if (!window.HAI_ART || !key) return null;
+  const ents = devEntities(hass, key).filter((id) => hass.states[id]);
+  const dc = (id) => hass.states[id].attributes.device_class;
+  const has = (d, c) => ents.some((id) => domainOf(id) === d && (!c || dc(id) === c));
+  const dev = hass.devices && hass.devices[key];
+  const name = (devName(hass, key, primaryId) + " " + ((dev && dev.model) || "")).toLowerCase();
+  if (has("fan") && (has("sensor", "pm25") || /purifier/.test(name))) return "purifier";
+  if (has("climate")) return "thermostat";
+  if (has("vacuum")) return "vacuum";
+  if (has("lock")) return "lock";
+  if (ents.some((id) => domainOf(id) === "cover" && ["blind", "shade", "curtain", "awning", "shutter", undefined].includes(dc(id)))) return "blind";
+  if (has("event", "doorbell") || /doorbell/.test(name)) return "doorbell";
+  if (has("camera")) return "camera";
+  if (has("media_player")) return has("media_player", "tv") || /\btv\b|television/.test(name) ? "tv" : "speaker";
+  if (has("fan")) return "fan";
+  if (has("light")) return /pendant|ceiling/.test(name) ? "pendant" : /floor|lamp/.test(name) ? "lamp" : "bulb";
+  if (has("binary_sensor", "smoke") || /smoke/.test(name)) return "smoke";
+  if (has("sensor", "carbon_dioxide")) return "air";
+  if (/(?<!dish)wash|dryer/.test(name)) return "washer";
+  if (has("switch") && (has("sensor", "power") || has("sensor", "energy") || has("switch", "outlet") || /plug|socket|outlet/.test(name))) return "plug";
+  if ((has("sensor", "energy") || has("sensor", "power")) && !has("switch")) return "meter";
+  if (has("binary_sensor", "motion") || has("binary_sensor", "occupancy")) return "motion";
+  if (/\bhub\b|bridge|gateway/.test(name)) return "hub";
+  return null;
+}
+// The drawing's state, from the main entity: off empties the trait; a blind follows its position.
+function devArtState(st, pos) {
+  if (!st) return { off: true };
+  const d = domainOf(st.entity_id), a = st.attributes;
+  const unavail = st.state === "unavailable";
+  const off = unavail || (d === "sensor" || d === "lock" ? false : !activeColor(st));
+  const out = { off, unavail };
+  if (d === "cover") out.pos = pos != null ? pos : typeof a.current_position === "number" ? a.current_position : (st.state === "open" ? 100 : 0);
+  if (d === "climate" && typeof a.temperature === "number") {
+    const lo = a.min_temp ?? 7, hi = a.max_temp ?? 35;
+    out.t = Math.round(a.temperature); out.f = Math.max(0, Math.min(100, ((a.temperature - lo) / (hi - lo)) * 100));
+  }
+  return out;
+}
+function devArt(hass, key, primaryId, size, pos) {
+  const k = devArtKey(hass, key, primaryId), st = hass.states[primaryId];
+  if (!k) return "";
+  return window.HAI_ART.art(k, size, devArtState(st, pos), (st && activeColor(st)) || undefined);
+}
+// The artwork's stylesheet, once per shadow root
+function artCss(root) {
+  if (!window.HAI_ART || !root || root.querySelector("style.hai-art")) return;
+  const s = document.createElement("style"); s.className = "hai-art";
+  s.textContent = window.HAI_ART.css + `.dart, .hart { --panel: var(--ha-card-background, var(--card-background-color, #fff)); --ink: var(--primary-text-color, #212121); }`;
+  root.appendChild(s);
+}
+window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h.isConnected && h._hass) { h._sig = null; h.hass = h._hass; } });
+
+function buildDeviceCard(host, m, opts = {}) {
+  const hass = host._hass;
+  const c = document.createElement("div");
+  c.className = "dcard2" + (m.off ? " off" : "");
+  c.setAttribute("role", "button"); c.tabIndex = 0;
+  c.innerHTML = `<ha-icon class="dglyph lg"></ha-icon><div class="dbot"><div class="dt">${opts.showArea && m.area ? `<div class="da"></div>` : ""}<div class="dn"></div><div class="ds"></div></div></div>`;
+  const artSvg = devArt(hass, m.key, m.id, 48);
+  if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(host.shadowRoot); }
+  else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
+  c.querySelector(".ds").textContent = m.state;
+  // One shortcut, on the right of the name row. The multi-shortcut row below is kept but off.
+  const one = deviceShortcuts(hass, m.key, m.id)[0];
+  if (one && !SHOW_SHORTCUT_ROW) {
+    const st = hass.states[one];
+    const b = document.createElement("button"); b.className = "sc one";
+    const col = activeColor(st); if (col) b.style.setProperty("--sc", col);
+    const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = st; b.appendChild(si);
+    b.title = `${shortName(hass, one, m.name)}: ${fstate(hass, st)}`; b.setAttribute("aria-label", b.title);
+    b.addEventListener("click", (e) => { e.stopPropagation(); runShortcut(host, m.key, one); });
+    c.querySelector(".dbot").appendChild(b);
+  }
+  if (opts.showArea && m.area) c.querySelector(".da").textContent = m.area;
+  c.querySelector(".dn").textContent = m.name;
+  const scIds = SHOW_SHORTCUT_ROW ? deviceShortcuts(hass, m.key, m.id) : [];
+  if (scIds.length) {
+    const on = scIds.filter((id) => activeColor(hass.states[id])).length;
+    c.querySelector(".ds").textContent = scIds.length > 1 ? (on ? `${on} of ${scIds.length} on` : "All off") : m.state;
+    const row = document.createElement("div"); row.className = "scs";
+    for (const id of scIds) {
+      const st = hass.states[id];
+      const b = document.createElement("button"); b.className = "sc";
+      const col = activeColor(st); if (col) b.style.setProperty("--sc", col);
+      const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = st; b.appendChild(si);
+      const label = scIds.length === 1 ? fstate(hass, st) : scIds.length === 2 ? shortName(hass, id, m.name) : "";
+      if (label) { const l = document.createElement("span"); l.textContent = label; b.appendChild(l); }
+      b.title = `${shortName(hass, id, m.name)}: ${fstate(hass, st)}`;
+      b.setAttribute("aria-label", b.title);
+      b.addEventListener("click", (e) => { e.stopPropagation(); runShortcut(host, m.key, id); });
+      row.appendChild(b);
+    }
+    c.appendChild(row);
+  } else if (SHOW_SHORTCUT_ROW) {
+    c.querySelector(".ds").remove();
+    const r = document.createElement("div"); r.className = "dreading"; r.textContent = fstate(hass, hass.states[m.id]);
+    c.appendChild(r);
+  }
+  if (SHOW_DEVICE_ROWS && m.rows.length) {
+    const r = document.createElement("div"); r.className = "drows";
+    for (const row of m.rows) { const d = document.createElement("div"); d.className = "drow"; d.innerHTML = `<span class="l"></span><span class="v"></span>`;
+      d.querySelector(".l").textContent = row.label; d.querySelector(".v").textContent = row.value; r.appendChild(d); }
+    c.appendChild(r);
+  }
+  c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id));
+  c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id); } });
+  return c;
+}
+// The device dialog (ha-icons "Device page"): the artwork in the header with name, model, area and a status pill;
+// the picked entity's control below; then every entity as a row, grouped, with its pictogram.
+// Rows: filled and tinted when active, stroked when it only reports; the main entity is marked solid.
+const ROW_CONTROL = new Set(["light", "switch", "fan", "cover", "lock", "media_player", "climate", "vacuum", "humidifier", "water_heater",
+  "siren", "valve", "button", "number", "select", "input_boolean", "input_number", "input_select", "scene", "script"]);
+function openDeviceDialog(host, key, primaryId) {
+  const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
+  const root = document.createElement("hsc-dialog-root");
+  const sh = root.attachShadow({ mode: "open" });
+  let sel = primaryId, drag = null;
+  sh.innerHTML = `
+    <style>${DEVICE_CSS}
+      .scrim { position:fixed; inset:0; z-index:9999; background: rgba(0,0,0,.32); display:flex; align-items:center; justify-content:center;
+               font-family: ${HSC_FONT}; animation: fade .15s ease; }
+      .dlg { position:relative; width:min(480px, 94vw); max-height:88vh; display:flex; flex-direction:column; border-radius:28px; overflow:hidden;
+             background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-shadow: 0 12px 40px rgba(0,0,0,.25); animation: pop .2s ease; }
+      button.x { all:unset; position:absolute; top:12px; right:12px; cursor:pointer; width:40px; height:40px; border-radius:20px; display:flex; align-items:center; justify-content:center;
+                 color: var(--secondary-text-color); --mdc-icon-size:22px; }
+      button.x:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); }
+      .hd { display:flex; gap:16px; align-items:center; padding:24px 56px 16px 20px; }
+      .hart { flex:none; line-height:0; touch-action:none; user-select:none; }
+      .hart.drag { cursor:ns-resize; }
+      .hic { flex:none; width:80px; height:80px; border-radius:24px; display:flex; align-items:center; justify-content:center; --mdc-icon-size:40px;
+             color: var(--secondary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
+      .ht { flex:1; min-width:0; }
+      .t { font-size:20px; font-weight:700; line-height:26px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .model, .where { font-size:13px; line-height:18px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .where ha-icon { --mdc-icon-size:14px; vertical-align:-2px; margin-right:2px; }
+      .pill { display:inline-flex; align-items:center; gap:6px; max-width:100%; box-sizing:border-box; margin-top:8px; padding:4px 10px 4px 6px; border-radius:999px;
+              font-size:13px; font-weight:600; --mdc-icon-size:18px; color: var(--st); background: color-mix(in srgb, var(--st) 14%, transparent); }
+      .pill span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .hero { display:flex; align-items:center; gap:16px; padding:4px 20px 12px; }
+      .hv { flex:1; min-width:0; }
+      .hn { font-size:13px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .hs { font-size:28px; line-height:34px; letter-spacing:-.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .more { all:unset; cursor:pointer; align-self:center; font-size:14px; font-weight:500; color: var(--primary-color, #009ac7); padding:6px 12px; margin:0 8px 4px; border-radius:16px; }
+      .more:hover { background: rgba(var(--rgb-primary-color, 0,154,199), .08); }
+      .body { overflow-y:auto; padding-bottom:12px; border-top:1px solid var(--divider-color, #e0e0e0); }
+      h4 { margin:0; padding:14px 20px 4px; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color: var(--secondary-text-color); }
+      .ent { all:unset; box-sizing:border-box; width:100%; cursor:pointer; display:flex; align-items:center; gap:12px; padding:8px 20px; min-height:52px; }
+      .ent + .ent { border-top:1px solid var(--divider-color, #e0e0e0); }
+      .ent:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .04); }
+      .ent.sel { background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); }
+      .ent:focus-visible { outline:2px solid var(--primary-color); outline-offset:-2px; }
+      .ent .ic { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; flex:none; --mdc-icon-size:20px;
+                 color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent); }
+      .ent .ic.on { color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+      .ent .ic.main { color: var(--card-background-color, #fff); background: var(--c); }
+      .ent .l { flex:1; min-width:0; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .ent output { flex:none; max-width:45%; font-size:14px; color: var(--secondary-text-color); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      @keyframes fade { from { opacity:0 } } @keyframes pop { from { opacity:0; transform: scale(.96) } }
+      @media (max-width: 600px) { .scrim { align-items:flex-end; } .dlg { width:100vw; border-radius:28px 28px 0 0; } }
+    </style>
+    <div class="scrim"><div class="dlg" role="dialog" aria-modal="true">
+      <button class="x" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
+      <div class="hd"></div><div class="hero"></div><div class="body"></div>
+    </div></div>`;
+  artCss(sh);
+  let lastSig = "";
+  const drawArt = (pos) => {
+    const hass = host._hass, wrap = sh.querySelector(".hart"); if (!wrap) return;
+    wrap.innerHTML = devArt(hass, key, primaryId, 80, pos);
+  };
+  const render = () => {
+    if (drag) return;
+    const hass = host._hass;
+    const ents = devEntities(hass, key).filter((id) => hass.states[id]);
+    const dname = devName(hass, key, primaryId);
+    const p = hass.states[primaryId], st = hass.states[sel];
+    const sig = JSON.stringify([sel, ...ents.map((id) => { const x = hass.states[id]; return [x.state, x.attributes.current_position, x.attributes.hvac_action, x.attributes.temperature]; })]);
+    if (sig === lastSig) return; lastSig = sig;
+    artCss(sh);
+    // header
+    const dev = hass.devices && hass.devices[key];
+    const model = dev ? [dev.model, dev.manufacturer].filter(Boolean).join(" · ") : "";
+    const aId = entityArea(hass, primaryId), area = aId && hass.areas[aId];
+    const pc = p && activeColor(p);
+    const hd = sh.querySelector(".hd");
+    const artSvg = devArt(hass, key, primaryId, 80);
+    hd.innerHTML = `${artSvg ? `<div class="hart">${artSvg}</div>` : `<div class="hic"><ha-state-icon></ha-state-icon></div>`}
+      <div class="ht"><div class="t"></div>${model ? `<div class="model"></div>` : ""}<div class="where"><ha-icon></ha-icon><span></span></div>
+      ${p ? `<div class="pill"${pc ? "" : " hai-stroked"}><ha-state-icon></ha-state-icon><span></span></div>` : ""}</div>`;
+    hd.querySelector(".t").textContent = dname;
+    if (model) hd.querySelector(".model").textContent = model;
+    hd.querySelector(".where ha-icon").icon = (area && area.icon) || "mdi:texture-box";
+    hd.querySelector(".where span").textContent = (area && area.name) || "No area";
+    hd.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = hass; si.stateObj = p; });
+    if (p) { const pill = hd.querySelector(".pill"); pill.style.setProperty("--st", pc || "var(--secondary-text-color)");
+      pill.querySelector("span").textContent = fstate(hass, p); }
+    // a blind: drag the drawing up or down to open or close it
+    const hart = hd.querySelector(".hart");
+    if (hart && p && domainOf(primaryId) === "cover" && typeof p.attributes.current_position === "number") {
+      hart.classList.add("drag"); hart.title = "Drag to open or close";
+      hart.addEventListener("pointerdown", (e) => {
+        drag = { y: e.clientY, start: p.attributes.current_position, pos: p.attributes.current_position };
+        hart.setPointerCapture(e.pointerId);
+      });
+      hart.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        drag.pos = Math.max(0, Math.min(100, Math.round(drag.start - (e.clientY - drag.y) / 80 * 100)));
+        drawArt(drag.pos);
+      });
+      const end = () => {
+        if (!drag) return;
+        const pos = drag.pos; drag = null; lastSig = "";
+        host._hass.callService("cover", "set_cover_position", { entity_id: primaryId, position: pos });
+      };
+      hart.addEventListener("pointerup", end); hart.addEventListener("pointercancel", end);
+    }
+    // the picked entity and its control
+    const hero = sh.querySelector(".hero"); hero.innerHTML = "";
+    if (st) {
+      const hv = document.createElement("div"); hv.className = "hv";
+      hv.innerHTML = `<div class="hn"></div><div class="hs"></div>`;
+      hv.querySelector(".hn").textContent = shortName(hass, sel, dname);
+      hv.querySelector(".hs").textContent = fstate(hass, st);
+      hero.appendChild(hv);
+      const ctl = makeControl(host, st, true); if (ctl) hero.appendChild(ctl);
+    }
+    const old = sh.querySelector(".more"); if (old) old.remove();
+    if (st) {
+      const more = document.createElement("button"); more.className = "more"; more.textContent = "History and settings";
+      more.addEventListener("click", () => { close(); openMoreInfo(host, sel); });
+      hero.after(more);
+    }
+    // every entity, grouped
+    const cat = (id) => hass.entities[id] && hass.entities[id].entity_category;
+    const groups = [["Controls", []], ["Sensors", []], ["Diagnostic", []]];
+    for (const id of ents) groups[cat(id) ? 2 : ROW_CONTROL.has(domainOf(id)) ? 0 : 1][1].push(id);
+    for (const [, ids] of groups) ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId));
+    const body = sh.querySelector(".body"); body.innerHTML = "";
+    for (const [g, ids] of groups) {
+      if (!ids.length) continue;
+      const h = document.createElement("h4"); h.textContent = g; body.appendChild(h);
+      for (const id of ids) {
+        const s2 = hass.states[id], c = activeColor(s2);
+        const row = document.createElement("button"); row.className = "ent" + (id === sel ? " sel" : "");
+        const ic = document.createElement("div"); ic.className = "ic" + (c ? " on" : "") + (c && id === primaryId ? " main" : "");
+        if (c) ic.style.setProperty("--c", c); else ic.setAttribute("hai-stroked", "");
+        const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = s2; ic.appendChild(si);
+        const l = document.createElement("span"); l.className = "l"; l.textContent = shortName(hass, id, dname);
+        const o = document.createElement("output"); o.textContent = fstate(hass, s2);
+        row.append(ic, l, o);
+        row.addEventListener("click", () => { sel = id; lastSig = ""; render(); });
+        body.appendChild(row);
+      }
+    }
+  };
+  const timer = setInterval(render, 1000);
+  const close = () => { clearInterval(timer); root.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  sh.querySelector(".scrim").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
+  sh.querySelector("button.x").addEventListener("click", close);
+  document.body.appendChild(root);
+  render();
+  sh.querySelector("button.x").focus();
+}
+// Collapsible section header, remembered per browser
+function collapsibleHeader(host, title, count, hint, storeKey) {
+  let collapsed = false;
+  try { collapsed = localStorage.getItem("hsc-collapse-" + storeKey) === "1"; } catch (e) {}
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `<button class="chead" aria-expanded="${!collapsed}"><span class="ct"></span><span class="cc"></span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>${hint ? `<div class="hint"></div>` : ""}`;
+  wrap.querySelector(".ct").textContent = title;
+  wrap.querySelector(".cc").textContent = count || "";
+  if (hint) wrap.querySelector(".hint").textContent = hint;
+  const apply = () => { host.toggleAttribute("collapsed", collapsed); wrap.querySelector(".chead").setAttribute("aria-expanded", String(!collapsed)); };
+  wrap.querySelector(".chead").addEventListener("click", () => { collapsed = !collapsed; try { localStorage.setItem("hsc-collapse-" + storeKey, collapsed ? "1" : "0"); } catch (e) {} apply(); });
+  apply();
+  return wrap;
+}
+const COLLAPSE_CSS = `
+  :host { font-family: ${HSC_FONT}; }
+  .chead { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:8px; width:100%; padding:2px 4px 10px; font-size:16px; color: var(--primary-text-color); }
+  .chead .cc { font-size:14px; color: var(--secondary-text-color); }
+  .chead .chev { margin-left:auto; --mdc-icon-size:22px; color: var(--secondary-text-color); transition: transform .2s; }
+  :host([collapsed]) .chead .chev { transform: rotate(-90deg); }
+  :host([collapsed]) .hint, :host([collapsed]) .grid, :host([collapsed]) .dgrid { display:none; }
+  :host([collapsed]) .chead { padding-bottom:2px; }
+`;
+// Favorites and the most used devices, shown as device tiles.
+// Favorites: the card's own list, else the Home dashboard's favorites. Suggestions: Home Assistant's usage prediction.
+
+// ---- src/41-favorite-devices-card.js
+class FavoriteDevicesCard extends HTMLElement {
+  setConfig(config) { this._config = config || {}; this._fav = null; this._sug = null; this._sig = null; }
+  getCardSize() { return 4; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+  connectedCallback() { this._timer = setInterval(() => this._load(), 10 * 60000); }
+  disconnectedCallback() { clearInterval(this._timer); }
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._load(); else this._update();
+  }
+  async _load() {
+    const hass = this._hass, c = this._config;
+    let fav = Array.isArray(c.entities) ? c.entities : null;
+    if (!fav) {
+      try {
+        const r = await hass.callWS({ type: "frontend/get_system_data", key: "home" });
+        const v = (r && (r.value || r)) || {};
+        fav = v.favorite_entities || v.favorites || [];
+      } catch (e) { fav = []; }
+    }
+    let sug = [];
+    if (c.show_suggested !== false) {
+      try {
+        const r = await hass.callWS({ type: "usage_prediction/common_control" });
+        sug = (r && (r.entities || r.entity_ids)) || [];
+      } catch (e) { sug = []; }
+    }
+    this._fav = fav; this._sug = sug;
+    this._update();
+  }
+  _tile(id, kind) {
+    const hass = this._hass, st = hass.states[id];
+    if (!st) return null;
+    const reg = hass.entities[id] || {};
+    const dev = reg.device_id ? hass.devices[reg.device_id] : null;
+    const devName = dev ? dev.name_by_user || dev.name : null;
+    const full = st.attributes.friendly_name || id;
+    let short = devName && full.startsWith(devName) ? full.slice(devName.length).trim() : "";
+    const siblings = reg.device_id ? Object.values(hass.entities).filter((e) => e.device_id === reg.device_id && !e.hidden && !e.entity_category && hass.states[e.entity_id]).length : 1;
+    let state = hass.formatEntityState ? hass.formatEntityState(st) : st.state;
+    if (short) state = `${short} · ${state}`;
+    const a = entityArea(hass, id);
+    return { id, key: reg.device_id || id, name: devName || full, state, more: Math.max(0, siblings - 1), area: a && hass.areas[a] ? hass.areas[a].name : "",
+             color: activeColor(st), toggle: TOGGLE.has(domainOf(id)), off: st.state === "unavailable", kind, m: deviceModel(hass, reg.device_id || id, id) };
+  }
+  _update() {
+    if (!this._hass || this._fav === null) return;
+    const seen = new Set(), tiles = [];
+    for (const id of this._fav) { const t = this._tile(id, "fav"); if (t && !seen.has(t.key)) { seen.add(t.key); tiles.push(t); } }
+    const max = this._config.suggested_count || 6;
+    let n = 0;
+    for (const id of this._sug || []) {
+      if (n >= max) break;
+      const t = this._tile(id, "sug"); if (t && !seen.has(t.key)) { seen.add(t.key); tiles.push(t); n++; }
+    }
+    const sig = JSON.stringify(tiles);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this._render(tiles);
+  }
+  _render(tiles) {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    // With hide_when_empty, no favorites and no suggestions means no section at all, heading included
+    const gone = !tiles.length && !!this._config.hide_when_empty;
+    if (gone !== !!this.hidden) {
+      this.hidden = gone; this.style.display = gone ? "none" : "";
+      this.dispatchEvent(new CustomEvent("card-visibility-changed", { detail: { value: !gone }, bubbles: true, composed: true }));
+    }
+    const rows2 = this._config.mobile_rows === 2;
+    const capM = this._config.limit_mobile || 6, capD = this._config.limit || 12;
+    this.shadowRoot.innerHTML = `
+      <style>${DEVICE_CSS}${SHORTCUT_CSS}
+        :host { display:block; container-type:inline-size; }
+        .dcard2 .kind { --mdc-icon-size:14px; color: var(--secondary-text-color); opacity:.7; margin-right:4px; vertical-align:-2px; }
+        .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px; min-height:56px; min-width:0; position:relative;
+                border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #fff));
+                border: 1px solid var(--divider-color, #e0e0e0); }
+        .tile:hover, .tile:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), .04); }
+        .tile.off { opacity:.55; }
+        .tile.sug .kind { position:absolute; top:6px; right:8px; --mdc-icon-size:14px; color: var(--secondary-text-color); opacity:.6; }
+        .ic { width:36px; height:36px; border-radius:18px; flex:none; display:flex; align-items:center; justify-content:center; position:relative;
+              color: var(--state-inactive-color, #8a8a8a); --mdc-icon-size:22px; overflow:hidden; }
+        .ic::before { content:""; position:absolute; inset:0; background: currentColor; opacity:.18; }
+        .ic.tg { cursor:pointer; }
+        .t { flex:1; min-width:0; }
+        .n { font-size:14px; font-weight:500; line-height:20px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:12px; }
+        .s { font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .empty { color: var(--secondary-text-color); padding:4px; font-size:14px; }
+        /* Favorites wrap instead of scrolling: 2 per row on phones, capped, with Show all */
+        .dgrid.fav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @container (min-width: 600px) { .dgrid.fav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .dgrid.fav { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .dgrid.fav { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .dgrid.fav:not(.all) > :nth-child(n+${capM + 1}) { display:none; }
+        @container (min-width: 600px) { .dgrid.fav:not(.all) > :nth-child(n+${capM + 1}) { display:flex; } .dgrid.fav:not(.all) > :nth-child(n+${capD + 1}) { display:none; } }
+        .showall { all:unset; box-sizing:border-box; cursor:pointer; display:none; margin:10px auto 0; padding:8px 16px; border-radius:18px; font-size:14px; font-weight:500;
+                   color: var(--primary-color, #009ac7); }
+        .showall:hover { background: rgba(var(--rgb-primary-color, 0,154,199), .08); }
+        .showall.m { display:block; }
+        @container (min-width: 600px) { .showall.m:not(.d) { display:none; } }
+        .ftitle { font-size: var(--ha-font-size-l, 20px); font-weight: var(--ha-font-weight-normal, 400); line-height:28px; color: var(--primary-text-color); padding:0 4px 8px; }
+      </style>
+      ${this._config.title ? `<div class="ftitle">${esc(this._config.title)}</div>` : ""}
+      ${tiles.length ? "" : `<div class="empty">Star devices on the Home dashboard to pin them here. Devices you use often will show up on their own.</div>`}
+      <div class="dgrid${rows2 ? " rows2" : " fav"}${this._all ? " all" : ""}"></div>`;
+    const grid = this.shadowRoot.querySelector(".dgrid");
+    let shown = 0;
+    for (const t of tiles) {
+      if (!t.m) continue;
+      const card = buildDeviceCard(this, t.m, { showArea: true });
+      grid.appendChild(card); shown++;
+    }
+    if (!rows2 && (shown > capM)) {
+      const b = document.createElement("button");
+      b.className = "showall" + (shown > capM ? " m" : "") + (shown > capD ? " d" : "");
+      b.textContent = this._all ? "Show less" : `Show all ${shown}`;
+      b.addEventListener("click", () => { this._all = !this._all; grid.classList.toggle("all", this._all); b.textContent = this._all ? "Show less" : `Show all ${shown}`; });
+      this.shadowRoot.appendChild(b);
+    }
+    return;
+    for (const t of tiles) {
+      const b = document.createElement("button");
+      b.className = `tile ${t.kind}` + (t.off ? " off" : "");
+      b.title = t.kind === "sug" ? "Suggested: you use this often" : "Favorite";
+      b.innerHTML = `<div class="ic${t.toggle ? " tg" : ""}"></div><div class="t"><div class="n"></div><div class="s"></div></div>${t.kind === "sug" ? `<ha-icon class="kind" icon="mdi:creation"></ha-icon>` : ""}`;
+      const ic = b.querySelector(".ic");
+      if (t.color) ic.style.color = t.color;
+      const si = document.createElement("ha-state-icon");
+      si.hass = this._hass; si.stateObj = this._hass.states[t.id];
+      ic.appendChild(si);
+      b.querySelector(".n").textContent = t.name;
+      b.querySelector(".s").textContent = [t.state, t.area].filter(Boolean).join(" · ") + (t.more ? ` · ${t.more} more` : "");
+      b.addEventListener("click", () => openMoreInfo(this, t.id));
+      if (t.toggle) ic.addEventListener("click", (e) => { e.stopPropagation(); this._hass.callService(domainOf(t.id), "toggle", { entity_id: t.id }); });
+      grid.appendChild(b);
+    }
+  }
+}
+if (!customElements.get("favorite-devices-card")) customElements.define("favorite-devices-card", d01Patch(FavoriteDevicesCard));
+
+// ---- src/90-register.js
+if (!customElements.get("area-device-grid")) customElements.define("area-device-grid", d01Patch(AreaDeviceGrid));
+
+if (!customElements.get("home-summary-card")) customElements.define("home-summary-card", d01Patch(HomeSummaryCard));
+if (!customElements.get("area-summary-card")) customElements.define("area-summary-card", d01Patch(AreaSummaryCard));
+if (!customElements.get("area-summary-grid")) customElements.define("area-summary-grid", d01Patch(AreaSummaryGrid));
+window.customCards = window.customCards || [];
+window.customCards.push(
+  { type: "home-summary-card", name: "Home summary", description: "Summaries of the whole home: category over value." },
+  { type: "area-summary-card", name: "Area summary", description: "An area with its share of the home summaries: state over count." }
+);
+
+// ---- src/95-ha-icons.js
+// ---------------------------------------------------------------------------
+// Redrawn icons (github.com/marcinbauer-ohf/ha-icons), loaded from its published build.
+// Registers the icon sets "hai:" (filled) and "hais:" (stroked) for any card, and swaps
+// mdi: icons for the redrawn ones inside these prototype cards only.
+const HAI_BASE = "https://marcinbauer-ohf.github.io/ha-icons/";
+const HAI = { filled: null, stroked: null, aliases: null, loading: null, pending: new Set() };
+function haiLoad() {
+  if (!HAI.loading) {
+    const get = (f) => fetch(HAI_BASE + f, { cache: "force-cache" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    HAI.loading = Promise.all([get("filled.json"), get("outline-aliases.json")]).then(([filled, aliases]) => {
+      HAI.filled = filled; HAI.aliases = aliases;
+      for (const el of HAI.pending) if (el.isConnected) { haiSwap(el); el.requestUpdate && el.requestUpdate(); }
+      HAI.pending.clear();
+    });
+  }
+  return HAI.loading;
+}
+async function haiStroked() {
+  if (!HAI.stroked) HAI.stroked = await fetch(HAI_BASE + "stroked.json", { cache: "force-cache" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  return HAI.stroked;
+}
+window.customIcons = window.customIcons || {};
+window.customIcons.hai = {
+  getIcon: async (name) => { await haiLoad(); const d = HAI.filled[name]; return d ? { path: d } : undefined; },
+  getIconList: async () => { await haiLoad(); return Object.keys(HAI.filled).map((name) => ({ name })); },
+};
+window.customIcons.hais = {
+  getIcon: async (name) => { const s = await haiStroked(); const d = s[name]; return d ? { path: d } : undefined; },
+  getIconList: async () => { const s = await haiStroked(); return Object.keys(s).map((name) => ({ name })); },
+};
+const HAI_SCOPE = new Set(["home-summary-card", "area-summary-card", "area-summary-grid", "area-device-grid",
+  "favorite-devices-card", "discovered-devices-card", "hsc-dialog-root"]);
+function haiInScope(el) {
+  let n = el;
+  for (let i = 0; i < 8 && n; i++) {
+    const host = n.getRootNode && n.getRootNode().host;
+    if (!host) return false;
+    if (HAI_SCOPE.has(host.localName)) return true;
+    n = host;
+  }
+  return false;
+}
+// mdi:name -> hai:name (filled), or hais:base for an "-outline" icon that the set draws as its stroked variant
+// An icon inside an element marked hai-stroked (a reading, or something off) takes the stroked drawing
+function haiWantsStroked(el) {
+  let n = el;
+  for (let i = 0; i < 4 && n; i++) {
+    if (n.closest && n.closest("[hai-stroked]")) return true;
+    const h = n.getRootNode && n.getRootNode().host; if (!h) return false; n = h;
+  }
+  return false;
+}
+function haiSwap(el) {
+  const icon = el.icon;
+  if (typeof icon !== "string" || !icon.startsWith("mdi:")) return;
+  const name = icon.slice(4);
+  if (haiWantsStroked(el)) {
+    const base = (HAI.aliases && HAI.aliases[name]) || name.replace(/-outline$/, "");
+    if (!HAI.stroked) {
+      HAI.pending.add(el);
+      haiStroked().then(() => { for (const e of HAI.pending) if (e.isConnected) { haiSwap(e); e.requestUpdate && e.requestUpdate(); } HAI.pending.clear(); });
+      return;
+    }
+    if (HAI.stroked[base]) { el.icon = "hais:" + base; return; }
+  }
+  if (HAI.filled && HAI.filled[name]) el.icon = "hai:" + name;
+  else if (HAI.aliases && HAI.aliases[name]) el.icon = "hais:" + HAI.aliases[name];
+}
+customElements.whenDefined("ha-icon").then(() => {
+  const proto = customElements.get("ha-icon").prototype;
+  if (proto.__haiPatched) return;
+  proto.__haiPatched = true;
+  const orig = proto.willUpdate;
+  proto.willUpdate = function (changed) {
+    if (haiInScope(this)) {
+      if (HAI.filled) haiSwap(this);
+      else { HAI.pending.add(this); haiLoad(); }
+    }
+    return orig ? orig.call(this, changed) : undefined;
+  };
+});
+haiLoad();

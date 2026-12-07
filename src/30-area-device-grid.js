@@ -1,0 +1,110 @@
+class AreaDeviceGrid extends HTMLElement {
+  setConfig(config) {
+    if (!config || (!config.area && !config.unassigned)) throw new Error("Set area: <area_id> or unassigned: true");
+    this._config = config; this._sig = null;
+  }
+  getCardSize() { return 6; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+  set hass(hass) {
+    this._hass = hass;
+    const m = this._model(hass);
+    const sig = JSON.stringify(m);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this._render(m);
+  }
+  _model(hass) {
+    const area = this._config.area;
+    const groups = new Map();
+    for (const st of Object.values(hass.states)) {
+      const id = st.entity_id, reg = hass.entities[id];
+      if (!reg || reg.hidden || reg.entity_category) continue;
+      if (this._config.unassigned) {
+        if (entityArea(hass, id) || !reg.device_id) continue;
+        const dv = hass.devices[reg.device_id];
+        if (!dv || dv.entry_type === "service") continue;
+      } else if (entityArea(hass, id) !== area) continue;
+      const d = domainOf(id);
+      if (!DOMAIN_RANK.includes(d)) continue;
+      const key = reg.device_id || id;
+      (groups.get(key) || groups.set(key, []).get(key)).push(st);
+    }
+    const tiles = [];
+    for (const [key, sts] of groups) {
+      sts.sort((a, b) => DOMAIN_RANK.indexOf(domainOf(a.entity_id)) - DOMAIN_RANK.indexOf(domainOf(b.entity_id))
+        || Number(a.state === "unavailable") - Number(b.state === "unavailable"));
+      const p = sts[0];
+      const dev = hass.devices[key];
+      const devName = dev ? dev.name_by_user || dev.name : null;
+      const pName = hass.formatEntityName ? hass.formatEntityName(p) : p.attributes.friendly_name || p.entity_id;
+      const power = sts.find((s) => s !== p && s.attributes.device_class === "power" && num(hass, s.entity_id) !== null);
+      let state = hass.formatEntityState ? hass.formatEntityState(p) : p.state;
+      if (power) state += ` · ${hass.formatEntityState ? hass.formatEntityState(power) : power.state}`;
+      const d = domainOf(p.entity_id);
+      const group = (GROUPS.find(([, ds]) => ds.includes(d)) || ["Other"])[0];
+      tiles.push({ id: p.entity_id, key, name: devName || pName, state, more: sts.length - 1, group, color: activeColor(p), toggle: TOGGLE.has(d), off: p.state === "unavailable", m: deviceModel(hass, key, p.entity_id) });
+    }
+    tiles.sort((a, b) => a.name.localeCompare(b.name));
+    if (this._config.flat) return tiles.length ? [{ g: "", tiles }] : [];
+    const order = [...GROUPS.map(([g]) => g), "Other"];
+    return order.map((g) => ({ g, tiles: tiles.filter((t) => t.group === g) })).filter((x) => x.tiles.length);
+  }
+  _render(m) {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const hideEmpty = this._config.hide_when_empty;
+    this.style.display = hideEmpty && !m.length ? "none" : "";
+    const count = m.reduce((a, g) => a + g.tiles.length, 0);
+    this.shadowRoot.innerHTML = `
+      <style>${DEVICE_CSS}${SHORTCUT_CSS}${COLLAPSE_CSS}
+        :host { display:block; container-type:inline-size; }
+        .title { display:flex; align-items:baseline; gap:8px; margin:0 4px 10px; font-size:16px; color: var(--primary-text-color); }
+        .title .c { font-size:14px; color: var(--secondary-text-color); }
+        .hint { margin:-6px 4px 12px; font-size:14px; color: var(--secondary-text-color); }
+        h2 { font-size:20px; font-weight:700; line-height:26px; margin:20px 4px 10px; color: var(--primary-text-color); }
+        .group:first-child h2 { margin-top:4px; }
+        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px; min-height:56px; min-width:0;
+                border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #fff));
+                border: 1px solid var(--divider-color, #e0e0e0); }
+        .tile:hover, .tile:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), .04); }
+        .tile.off { opacity:.55; }
+        .ic { width:36px; height:36px; border-radius:18px; flex:none; display:flex; align-items:center; justify-content:center; position:relative;
+              color: var(--state-inactive-color, #8a8a8a); --mdc-icon-size:22px; overflow:hidden; }
+        .ic::before { content:""; position:absolute; inset:0; background: currentColor; opacity:.18; }
+        .ic.tg { cursor:pointer; }
+        .t { flex:1; min-width:0; }
+        .n { font-size:14px; font-weight:500; line-height:20px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .s { font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .empty { color: var(--secondary-text-color); padding:8px 4px; }
+      </style>
+      ${this._config.title && !this._config.collapsible ? `<div class="title">${esc(this._config.title)}<span class="c">${count || ""}</span></div>` : ""}
+      ${this._config.hint && !this._config.collapsible ? `<div class="hint">${esc(this._config.hint)}</div>` : ""}
+      ${m.length ? "" : `<div class="empty">No devices in this area yet.</div>`}`;
+    if (this._config.collapsible) this.shadowRoot.appendChild(collapsibleHeader(this, this._config.title || "Devices", count, this._config.hint, this._config.title || "devices"));
+    for (const grp of m) {
+      const g = document.createElement("div"); g.className = "group";
+      g.innerHTML = `${grp.g ? `<h2>${esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}"></div>`;
+      const grid = g.querySelector(".grid, .dgrid");
+      if (!this._config.tiles) { for (const t of grp.tiles) if (t.m) grid.appendChild(buildDeviceCard(this, t.m, { showArea: !!this._config.unassigned })); this.shadowRoot.appendChild(g); continue; }
+      for (const t of grp.tiles) {
+        const b = document.createElement("button");
+        b.className = "tile" + (t.off ? " off" : "");
+        b.innerHTML = `<div class="ic${t.toggle ? " tg" : ""}"></div><div class="t"><div class="n"></div><div class="s"></div></div>`;
+        const ic = b.querySelector(".ic");
+        if (t.color) ic.style.color = t.color;
+        const si = document.createElement("ha-state-icon");
+        si.hass = this._hass; si.stateObj = this._hass.states[t.id];
+        ic.appendChild(si);
+        b.querySelector(".n").textContent = t.name;
+        b.querySelector(".s").textContent = t.state + (t.more ? ` · ${t.more} more` : "");
+        b.addEventListener("click", () => openMoreInfo(this, t.id));
+        if (t.toggle) ic.addEventListener("click", (e) => { e.stopPropagation(); this._hass.callService(domainOf(t.id), "toggle", { entity_id: t.id }); });
+        grid.appendChild(b);
+      }
+      this.shadowRoot.appendChild(g);
+    }
+  }
+}

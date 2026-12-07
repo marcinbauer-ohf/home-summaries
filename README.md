@@ -1,0 +1,75 @@
+# Home Summaries
+
+A device-first home dashboard for Home Assistant. Instead of a wall of entities, it shows what is going on: a summary of the whole home, a card per area with only what is active there, and device cards that show the device itself.
+
+> **Early prototype.** This is an OHF UX exploration. Expect the cards, their options and their look to change between versions.
+
+## What's in it
+
+| Card | What it shows |
+|---|---|
+| `custom:home-summary-card` | The home (or one area) as a row of summaries: lights on, climate, media, energy. |
+| `custom:area-summary-card` | One area: its temperature and humidity when quiet, or a row of summaries (icon and count) when something is going on. |
+| `custom:area-summary-grid` | A grid of area cards, up to 5 across on desktop. |
+| `custom:area-device-grid` | The devices in an area as device cards, grouped by kind. Tapping one opens the device dialog with every entity. |
+| `custom:favorite-devices-card` | Starred devices, plus the ones you use often. |
+| `custom:discovered-devices-card` | Devices Home Assistant found but nobody has added yet (admins only). |
+
+Device cards and the device dialog use device artwork and redrawn icons from [ha-icons](https://github.com/marcinbauer-ohf/ha-icons). With the [Design 01](https://github.com/mbb365/design-01) plugin on the page, the cards follow the rules switched on there.
+
+## Install
+
+Until it is in the Marketplace catalog, add it as a custom repository:
+
+1. In Home Assistant, go to **Settings** > **Marketplace**. Adding a repository by its link needs a GitHub account connected there.
+2. Choose **Add from link** and add `https://github.com/marcinbauer-ohf/home-summaries` as a **Dashboard** repository.
+3. Install **Home Summaries** and reload the browser.
+
+## Example
+
+```yaml
+type: sections
+max_columns: 3
+sections:
+  - type: grid
+    column_span: 3
+    cards:
+      - type: custom:home-summary-card
+        title: Home
+        energy_entities: [sensor.energy_meter_power]
+  - type: grid
+    column_span: 3
+    cards:
+      - type: heading
+        heading: Ground Floor
+        icon: mdi:home-floor-0
+      - type: custom:area-summary-grid
+        areas: [living_room, kitchen, hallway]
+        images: true
+        navigation_base: /my-dashboard/area-
+```
+
+### Options
+
+| Card | Options |
+|---|---|
+| `home-summary-card` | `title`, `area`, `energy_entities`, `show_header`, `mobile_rows` |
+| `area-summary-card` | `area` (required), `name`, `icon`, `images`, `layout` (`banner`, `cover`, `thumb`, `fade`), `navigation_path`, `show_labels` |
+| `area-summary-grid` | `areas` (required), `images`, `layout`, `navigation_base`, `layout_switcher`, `mobile_rows` |
+| `area-device-grid` | `area` or `unassigned: true`, `title`, `hint`, `collapsible`, `flat`, `hide_when_empty`, `tiles` |
+| `favorite-devices-card` | `title`, `suggested_count`, `limit`, `limit_mobile`, `mobile_rows`, `hide_when_empty` |
+| `discovered-devices-card` | `title`, `hint`, `simulate` (adds example discoveries, for trying the layout) |
+
+With `layout_switcher: true`, press **L** on the dashboard (Shift+L to go back) to cycle the area card designs, or add `?area_layout=cover` to the address.
+
+## Develop
+
+The source is in `src/`, split by card. `scripts/build.mjs` joins it, in file-name order, into `dist/home-summaries.js`. It has no dependencies.
+
+```sh
+npm run dev     # or: bun run dev
+```
+
+This rebuilds on every save and serves the file on `http://localhost:5173/home-summaries.js`. Add that address as a JavaScript module under **Settings** > **Dashboards** > **Resources** in a development Home Assistant, then refresh the dashboard after each change.
+
+`npm run build` builds once. Commit `dist/home-summaries.js` with your changes: the Marketplace installs that file.
