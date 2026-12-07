@@ -39,12 +39,12 @@ class AreaSummaryCard extends HTMLElement {
           ha-card { padding:16px; display:flex; flex-direction:column; gap:12px; cursor:default; }
           ha-card.nav { cursor:pointer; }
           .pic { display:none; overflow:hidden; background-size:cover; background-position:center;
-                 position:absolute; top:0; left:0; right:0; height:76px; margin:0; }
+                 position:absolute; top:0; left:0; right:0; height:64px; margin:0; }
           /* banner (default): the picture is a band behind the header, washed with the card colour so the text reads */
           .pic::after { content:""; position:absolute; inset:0;
             background: linear-gradient(to right, color-mix(in srgb, var(--card-background-color, #fff) 85%, transparent) 0%, color-mix(in srgb, var(--card-background-color, #fff) 35%, transparent) 70%, transparent 100%); }
-          ha-card.haspic:not(.lay-cover):not(.lay-fade):not(.lay-thumb) .pic {
-            -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+          ha-card.haspic:not(.lay-cover):not(.lay-fade):not(.lay-thumb) .pic { opacity:.45;
+            -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent); mask-image: linear-gradient(to bottom, #000 45%, transparent); }
           .pic svg { display:block; width:100%; height:100%; }
           ha-card.haspic .pic { display:block; }
           ha-card.haspic .aicon { display:none; }
@@ -57,14 +57,14 @@ class AreaSummaryCard extends HTMLElement {
           ha-card.haspic.lay-cover { justify-content:space-between; }
           ha-card.haspic.lay-cover .pic { position:absolute; inset:0; margin:0; height:auto; opacity:.85; }
           ha-card.haspic.lay-cover .pic::after { content:""; position:absolute; inset:0;
-            background: linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.25) 55%, rgba(0,0,0,.35) 100%); }
+            background: linear-gradient(to top, rgba(0,0,0,.82) 0%, rgba(0,0,0,.6) 55%, rgba(0,0,0,.62) 100%); }
           ha-card.haspic.lay-cover .name, ha-card.haspic.lay-cover .bigv { color:#fff; }
           ha-card.haspic.lay-cover .status, ha-card.haspic.lay-cover .bigs { color: rgba(255,255,255,.85); }
           ha-card.haspic.lay-cover .well { background: rgba(0,0,0,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
           ha-card.haspic.lay-cover .well .lab { color:#fff; } ha-card.haspic.lay-cover .well .val { color:#fff; } ha-card.haspic.lay-cover .well .sum.lbl .val { color: rgba(255,255,255,.8); }
           ha-card.haspic.lay-cover .sum:hover { background: rgba(255,255,255,.12); }
           /* fade: half of the picture sits where the icon was, fading out toward the text */
-          ha-card.haspic.lay-fade .pic { position:absolute; top:0; left:auto; right:0; width:60%; height:96px; margin:0;
+          ha-card.haspic.lay-fade .pic { position:absolute; top:0; left:auto; right:0; width:45%; height:80px; margin:0; opacity:.6;
             -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 55%), linear-gradient(to top, transparent 0%, #000 45%);
             -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0%, #000 55%), linear-gradient(to top, transparent 0%, #000 45%); mask-composite: intersect; }
           /* thumb: a small rounded picture takes the place of the area icon */
