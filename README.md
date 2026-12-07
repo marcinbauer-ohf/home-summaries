@@ -8,7 +8,7 @@ A device-first home dashboard for Home Assistant. Instead of a wall of entities,
 
 | Card | What it shows |
 |---|---|
-| `custom:home-summary-card` | The home (or one area) as a row of summaries: lights on, climate, media, energy. |
+| `custom:home-summary-card` | The home (or one area) as a row of summaries: lights on, climate, media, energy. Tapping a summary opens a sheet of what it counts, with a shortcut on each row to flip it (turn off, pause, close, lock) and one for all of them. |
 | `custom:area-summary-card` | One area: its temperature and humidity when quiet, or a row of summaries (icon and count) when something is going on. |
 | `custom:area-summary-grid` | A grid of area cards, up to 4 across on desktop. |
 | `custom:area-device-grid` | The devices in an area as device cards, grouped by kind. Each card shows the device's artwork and a button for its main entity; tapping the card opens the more-info sheet: the device's entities as chips, and Control, History and Settings views. |
