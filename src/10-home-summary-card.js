@@ -71,6 +71,11 @@ class HomeSummaryCard extends HTMLElement {
       && !(hass.entities[s.entity_id] && (hass.entities[s.entity_id].hidden || hass.entities[s.entity_id].entity_category))).map((s) => s.entity_id);
     const w = powerIds.map((id) => num(hass, id)).filter((v) => v !== null).reduce((a, b) => a + b, 0);
     const floor = area.floor_id && hass.floors && hass.floors[area.floor_id] ? hass.floors[area.floor_id].name : "Area";
+    // only what the room has: lights if it has lights, security if it has locks, doors or covers, media if it has players, maintenance when something is wrong
+    const here = Object.keys(hass.states).filter((id) => entityArea(hass, id) === c.area && !(hass.entities[id] && (hass.entities[id].hidden || hass.entities[id].entity_category)));
+    const has = (d, classes) => here.some((id) => domainOf(id) === d && (!classes || classes.includes(hass.states[id].attributes.device_class)));
+    const show = { lights: has("light"), climate: true, security: has("lock") || has("cover") || has("binary_sensor", ["door", "window", "opening", "garage_door", "lock"]),
+      media: has("media_player"), maintenance: !!n.problem };
     const items = [
       { k: "lights", icon: ICON.lights, label: "Lights", value: n.lights ? `${n.lights} on` : "All off", ids: ids.lights || [], title: "Lights on" },
       { k: "climate", icon: ICON.climate, label: "Climate", value: clim + (n.heating ? ` · heating` : ""), ids: [...(ids.heating || []), ...(ids.cooling || []), tId, hId].filter(Boolean), title: "Climate" },
@@ -78,8 +83,9 @@ class HomeSummaryCard extends HTMLElement {
       { k: "media", icon: ICON.media, label: "Media players", value: n.media ? `${n.media} playing` : "Nothing playing", ids: ids.media || [], title: "Playing" },
       { k: "maintenance", icon: ICON.maintenance, label: "Maintenance", value: n.problem ? `${n.problem} problem${n.problem > 1 ? "s" : ""}` : "All good", ids: ids.problem || [], title: "Maintenance" },
     ];
-    if (powerIds.length) items.push({ k: "energy", icon: ICON.energy, label: "Energy", value: w >= 1000 ? `${fmt(w / 1000, 2)} kW now` : `${Math.round(w)} W now`, ids: powerIds, title: "Power" });
-    return { greet: floor, title: c.title || area.name || c.area, items, showHeader: c.show_header !== false, scope: area.name || c.area, rows2: c.mobile_rows === 2 };
+    const shown = items.filter((i) => show[i.k]);
+    if (powerIds.length) shown.push({ k: "energy", icon: ICON.energy, label: "Energy", value: w >= 1000 ? `${fmt(w / 1000, 2)} kW now` : `${Math.round(w)} W now`, ids: powerIds, title: "Power" });
+    return { greet: floor, back: c.back !== false, title: c.title || area.name || c.area, items: shown, showHeader: c.show_header !== false, scope: area.name || c.area, rows2: c.mobile_rows === 2 };
   }
   _render(m) {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
@@ -95,7 +101,12 @@ class HomeSummaryCard extends HTMLElement {
         }
         .hdr { padding: 4px 4px 16px; }
         .greet { font-size:16px; color: var(--secondary-text-color); }
-        .title { font-size:40px; font-weight:700; letter-spacing:-1px; line-height:44px; color: var(--primary-text-color); }
+        .title { font-size:clamp(28px, 6cqi, 40px); font-weight:700; letter-spacing:-1px; line-height:1.1; color: var(--primary-text-color); }
+        /* an area page goes back to its floor */
+        .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
+                border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
+        .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
+        .back:focus-visible { outline:2px solid var(--primary-color); }
         ha-card { height:auto; padding:12px 16px; display:flex; flex-wrap:wrap; gap:4px 24px; }
         .item { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:6px 12px 6px 10px; margin:0 -8px; border-radius:16px; min-width:0; }
         .item:hover, .item:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
@@ -104,7 +115,7 @@ class HomeSummaryCard extends HTMLElement {
                 background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
         .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
       </style>
-      ${m.showHeader ? `<div class="hdr"><div class="greet">${esc(m.greet)}</div><div class="title">${esc(m.title)}</div></div>` : ""}
+      ${m.showHeader ? `<div class="hdr">${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div>` : ""}
       <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
         ${m.items.map((i, n) => `
           <button class="item" data-i="${n}">
@@ -119,6 +130,12 @@ class HomeSummaryCard extends HTMLElement {
     if (this._fro) this._fro.disconnect();
     this._fro = new ResizeObserver(fit); this._fro.observe(sc);
     requestAnimationFrame(fit);
+    const back = this.shadowRoot.querySelector(".back");
+    if (back) back.addEventListener("click", () => {
+      const to = this._config.back_path;
+      if (!to) return history.back();
+      history.pushState(null, "", to); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    });
     this.shadowRoot.querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => {
       const i = m.items[+b.dataset.i];
       openSummaryDialog(this, this._hass, i.title, m.scope, i.ids, COLOR[i.k], i.icon);

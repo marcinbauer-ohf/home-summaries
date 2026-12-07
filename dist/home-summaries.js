@@ -1,4 +1,4 @@
-// Home Summaries 0.1.0 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+// Home Summaries 0.2.0 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 998742e): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -334,7 +334,14 @@ new MutationObserver(() => {
 }).observe(document.head, { childList: true, subtree: true, characterData: true });
 function d01Patch(C) {
   const orig = C.prototype.connectedCallback;
-  C.prototype.connectedCallback = function () { d01Hosts.add(this); d01Mark(this); if (orig) return orig.call(this); };
+  C.prototype.connectedCallback = function () {
+    d01Hosts.add(this); d01Mark(this);
+    // a card fades in when its page opens (going into a room or back home); one inside another card fades with it
+    const outer = this.getRootNode() && this.getRootNode().host;
+    if (!(outer && d01Hosts.has(outer)) && this.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      this.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+    if (orig) return orig.call(this);
+  };
   return C;
 }
 const D01_CSS = `
@@ -429,6 +436,11 @@ class HomeSummaryCard extends HTMLElement {
       && !(hass.entities[s.entity_id] && (hass.entities[s.entity_id].hidden || hass.entities[s.entity_id].entity_category))).map((s) => s.entity_id);
     const w = powerIds.map((id) => num(hass, id)).filter((v) => v !== null).reduce((a, b) => a + b, 0);
     const floor = area.floor_id && hass.floors && hass.floors[area.floor_id] ? hass.floors[area.floor_id].name : "Area";
+    // only what the room has: lights if it has lights, security if it has locks, doors or covers, media if it has players, maintenance when something is wrong
+    const here = Object.keys(hass.states).filter((id) => entityArea(hass, id) === c.area && !(hass.entities[id] && (hass.entities[id].hidden || hass.entities[id].entity_category)));
+    const has = (d, classes) => here.some((id) => domainOf(id) === d && (!classes || classes.includes(hass.states[id].attributes.device_class)));
+    const show = { lights: has("light"), climate: true, security: has("lock") || has("cover") || has("binary_sensor", ["door", "window", "opening", "garage_door", "lock"]),
+      media: has("media_player"), maintenance: !!n.problem };
     const items = [
       { k: "lights", icon: ICON.lights, label: "Lights", value: n.lights ? `${n.lights} on` : "All off", ids: ids.lights || [], title: "Lights on" },
       { k: "climate", icon: ICON.climate, label: "Climate", value: clim + (n.heating ? ` · heating` : ""), ids: [...(ids.heating || []), ...(ids.cooling || []), tId, hId].filter(Boolean), title: "Climate" },
@@ -436,8 +448,9 @@ class HomeSummaryCard extends HTMLElement {
       { k: "media", icon: ICON.media, label: "Media players", value: n.media ? `${n.media} playing` : "Nothing playing", ids: ids.media || [], title: "Playing" },
       { k: "maintenance", icon: ICON.maintenance, label: "Maintenance", value: n.problem ? `${n.problem} problem${n.problem > 1 ? "s" : ""}` : "All good", ids: ids.problem || [], title: "Maintenance" },
     ];
-    if (powerIds.length) items.push({ k: "energy", icon: ICON.energy, label: "Energy", value: w >= 1000 ? `${fmt(w / 1000, 2)} kW now` : `${Math.round(w)} W now`, ids: powerIds, title: "Power" });
-    return { greet: floor, title: c.title || area.name || c.area, items, showHeader: c.show_header !== false, scope: area.name || c.area, rows2: c.mobile_rows === 2 };
+    const shown = items.filter((i) => show[i.k]);
+    if (powerIds.length) shown.push({ k: "energy", icon: ICON.energy, label: "Energy", value: w >= 1000 ? `${fmt(w / 1000, 2)} kW now` : `${Math.round(w)} W now`, ids: powerIds, title: "Power" });
+    return { greet: floor, back: c.back !== false, title: c.title || area.name || c.area, items: shown, showHeader: c.show_header !== false, scope: area.name || c.area, rows2: c.mobile_rows === 2 };
   }
   _render(m) {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
@@ -453,7 +466,12 @@ class HomeSummaryCard extends HTMLElement {
         }
         .hdr { padding: 4px 4px 16px; }
         .greet { font-size:16px; color: var(--secondary-text-color); }
-        .title { font-size:40px; font-weight:700; letter-spacing:-1px; line-height:44px; color: var(--primary-text-color); }
+        .title { font-size:clamp(28px, 6cqi, 40px); font-weight:700; letter-spacing:-1px; line-height:1.1; color: var(--primary-text-color); }
+        /* an area page goes back to its floor */
+        .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
+                border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
+        .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
+        .back:focus-visible { outline:2px solid var(--primary-color); }
         ha-card { height:auto; padding:12px 16px; display:flex; flex-wrap:wrap; gap:4px 24px; }
         .item { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:6px 12px 6px 10px; margin:0 -8px; border-radius:16px; min-width:0; }
         .item:hover, .item:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
@@ -462,7 +480,7 @@ class HomeSummaryCard extends HTMLElement {
                 background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
         .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
       </style>
-      ${m.showHeader ? `<div class="hdr"><div class="greet">${esc(m.greet)}</div><div class="title">${esc(m.title)}</div></div>` : ""}
+      ${m.showHeader ? `<div class="hdr">${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div>` : ""}
       <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
         ${m.items.map((i, n) => `
           <button class="item" data-i="${n}">
@@ -477,6 +495,12 @@ class HomeSummaryCard extends HTMLElement {
     if (this._fro) this._fro.disconnect();
     this._fro = new ResizeObserver(fit); this._fro.observe(sc);
     requestAnimationFrame(fit);
+    const back = this.shadowRoot.querySelector(".back");
+    if (back) back.addEventListener("click", () => {
+      const to = this._config.back_path;
+      if (!to) return history.back();
+      history.pushState(null, "", to); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    });
     this.shadowRoot.querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => {
       const i = m.items[+b.dataset.i];
       openSummaryDialog(this, this._hass, i.title, m.scope, i.ids, COLOR[i.k], i.icon);
@@ -836,7 +860,7 @@ class AreaSummaryCard extends HTMLElement {
 
 // ---- src/21-area-summary-grid.js
 const AREA_GRIDS = new Set();
-// A grid of area cards: 2 across on a phone, 6 across on a wide screen
+// A grid of area cards: 2 across on a phone, up to 4 on a wide screen
 class AreaSummaryGrid extends HTMLElement {
   setConfig(config) {
     if (!config || !Array.isArray(config.areas)) throw new Error("Set areas: [area_id, ...]");
@@ -857,7 +881,6 @@ class AreaSummaryGrid extends HTMLElement {
         .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
         @container (max-width: 599px) {
           .grid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: calc((100% - 8px) / 2.2);
                         overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
@@ -1252,7 +1275,7 @@ function makeControl(host, st, big) {
 }
 const DEVICE_CSS = `
   :host { font-family: ${HSC_FONT}; }
-  .dgrid { display:grid; gap:8px; grid-template-columns: minmax(0, 1fr); }
+  .dgrid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -1328,9 +1351,12 @@ function runShortcut(host, key, id) {
   return openDeviceDialog(host, key, id);
 }
 const SHORTCUT_CSS = `
-  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:14px; padding:14px; min-width:0;
+  /* The device card (ha-icons): artwork top left, name and state bottom left, the main entity's control bottom right.
+     Artwork and control share the state colour; the card opens the more-info sheet, the control switches the device. */
+  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:128px; padding:14px; min-width:0;
             border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border: 1px solid var(--divider-color, #e0e0e0); }
-  .dcard2:hover { border-color: rgba(var(--rgb-primary-text-color, 0,0,0), .24); }
+  .dcard2:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .dcard2:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
   .dcard2.off { opacity:.55; }
   .dhead { display:flex; align-items:flex-start; gap:10px; min-width:0; }
   .dhead .dt { flex:1; min-width:0; }
@@ -1339,8 +1365,11 @@ const SHORTCUT_CSS = `
   .dart { align-self:flex-start; line-height:0; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
-  .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:14px; --mdc-icon-size:22px; }
-  .dcard2 .dn { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:16px; --mdc-icon-size:24px; }
+  .sc.one::before { opacity:.2; }
+  .sc.one ha-state-icon { color: var(--sc); }
+  @keyframes dc-fade { from { opacity:0 } }
+  @media (prefers-reduced-motion: no-preference) { .dcard2.settle :is(.dart, .sc) { animation: dc-fade .36s ease-out; } }
   .scs { display:flex; gap:6px; min-width:0; }
   .sc { all:unset; box-sizing:border-box; cursor:pointer; flex:1 1 0; min-width:0; height:40px; padding:0 10px; border-radius:12px;
         display:flex; align-items:center; justify-content:center; gap:6px; position:relative; overflow:hidden;
@@ -1424,9 +1453,13 @@ function buildDeviceCard(host, m, opts = {}) {
   if (one && !SHOW_SHORTCUT_ROW) {
     const st = hass.states[one];
     const b = document.createElement("button"); b.className = "sc one";
-    const col = activeColor(st); if (col) b.style.setProperty("--sc", col);
+    // tinted in the state colour, or grey and stroked when off
+    const col = activeColor(st);
+    b.style.setProperty("--sc", col || "color-mix(in srgb, var(--primary-text-color, #212121) 40%, var(--card-background-color, #fff))");
+    if (!col) b.setAttribute("hai-stroked", "");
     const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = st; b.appendChild(si);
     b.title = `${shortName(hass, one, m.name)}: ${fstate(hass, st)}`; b.setAttribute("aria-label", b.title);
+    b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(!!col));
     b.addEventListener("click", (e) => { e.stopPropagation(); runShortcut(host, m.key, one); });
     c.querySelector(".dbot").appendChild(b);
   }
@@ -1461,167 +1494,14 @@ function buildDeviceCard(host, m, opts = {}) {
       d.querySelector(".l").textContent = row.label; d.querySelector(".v").textContent = row.value; r.appendChild(d); }
     c.appendChild(r);
   }
+  // a device switched on or off since the last draw fades its artwork and control into the new colour
+  host._dcOn = host._dcOn || new Map();
+  const nowOn = !!m.color, wasOn = host._dcOn.get(m.key);
+  if (wasOn !== undefined && wasOn !== nowOn) c.classList.add("settle");
+  host._dcOn.set(m.key, nowOn);
   c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id));
   c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id); } });
   return c;
-}
-// The device dialog (ha-icons "Device page"): the artwork in the header with name, model, area and a status pill;
-// the picked entity's control below; then every entity as a row, grouped, with its pictogram.
-// Rows: filled and tinted when active, stroked when it only reports; the main entity is marked solid.
-const ROW_CONTROL = new Set(["light", "switch", "fan", "cover", "lock", "media_player", "climate", "vacuum", "humidifier", "water_heater",
-  "siren", "valve", "button", "number", "select", "input_boolean", "input_number", "input_select", "scene", "script"]);
-function openDeviceDialog(host, key, primaryId) {
-  const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
-  const root = document.createElement("hsc-dialog-root");
-  const sh = root.attachShadow({ mode: "open" });
-  let sel = primaryId, drag = null;
-  sh.innerHTML = `
-    <style>${DEVICE_CSS}
-      .scrim { position:fixed; inset:0; z-index:9999; background: rgba(0,0,0,.32); display:flex; align-items:center; justify-content:center;
-               font-family: ${HSC_FONT}; animation: fade .15s ease; }
-      .dlg { position:relative; width:min(480px, 94vw); max-height:88vh; display:flex; flex-direction:column; border-radius:28px; overflow:hidden;
-             background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-shadow: 0 12px 40px rgba(0,0,0,.25); animation: pop .2s ease; }
-      button.x { all:unset; position:absolute; top:12px; right:12px; cursor:pointer; width:40px; height:40px; border-radius:20px; display:flex; align-items:center; justify-content:center;
-                 color: var(--secondary-text-color); --mdc-icon-size:22px; }
-      button.x:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); }
-      .hd { display:flex; gap:16px; align-items:center; padding:24px 56px 16px 20px; }
-      .hart { flex:none; line-height:0; touch-action:none; user-select:none; }
-      .hart.drag { cursor:ns-resize; }
-      .hic { flex:none; width:80px; height:80px; border-radius:24px; display:flex; align-items:center; justify-content:center; --mdc-icon-size:40px;
-             color: var(--secondary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
-      .ht { flex:1; min-width:0; }
-      .t { font-size:20px; font-weight:700; line-height:26px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .model, .where { font-size:13px; line-height:18px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .where ha-icon { --mdc-icon-size:14px; vertical-align:-2px; margin-right:2px; }
-      .pill { display:inline-flex; align-items:center; gap:6px; max-width:100%; box-sizing:border-box; margin-top:8px; padding:4px 10px 4px 6px; border-radius:999px;
-              font-size:13px; font-weight:600; --mdc-icon-size:18px; color: var(--st); background: color-mix(in srgb, var(--st) 14%, transparent); }
-      .pill span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .hero { display:flex; align-items:center; gap:16px; padding:4px 20px 12px; }
-      .hv { flex:1; min-width:0; }
-      .hn { font-size:13px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .hs { font-size:28px; line-height:34px; letter-spacing:-.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .more { all:unset; cursor:pointer; align-self:center; font-size:14px; font-weight:500; color: var(--primary-color, #009ac7); padding:6px 12px; margin:0 8px 4px; border-radius:16px; }
-      .more:hover { background: rgba(var(--rgb-primary-color, 0,154,199), .08); }
-      .body { overflow-y:auto; padding-bottom:12px; border-top:1px solid var(--divider-color, #e0e0e0); }
-      h4 { margin:0; padding:14px 20px 4px; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color: var(--secondary-text-color); }
-      .ent { all:unset; box-sizing:border-box; width:100%; cursor:pointer; display:flex; align-items:center; gap:12px; padding:8px 20px; min-height:52px; }
-      .ent + .ent { border-top:1px solid var(--divider-color, #e0e0e0); }
-      .ent:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .04); }
-      .ent.sel { background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); }
-      .ent:focus-visible { outline:2px solid var(--primary-color); outline-offset:-2px; }
-      .ent .ic { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; flex:none; --mdc-icon-size:20px;
-                 color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent); }
-      .ent .ic.on { color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-      .ent .ic.main { color: var(--card-background-color, #fff); background: var(--c); }
-      .ent .l { flex:1; min-width:0; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .ent output { flex:none; max-width:45%; font-size:14px; color: var(--secondary-text-color); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      @keyframes fade { from { opacity:0 } } @keyframes pop { from { opacity:0; transform: scale(.96) } }
-      @media (max-width: 600px) { .scrim { align-items:flex-end; } .dlg { width:100vw; border-radius:28px 28px 0 0; } }
-    </style>
-    <div class="scrim"><div class="dlg" role="dialog" aria-modal="true">
-      <button class="x" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
-      <div class="hd"></div><div class="hero"></div><div class="body"></div>
-    </div></div>`;
-  artCss(sh);
-  let lastSig = "";
-  const drawArt = (pos) => {
-    const hass = host._hass, wrap = sh.querySelector(".hart"); if (!wrap) return;
-    wrap.innerHTML = devArt(hass, key, primaryId, 80, pos);
-  };
-  const render = () => {
-    if (drag) return;
-    const hass = host._hass;
-    const ents = devEntities(hass, key).filter((id) => hass.states[id]);
-    const dname = devName(hass, key, primaryId);
-    const p = hass.states[primaryId], st = hass.states[sel];
-    const sig = JSON.stringify([sel, ...ents.map((id) => { const x = hass.states[id]; return [x.state, x.attributes.current_position, x.attributes.hvac_action, x.attributes.temperature]; })]);
-    if (sig === lastSig) return; lastSig = sig;
-    artCss(sh);
-    // header
-    const dev = hass.devices && hass.devices[key];
-    const model = dev ? [dev.model, dev.manufacturer].filter(Boolean).join(" · ") : "";
-    const aId = entityArea(hass, primaryId), area = aId && hass.areas[aId];
-    const pc = p && activeColor(p);
-    const hd = sh.querySelector(".hd");
-    const artSvg = devArt(hass, key, primaryId, 80);
-    hd.innerHTML = `${artSvg ? `<div class="hart">${artSvg}</div>` : `<div class="hic"><ha-state-icon></ha-state-icon></div>`}
-      <div class="ht"><div class="t"></div>${model ? `<div class="model"></div>` : ""}<div class="where"><ha-icon></ha-icon><span></span></div>
-      ${p ? `<div class="pill"${pc ? "" : " hai-stroked"}><ha-state-icon></ha-state-icon><span></span></div>` : ""}</div>`;
-    hd.querySelector(".t").textContent = dname;
-    if (model) hd.querySelector(".model").textContent = model;
-    hd.querySelector(".where ha-icon").icon = (area && area.icon) || "mdi:texture-box";
-    hd.querySelector(".where span").textContent = (area && area.name) || "No area";
-    hd.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = hass; si.stateObj = p; });
-    if (p) { const pill = hd.querySelector(".pill"); pill.style.setProperty("--st", pc || "var(--secondary-text-color)");
-      pill.querySelector("span").textContent = fstate(hass, p); }
-    // a blind: drag the drawing up or down to open or close it
-    const hart = hd.querySelector(".hart");
-    if (hart && p && domainOf(primaryId) === "cover" && typeof p.attributes.current_position === "number") {
-      hart.classList.add("drag"); hart.title = "Drag to open or close";
-      hart.addEventListener("pointerdown", (e) => {
-        drag = { y: e.clientY, start: p.attributes.current_position, pos: p.attributes.current_position };
-        hart.setPointerCapture(e.pointerId);
-      });
-      hart.addEventListener("pointermove", (e) => {
-        if (!drag) return;
-        drag.pos = Math.max(0, Math.min(100, Math.round(drag.start - (e.clientY - drag.y) / 80 * 100)));
-        drawArt(drag.pos);
-      });
-      const end = () => {
-        if (!drag) return;
-        const pos = drag.pos; drag = null; lastSig = "";
-        host._hass.callService("cover", "set_cover_position", { entity_id: primaryId, position: pos });
-      };
-      hart.addEventListener("pointerup", end); hart.addEventListener("pointercancel", end);
-    }
-    // the picked entity and its control
-    const hero = sh.querySelector(".hero"); hero.innerHTML = "";
-    if (st) {
-      const hv = document.createElement("div"); hv.className = "hv";
-      hv.innerHTML = `<div class="hn"></div><div class="hs"></div>`;
-      hv.querySelector(".hn").textContent = shortName(hass, sel, dname);
-      hv.querySelector(".hs").textContent = fstate(hass, st);
-      hero.appendChild(hv);
-      const ctl = makeControl(host, st, true); if (ctl) hero.appendChild(ctl);
-    }
-    const old = sh.querySelector(".more"); if (old) old.remove();
-    if (st) {
-      const more = document.createElement("button"); more.className = "more"; more.textContent = "History and settings";
-      more.addEventListener("click", () => { close(); openMoreInfo(host, sel); });
-      hero.after(more);
-    }
-    // every entity, grouped
-    const cat = (id) => hass.entities[id] && hass.entities[id].entity_category;
-    const groups = [["Controls", []], ["Sensors", []], ["Diagnostic", []]];
-    for (const id of ents) groups[cat(id) ? 2 : ROW_CONTROL.has(domainOf(id)) ? 0 : 1][1].push(id);
-    for (const [, ids] of groups) ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId));
-    const body = sh.querySelector(".body"); body.innerHTML = "";
-    for (const [g, ids] of groups) {
-      if (!ids.length) continue;
-      const h = document.createElement("h4"); h.textContent = g; body.appendChild(h);
-      for (const id of ids) {
-        const s2 = hass.states[id], c = activeColor(s2);
-        const row = document.createElement("button"); row.className = "ent" + (id === sel ? " sel" : "");
-        const ic = document.createElement("div"); ic.className = "ic" + (c ? " on" : "") + (c && id === primaryId ? " main" : "");
-        if (c) ic.style.setProperty("--c", c); else ic.setAttribute("hai-stroked", "");
-        const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = s2; ic.appendChild(si);
-        const l = document.createElement("span"); l.className = "l"; l.textContent = shortName(hass, id, dname);
-        const o = document.createElement("output"); o.textContent = fstate(hass, s2);
-        row.append(ic, l, o);
-        row.addEventListener("click", () => { sel = id; lastSig = ""; render(); });
-        body.appendChild(row);
-      }
-    }
-  };
-  const timer = setInterval(render, 1000);
-  const close = () => { clearInterval(timer); root.remove(); document.removeEventListener("keydown", onKey); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onKey);
-  sh.querySelector(".scrim").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
-  sh.querySelector("button.x").addEventListener("click", close);
-  document.body.appendChild(root);
-  render();
-  sh.querySelector("button.x").focus();
 }
 // Collapsible section header, remembered per browser
 function collapsibleHeader(host, title, count, hint, storeKey) {
@@ -1790,6 +1670,443 @@ class FavoriteDevicesCard extends HTMLElement {
   }
 }
 if (!customElements.get("favorite-devices-card")) customElements.define("favorite-devices-card", d01Patch(FavoriteDevicesCard));
+
+// ---- src/42-more-info.js
+// ---------------------------------------------------------------------------
+// The more-info sheet a device card opens (from ha-icons' dashboard prototype): Home Assistant's more-info dialog, for a device.
+// Header: the area and the device. Body: the picked entity, in one of three views picked at the bottom: its control
+// (or its reading, when it only reports), its history, its settings. Under the body, one chip per entity: the main one
+// first, pinned and filled; the others scroll past it, stroked. The sheet keeps its size and only the body scrolls,
+// so browsing entities and views never moves it.
+const MI_GREY = "color-mix(in srgb, var(--primary-text-color, #212121) 40%, var(--card-background-color, #fff))";
+const MI_OFF = new Set(["off", "closed", "idle", "standby", "unavailable", "unknown", "docked", "paused", "not_home", "none", "clear"]);
+// a level the sheet can slide: lights that dim, fans with speeds, covers with a position, numbers
+function miLevel(st) {
+  const d = domainOf(st.entity_id), a = st.attributes;
+  if (d === "light") return (a.supported_color_modes || []).some((m) => m !== "onoff") ? "light" : null;
+  if (d === "fan") return typeof a.percentage === "number" || (a.supported_features & 1) ? "fan" : null;
+  if (d === "cover") return typeof a.current_position === "number" ? "cover" : null;
+  if (d === "number" || d === "input_number") return "number";
+  return null;
+}
+function miKind(st) {
+  const d = domainOf(st.entity_id);
+  if (st.state === "unavailable") return "reading";
+  if (miLevel(st)) return "level";
+  if (["light", "switch", "fan", "input_boolean", "siren", "humidifier"].includes(d)) return "toggle";
+  if (d === "climate") return "dial";
+  if (d === "lock") return "lock";
+  if (d === "media_player") return "media";
+  if (d === "vacuum") return "actions";
+  if (d === "cover") return "cover";
+  if (d === "camera") return "camera";
+  if (["button", "input_button", "scene", "script"].includes(d)) return "press";
+  return "reading";
+}
+const MI_CONTROLS = new Set(["level", "toggle", "dial", "lock", "media", "actions", "cover", "press"]);
+function miLevelValue(st) {
+  const a = st.attributes, k = miLevel(st);
+  if (k === "light") return st.state === "on" ? Math.round(((a.brightness ?? 255) / 255) * 100) : 0;
+  if (k === "fan") return st.state === "on" ? (a.percentage ?? 100) : 0;
+  if (k === "cover") return a.current_position ?? 0;
+  if (k === "number") { const lo = a.min ?? 0, hi = a.max ?? 100; return Math.round(((parseFloat(st.state) - lo) / (hi - lo || 1)) * 100) || 0; }
+  return 0;
+}
+function miAgo(iso) {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (!(s >= 0)) return "";
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  const d = Math.round(s / 86400); return `${d} day${d > 1 ? "s" : ""} ago`;
+}
+const miIcon = (n) => `<ha-icon icon="mdi:${n}"></ha-icon>`;
+const miCap = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+const MI_CSS = `
+  .mi { --card: var(--card-background-color, #fff); --txt: var(--primary-text-color, #212121); --sub: var(--secondary-text-color, #727272);
+        --edge: var(--divider-color, rgba(0,0,0,.12)); --well: rgba(var(--rgb-primary-text-color, 0,0,0), .05);
+        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0,.44); overflow:hidden; font-family: ${HSC_FONT}; }
+  :where(.mi button) { all:unset; box-sizing:border-box; cursor:pointer; }
+  .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(440px, calc(100% - 32px));
+              height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
+  @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { width:100%; height:90%; border-radius:28px 28px 0 0; } }
+  .mi-head { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
+  .mi-head h2 { margin:0; font-size:18px; font-weight:600; line-height:24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-head small { display:block; font-size:13px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-ib { width:40px; height:40px; border-radius:50%; display:grid !important; place-items:center; color: var(--sub); --mdc-icon-size:24px; }
+  .mi-ib:hover { background: var(--well); }
+  /* the entities: the main one pinned at the start, the rest scroll past it */
+  .mi-chips { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding:12px 16px 4px 0; }
+  .mi-chips::-webkit-scrollbar { display:none; }
+  .mi-chips .pin { position:sticky; left:0; z-index:1; display:flex; padding:0 8px 0 16px; background: var(--card); border-right:1px solid var(--edge); }
+  .mi-chip { flex:none; display:flex !important; align-items:center; gap:8px; height:48px; padding:0 14px 0 10px; border-radius:16px; border:1px solid var(--edge); --mdc-icon-size:24px; }
+  .mi-chip ha-state-icon { flex:none; color: var(--sub); }
+  .mi-chip.main ha-state-icon { color: var(--state); }
+  .mi-chip b { display:block; font-size:13px; font-weight:600; line-height:16px; white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis; }
+  .mi-chip small { display:block; font-size:12px; line-height:16px; color: var(--sub); white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis; }
+  .mi-chip[aria-selected=true] { border-color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
+  .mi-chip[aria-selected=true]:not(.main) ha-state-icon { color: var(--txt); }
+  .mi-body { position:relative; overflow-x:hidden; overflow-y:auto; padding:16px 20px 20px; border-bottom:1px solid var(--edge);
+             display:flex; flex-direction:column; align-items:center; gap:20px; scrollbar-width:thin; }
+  .mi-state { margin:0; text-align:center; }
+  .mi-state b { display:block; font-size:26px; font-weight:600; line-height:32px; }
+  .mi-state small { font-size:13px; color: var(--sub); }
+  .mi-state .mi-big { margin:0 0 6px; }
+  .mi-state .mi-big b { display:inline; font-size:inherit; line-height:inherit; }
+  .mi-big { margin:0; font-size:44px; font-weight:300; line-height:1; letter-spacing:-.02em; }
+  .mi-big b { font-weight:500; }
+  /* controls: a tall pill for a level, a tall switch, ± for a target, round buttons, now playing */
+  .pill { appearance:none; -webkit-appearance:none; writing-mode:vertical-lr; direction:rtl; width:112px; height:280px; margin:0; border-radius:32px; cursor:pointer;
+          background: linear-gradient(to top, var(--state) var(--v), color-mix(in srgb, var(--state) 18%, var(--card)) 0); }
+  .pill::-webkit-slider-thumb { -webkit-appearance:none; width:44px; height:6px; border-radius:3px; background: var(--card); }
+  .pill::-moz-range-thumb { width:44px; height:6px; border:0; border-radius:3px; background: var(--card); }
+  .pill.bar { writing-mode:horizontal-tb; direction:ltr; width:100%; height:48px; border-radius:16px;
+              background: linear-gradient(to right, var(--state) var(--v), color-mix(in srgb, var(--state) 18%, var(--card)) 0); }
+  .pill.bar::-webkit-slider-thumb { width:6px; height:24px; } .pill.bar::-moz-range-thumb { width:6px; height:24px; }
+  .mi :is(.pill, .mi-switch, .mi-btn, .mi-chip, .mi-ib, .mi-tabs button):focus-visible { outline:2px solid var(--txt); outline-offset:2px; }
+  .mi-switch { display:flex !important; flex-direction:column; justify-content:flex-end; width:112px; height:240px; padding:8px; border-radius:32px;
+               background: color-mix(in srgb, var(--state) 18%, var(--card)); }
+  .mi-switch span { display:block; height:50%; border-radius:24px; background: var(--card); box-shadow:0 2px 8px rgba(0,0,0,.13); }
+  .mi-switch[aria-checked=true] { justify-content:flex-start; background: var(--state); }
+  .mi-row { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+  .mi-btn { min-width:56px; height:56px; border-radius:18px; display:grid !important; place-items:center; background: color-mix(in srgb, var(--txt) 7%, transparent);
+            color: var(--txt); --mdc-icon-size:24px; }
+  .mi-btn.t { padding:0 18px; font-size:14px; font-weight:600; }
+  .mi-btn.wide { display:flex !important; align-items:center; justify-content:flex-start; gap:8px; padding:0 16px 0 14px; font-size:14px; font-weight:600; }
+  .mi-btn[aria-pressed=true] { background: var(--state); color: var(--card); }
+  /* the hero: the main entity's control in the middle, the device drawn large and faint behind it on the left, cut by the edge */
+  .mi-hero { position:relative; display:flex; justify-content:center; align-items:center; width:100%; height:224px; flex:none; }
+  .mi-side { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:10px; min-width:96px; height:100%; }
+  .mi-side .pill, .mi-side .mi-switch { width:96px; height:100%; }
+  .mi-side .mi-big { text-align:center; font-size:36px; }
+  .mi-note { font-size:13px; color: var(--sub); text-align:center; }
+  .mi-stage { position:absolute; left:calc(50% - 320px); top:50%; width:240px; height:240px; margin-top:-120px; pointer-events:none; filter:grayscale(1); opacity:.2; line-height:0; }
+  .mi-stage .art { width:100%; height:100%; }
+  .mi-cam { width:100%; aspect-ratio:16/9; border-radius:16px; object-fit:cover; background:#1b1d21; display:block; }
+  /* history: a graph of a reading or a timeline of a state, then the logbook */
+  .mi-h { align-self:stretch; display:flex; justify-content:space-between; align-items:baseline; margin:0; font-size:15px; font-weight:600; }
+  .mi-h small { font-size:13px; font-weight:400; color: var(--sub); }
+  .mi-chart { width:100%; height:auto; display:block; overflow:visible; }
+  .mi-wait { width:100%; border-radius:12px; background: var(--well); }
+  .mi-tl { display:flex; gap:2px; width:100%; height:32px; border-radius:10px; overflow:hidden; background: color-mix(in srgb, var(--txt) 10%, transparent); }
+  .mi-tl i { background: var(--state); } .mi-tl i.off { background: color-mix(in srgb, var(--txt) 10%, transparent); }
+  .mi-axis { align-self:stretch; display:flex; justify-content:space-between; margin-top:-12px; font-size:11px; color: var(--sub); }
+  .mi-log { align-self:stretch; margin:0; padding:0; list-style:none; }
+  .mi-log li { display:grid; grid-template-columns:52px 1fr; gap:12px; padding:10px 0; border-top:1px solid var(--edge); font-size:14px; line-height:20px; }
+  .mi-log time { color: var(--sub); font-variant-numeric:tabular-nums; }
+  .mi-empty { font-size:14px; color: var(--sub); text-align:center; }
+  /* settings: the entity's, as Home Assistant's entity settings show them, with the way to change them */
+  .mi-form { align-self:stretch; display:grid; gap:14px; }
+  .mi-form label { display:grid; gap:4px; font-size:12px; color: var(--sub); }
+  .mi-form output { display:flex; align-items:center; height:44px; padding:0 12px; border-radius:12px; border:1px solid var(--edge); color: var(--txt); font-size:15px;
+                    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-form .row { display:flex !important; align-items:center; justify-content:space-between; gap:12px; padding-top:14px; border-top:1px solid var(--edge);
+                  font-size:15px; color: var(--txt); --mdc-icon-size:24px; }
+  .mi-form .row small { display:block; font-size:12px; color: var(--sub); }
+  .mi-form .row > span:nth-child(2) { flex:1; min-width:0; }
+  .mi-form .row .art { flex:none; }
+  /* the views of the picked entity: control or reading, history, settings */
+  .mi-tabs { display:flex; gap:4px; padding:8px 12px 12px; }
+  .mi-tabs button { flex:1; display:flex !important; flex-direction:column; align-items:center; gap:2px; padding:6px 0; border-radius:14px; font-size:12px; font-weight:600;
+                    color: var(--sub); --mdc-icon-size:22px; }
+  .mi-tabs button[aria-selected=true] { background: color-mix(in srgb, var(--txt) 8%, transparent); color: var(--txt); }
+  /* motion: the sheet rises and fades in and out, its content fades when the entity or view changes, a pressed control settles */
+  @keyframes mi-fade { from { opacity:0 } }
+  @keyframes mi-rise { from { opacity:0; transform: translateY(16px) scale(.98) } }
+  @keyframes mi-settle { from { opacity:.55; transform: scale(.94) } }
+  @media (prefers-reduced-motion: no-preference) {
+    .mi.in { animation: mi-fade .2s ease-out; }
+    .mi.in .mi-sheet { animation: mi-rise .32s cubic-bezier(.2,.8,.2,1); }
+    .mi.out { pointer-events:none; animation: mi-fade .18s ease-in reverse forwards; }
+    .mi.out .mi-sheet { animation: mi-rise .18s ease-in reverse forwards; }
+    .mi-body.swap > * { animation: mi-fade .24s ease-out; }
+    .mi .settle { animation: mi-settle .28s cubic-bezier(.2,.8,.2,1); }
+  }
+`;
+
+function openDeviceDialog(host, key, primaryId) {
+  const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
+  const root = document.createElement("hsc-dialog-root");
+  const sh = root.attachShadow({ mode: "open" });
+  sh.innerHTML = `<style>${MI_CSS}</style>
+    <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1">
+      <header class="mi-head"><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
+        <button class="mi-ib" data-act="more" aria-label="More options" title="More options">${miIcon("dots-vertical")}</button>
+        <button class="mi-ib" data-act="close" aria-label="Close" title="Close">${miIcon("close")}</button></header>
+      <div class="mi-body" role="tabpanel"></div>
+      <div class="mi-chips" role="tablist"></div>
+      <nav class="mi-tabs" role="tablist" aria-label="View"></nav>
+    </div></div>`;
+  artCss(sh);
+  const $ = (s) => sh.querySelector(s);
+  let sel = primaryId, tab = "control", lastSig = "", dragging = false;
+  const hist = new Map();  // entity id -> [[ms, state], …] over the last day, null while loading
+  const hass = () => host._hass;
+
+  function loadHist(id) {
+    if (hist.has(id)) return;
+    hist.set(id, null);
+    const end = new Date(), start = new Date(end.getTime() - 864e5);
+    Promise.resolve(hass().callWS({ type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(),
+      entity_ids: [id], minimal_response: true, no_attributes: true, significant_changes_only: false }))
+      .then((r) => (r && r[id]) || [])
+      .catch(() => [])
+      .then((rows) => {
+        hist.set(id, rows.map((x) => [typeof x.lu === "number" ? x.lu * 1000 : Date.parse(x.last_changed || x.last_updated), x.s ?? x.state])
+          .filter((p) => p[0] && p[1] !== undefined));
+        lastSig = ""; render();
+      });
+  }
+  // the device drawn large and grey behind the main entity's control; it follows the level (a blind's slats) and the target (a dial)
+  function stage(extra = {}) {
+    const k = devArtKey(hass(), key, primaryId), p = hass().states[primaryId];
+    if (!k) return "";
+    return `<div class="mi-stage" aria-hidden="true">${window.HAI_ART.art(k, 240, { ...devArtState(p), ...extra })}</div>`;
+  }
+  const hero = (left, right, fill) => `<div class="mi-hero" style="--v:${fill}%">${left}<div class="mi-side">${right}</div></div>`;
+  const head = (big, note) => `<p class="mi-state"><b>${esc(big)}</b><small>${esc(note)}</small></p>`;
+  const side = (icon, label, act, pressed) => `<button class="mi-btn wide" data-act="${act}"${pressed != null ? ` aria-pressed="${pressed}"` : ""} aria-label="${esc(label)}">${miIcon(icon)}<span>${esc(label)}</span></button>`;
+  const btn = (icon, label, act, pressed) => `<button class="mi-btn" data-act="${act}"${pressed != null ? ` aria-pressed="${pressed}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${miIcon(icon)}</button>`;
+
+  function chart(id, st, h) {
+    const pts = hist.get(id);
+    if (!hist.has(id)) loadHist(id);
+    if (!pts) return `<div class="mi-wait" style="height:${h}px" aria-label="Loading history"></div>`;
+    const now = Date.now(), t0 = now - 864e5, w = 360;
+    const nums = pts.map(([t, s]) => [Math.max(t, t0), parseFloat(s)]).filter((p) => !isNaN(p[1]));
+    const cur = parseFloat(st.state); if (!isNaN(cur)) nums.push([now, cur]);
+    if (nums.length < 2) return `<p class="mi-empty">No readings in the last 24 hours</p>`;
+    const lo = Math.min(...nums.map((p) => p[1])), hi = Math.max(...nums.map((p) => p[1]));
+    const x = (t) => ((t - t0) / 864e5) * w, y = (v) => h - 6 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (h - 12);
+    const line = nums.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+    return `<svg class="mi-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Over the last 24 hours"><path d="${line}L${w} ${h}L${x(nums[0][0]).toFixed(1)} ${h}Z" fill="color-mix(in srgb, var(--state) 14%, transparent)"/><path d="${line}" fill="none" stroke="var(--state)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function timeline(id, st) {
+    const pts = hist.get(id);
+    if (!hist.has(id)) loadHist(id);
+    if (!pts) return `<div class="mi-wait" style="height:32px"></div>`;
+    const now = Date.now(), t0 = now - 864e5;
+    const seg = pts.length ? pts.map(([t, s], i) => [Math.max(t, t0), (pts[i + 1] ? pts[i + 1][0] : now), s]) : [[t0, now, st.state]];
+    return `<div class="mi-tl" role="img" aria-label="On and off over the last 24 hours">${seg.filter((s) => s[1] > s[0])
+      .map(([a, b, s]) => `<i class="${MI_OFF.has(s) || s === "locked" ? "off" : ""}" style="flex:${((b - a) / 864e5).toFixed(4)}"></i>`).join("")}</div>`;
+  }
+  function historyView(id, st) {
+    const numeric = !isNaN(parseFloat(st.state)) && miKind(st) === "reading";
+    const pts = hist.get(id);
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const log = (pts || []).slice(-6).reverse().map(([t, s]) => {
+      const d = new Date(t), when = t < day.getTime() ? "Yest." : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return `<li><time>${when}</time><span>Changed to ${esc(fstate(hass(), { ...st, state: s }))}</span></li>`;
+    }).join("");
+    return `<p class="mi-h">${esc(shortName(hass(), id, devName(hass(), key, primaryId)))}<small>Last 24 hours</small></p>
+      ${numeric ? chart(id, st, 160) : timeline(id, st)}<div class="mi-axis"><span>24 h ago</span><span>12 h</span><span>Now</span></div>
+      <p class="mi-h">Logbook</p>${pts ? (log ? `<ul class="mi-log">${log}</ul>` : `<p class="mi-empty">No changes in the last 24 hours</p>`) : `<div class="mi-wait" style="height:120px"></div>`}`;
+  }
+  function settings(id, st) {
+    const h = hass(), reg = h.entities[id] || {}, aId = entityArea(h, id), area = aId && h.areas[aId];
+    const dev = h.devices && h.devices[key];
+    const art = devArt(h, key, primaryId, 40);
+    return `<div class="mi-form">
+      <label>Name<output>${esc(reg.name || st.attributes.friendly_name || id)}</output></label>
+      <label>Entity ID<output>${esc(id)}</output></label>
+      <div class="row"><span style="flex:none"><ha-state-icon></ha-state-icon></span><span>Icon<small>${esc(reg.icon || st.attributes.icon || "From the device")}</small></span></div>
+      <div class="row"><span style="flex:none">${miIcon((area && area.icon) || "texture-box")}</span><span>Area<small>${esc((area && area.name) || "No area")}</small></span></div>
+      <button class="row" data-act="esettings"><span style="flex:none">${miIcon("cog")}</span><span>Entity settings<small>Name, icon, area, visible and enabled</small></span>${miIcon("chevron-right")}</button>
+      ${dev ? `<button class="row" data-act="dsettings">${art || `<span style="flex:none">${miIcon("devices")}</span>`}<span>${esc(devName(h, key, primaryId))}<small>Device settings: name, area, all its entities</small></span>${miIcon("chevron-right")}</button>` : ""}
+    </div>`;
+  }
+  // the control of the picked entity, by what it is
+  function control(id, st) {
+    const h = hass(), a = st.attributes, main = id === primaryId, kind = miKind(st), d = domainOf(id);
+    const label = shortName(h, id, devName(h, key, primaryId)), ago = miAgo(st.last_changed), on = !MI_OFF.has(st.state);
+    if (kind === "level") {
+      const lk = miLevel(st), v = miLevelValue(st), off = lk !== "cover" && lk !== "number" && st.state === "off";
+      const big = lk === "number" ? `<b data-lvnum>${esc(st.state)}</b> ${esc(a.unit_of_measurement || "")}` : off ? `<b data-lvnum>Off</b>` : `<b data-lvnum>${v}</b> %`;
+      const what = lk === "cover" ? "Position" : lk === "fan" ? "Speed" : lk === "light" ? "Brightness" : "Value";
+      const input = `<input class="pill" type="range" min="0" max="100" value="${v}" data-lv aria-label="${what}" style="--v:${v}%">`;
+      const rows = { light: [btn("power", "Power", "toggle", st.state === "on"), btn("palette", "Colour", "more")],
+        fan: [btn("power", "Power", "toggle", st.state === "on"), ...(a.oscillating != null ? [btn("arrow-oscillating", "Oscillate", "osc", !!a.oscillating)] : [])],
+        cover: [btn("arrow-up", "Open", "c-open"), btn("stop", "Stop", "c-stop"), btn("arrow-down", "Close", "c-close")] }[lk] || [];
+      return `<div class="mi-state"><p class="mi-big">${big}</p><small>${esc(what)} · changed ${ago}</small></div>
+        ${main ? hero(stage(lk === "cover" ? { pos: v } : {}), input, off ? 0 : v) : input}${rows.length ? `<div class="mi-row">${rows.join("")}</div>` : ""}`;
+    }
+    if (kind === "toggle") {
+      const sw = `<button class="mi-switch" role="switch" aria-checked="${st.state === "on"}" data-act="toggle" aria-label="${esc(label)}"><span></span></button>`;
+      return `${head(st.state === "on" ? "On" : "Off", `${label} · changed ${ago}`)}${main ? hero(stage(), sw, st.state === "on" ? 100 : 0) : sw}`;
+    }
+    if (kind === "dial") {
+      const t = a.temperature ?? a.target_temp_low, cur = a.current_temperature, unit = h.config && h.config.unit_system ? h.config.unit_system.temperature : "°C";
+      const lo = a.min_temp ?? 7, hi = a.max_temp ?? 35, f = typeof t === "number" ? Math.round(Math.max(0, Math.min(1, (t - lo) / (hi - lo))) * 100) : 0;
+      const action = a.hvac_action ? miCap(a.hvac_action) : fstate(h, st);
+      const note = [typeof cur === "number" ? `Room ${fmt(cur)} ${unit}` : "", typeof t === "number" ? `target ${fmt(t)} ${unit}` : ""].filter(Boolean).join(" · ");
+      const modes = (a.hvac_modes || []).slice(0, 4).map((m) => `<button class="mi-btn t" data-act="hvac:${m}" aria-pressed="${st.state === m}">${esc(fstate(h, { ...st, state: m }))}</button>`).join("");
+      const set = typeof t === "number" ? `${btn("plus", "Raise target", "t+")}<p class="mi-big"><b>${fmt(t)}</b></p>${btn("minus", "Lower target", "t-")}` : `<p class="mi-big"><b>${esc(fstate(h, st))}</b></p>`;
+      return `${head(action, note || label)}${main ? hero(stage(typeof t === "number" ? { t: Math.round(t), f } : {}), set, on ? 100 : 0) : `<div class="mi-row">${set}</div>`}${modes ? `<div class="mi-row">${modes}</div>` : ""}`;
+    }
+    if (kind === "lock") {
+      const locked = st.state === "locked";
+      const right = side(locked ? "lock-open-variant" : "lock", locked ? "Unlock" : "Lock", locked ? "unlock" : "lock") + (a.supported_features & 1 ? side("door-open", "Open", "open") : "");
+      return `${head(fstate(h, st), `${label} · changed ${ago}`)}${main ? hero(stage(), right, locked ? 100 : 0) : `<div class="mi-row">${right}</div>`}`;
+    }
+    if (kind === "media") {
+      const playing = st.state === "playing";
+      const title = a.media_title || fstate(h, st), note = [a.media_artist, a.app_name || a.source].filter(Boolean).join(" · ") || label;
+      const right = side("skip-previous", "Previous", "prev") + side(playing ? "pause" : "play", playing ? "Pause" : "Play", "play", playing) + side("skip-next", "Next", "next");
+      const vol = typeof a.volume_level === "number" ? `<input class="pill bar" type="range" min="0" max="100" value="${Math.round(a.volume_level * 100)}" data-vol aria-label="Volume" style="--v:${Math.round(a.volume_level * 100)}%">` : "";
+      return `${head(title, note)}${main ? hero(stage(), right, playing ? 100 : 0) : `<div class="mi-row">${right}</div>`}${vol}`;
+    }
+    if (kind === "actions") {
+      const cleaning = st.state === "cleaning";
+      const right = side(cleaning ? "pause" : "play", cleaning ? "Pause" : "Start", cleaning ? "v-pause" : "v-start", cleaning) + side("home", "Dock", "v-dock") + side("map-marker", "Locate", "v-locate");
+      return `${head(fstate(h, st), typeof a.battery_level === "number" ? `Battery ${a.battery_level} %` : `${label} · changed ${ago}`)}${main ? hero(stage(), right, cleaning ? 100 : 0) : `<div class="mi-row">${right}</div>`}`;
+    }
+    if (kind === "cover") {
+      const right = side("arrow-up", "Open", "c-open") + side("stop", "Stop", "c-stop") + side("arrow-down", "Close", "c-close");
+      return `${head(fstate(h, st), `${label} · changed ${ago}`)}${main ? hero(stage(), right, on ? 100 : 0) : `<div class="mi-row">${right}</div>`}`;
+    }
+    if (kind === "press") return `${head(label, `Last pressed ${miAgo(st.state) || "never"}`)}<div class="mi-row">${side(d === "scene" ? "palette" : "gesture-tap", d === "script" ? "Run" : d === "scene" ? "Activate" : "Press", "press")}</div>`;
+    if (kind === "camera") {
+      const src = a.entity_picture ? `${a.entity_picture}${a.entity_picture.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 10000)}` : "";
+      return `${src ? `<img class="mi-cam" src="${esc(src)}" alt="${esc(label)}">` : ""}${head(fstate(h, st), label)}`;
+    }
+    // a reading: the number big beside the drawing, the last day under it
+    const n = parseFloat(st.state);
+    if (!isNaN(n) && st.state.trim() !== "") {
+      const unit = a.unit_of_measurement || "";
+      const big = `<p class="mi-big"><b>${esc(fstate(h, st).replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), ""))}</b> ${esc(unit)}</p>`;
+      return main ? `${hero(stage(), `${big}<small class="mi-note">${esc(label)}<br>updated ${ago}</small>`, 0)}${chart(id, st, 100)}`
+        : `<div class="mi-state">${big}<small>${esc(label)} · updated ${ago}</small></div>${chart(id, st, 120)}`;
+    }
+    return head(fstate(h, st), `${label} · changed ${ago}`);
+  }
+
+  function ents() {
+    const h = hass(), cat = (id) => h.entities[id] && h.entities[id].entity_category;
+    const ids = devEntities(h, key).filter((id) => h.states[id] && (!h.entities[id] || !h.entities[id].hidden));
+    if (!ids.includes(primaryId) && h.states[primaryId]) ids.unshift(primaryId);
+    return ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId) || Number(!!cat(a)) - Number(!!cat(b)));
+  }
+  function render(swap) {
+    if (dragging) return;
+    const h = hass(), list = ents(), p = h.states[primaryId];
+    if (!list.includes(sel)) sel = primaryId;
+    const st = h.states[sel];
+    if (!st || !p) return close();
+    const sig = JSON.stringify([sel, tab, hist.has(sel) && !!hist.get(sel), ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
+      s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
+    if (sig === lastSig) return;
+    lastSig = sig;
+    const dname = devName(h, key, primaryId);
+    $(".mi-head small").textContent = areaNameOf(h, primaryId) || "No area";
+    $(".mi-head h2").textContent = dname;
+    $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
+    // body
+    const body = $(".mi-body"), top = body.scrollTop;
+    body.innerHTML = tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    body.setAttribute("aria-label", shortName(h, sel, dname));
+    body.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = h; si.stateObj = st; });
+    if (swap) { body.scrollTop = 0; body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap"); } else body.scrollTop = top;
+    // chips: the main entity pinned and filled, the others stroked
+    const chips = $(".mi-chips"), left = chips.scrollLeft;
+    chips.setAttribute("aria-label", `Entities of ${dname}`);
+    chips.innerHTML = "";
+    list.forEach((id, i) => {
+      const s = h.states[id], b = document.createElement("button");
+      b.className = "mi-chip" + (id === primaryId ? " main" : ""); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(id === sel)); b.dataset.ent = id;
+      if (id !== primaryId) b.setAttribute("hai-stroked", "");
+      const si = document.createElement("ha-state-icon"); si.hass = h; si.stateObj = s; b.appendChild(si);
+      const t = document.createElement("span"); t.innerHTML = `<b></b><small></small>`;
+      t.querySelector("b").textContent = shortName(h, id, dname); t.querySelector("small").textContent = fstate(h, s); b.appendChild(t);
+      if (i === 0) { const pin = document.createElement("span"); pin.className = "pin"; pin.appendChild(b); chips.appendChild(pin); } else chips.appendChild(b);
+    });
+    chips.scrollLeft = left;
+    // views
+    const kind = miKind(st), read = !MI_CONTROLS.has(kind);
+    const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"], ["settings", "Settings", "cog-outline"]];
+    $(".mi-tabs").innerHTML = TABS.map(([t, l, n]) => `<button role="tab" aria-selected="${t === tab}" data-tab="${t}">${miIcon(n)}${l}</button>`).join("");
+  }
+
+  // what the buttons do
+  function act(name, el) {
+    const h = hass(), st = h.states[sel], a = st && st.attributes, d = domainOf(sel), call = (dom, svc, data = {}) => h.callService(dom, svc, { entity_id: sel, ...data });
+    const step = (a && a.target_temp_step) || (h.config && h.config.unit_system && h.config.unit_system.temperature === "°F" ? 1 : 0.5);
+    if (name === "close") return close();
+    if (name === "more") { close(); return openMoreInfo(host, sel); }
+    if (name === "esettings") { close(); return host.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: sel, view: "settings" }, bubbles: true, composed: true })); }
+    if (name === "dsettings") { close(); history_push(`/config/devices/device/${key}`); return; }
+    if (el) { el.classList.remove("settle"); void el.offsetWidth; el.classList.add("settle"); }
+    if (name === "toggle") return call(["light", "switch", "fan", "input_boolean", "siren", "humidifier"].includes(d) ? d : "homeassistant", "toggle");
+    if (name === "osc") return call("fan", "oscillate", { oscillating: !a.oscillating });
+    if (name.startsWith("hvac:")) return call("climate", "set_hvac_mode", { hvac_mode: name.slice(5) });
+    if (name === "t+" || name === "t-") { const t = a.temperature ?? a.target_temp_low; return call("climate", "set_temperature", { temperature: Math.round((t + (name === "t+" ? step : -step)) * 10) / 10 }); }
+    if (name === "lock" || name === "unlock" || name === "open") return call("lock", name);
+    if (name === "prev") return call("media_player", "media_previous_track");
+    if (name === "next") return call("media_player", "media_next_track");
+    if (name === "play") return call("media_player", "media_play_pause");
+    if (name === "v-start") return call("vacuum", "start");
+    if (name === "v-pause") return call("vacuum", "pause");
+    if (name === "v-dock") return call("vacuum", "return_to_base");
+    if (name === "v-locate") return call("vacuum", "locate");
+    if (name === "c-open") return call("cover", "open_cover");
+    if (name === "c-stop") return call("cover", "stop_cover");
+    if (name === "c-close") return call("cover", "close_cover");
+    if (name === "press") return call(d, d === "scene" || d === "script" ? "turn_on" : "press");
+  }
+  function history_push(path) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
+  function setLevel(v) {
+    const h = hass(), st = h.states[sel], a = st.attributes, d = domainOf(sel), lk = miLevel(st), call = (dom, svc, data = {}) => h.callService(dom, svc, { entity_id: sel, ...data });
+    if (lk === "light") return v === 0 ? call("light", "turn_off") : call("light", "turn_on", { brightness_pct: v });
+    if (lk === "fan") return v === 0 ? call("fan", "turn_off") : call("fan", "set_percentage", { percentage: v });
+    if (lk === "cover") return call("cover", "set_cover_position", { position: v });
+    if (lk === "number") { const lo = a.min ?? 0, hi = a.max ?? 100, s = a.step || 1; return call(d, "set_value", { value: Math.round((lo + (v / 100) * (hi - lo)) / s) * s }); }
+  }
+
+  const sheet = $(".mi-sheet");
+  sheet.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-ent],[data-tab],[data-act]");
+    if (!t) return;
+    if (t.dataset.ent) { if (t.dataset.ent !== sel) { sel = t.dataset.ent; lastSig = ""; render(true); } return; }
+    if (t.dataset.tab) { if (t.dataset.tab !== tab) { tab = t.dataset.tab; lastSig = ""; render(true); } return; }
+    act(t.dataset.act, t);
+  });
+  sheet.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.matches("[data-lv]")) {
+      dragging = true;
+      const v = +t.value, st = hass().states[sel], lk = miLevel(st);
+      t.style.setProperty("--v", v + "%");
+      const num = sh.querySelector("[data-lvnum]");
+      if (num && lk !== "number") { num.textContent = v === 0 && lk !== "cover" ? "Off" : String(v); num.nextSibling && (num.nextSibling.textContent = v === 0 && lk !== "cover" ? "" : " %"); }
+      if (lk === "cover" && sel === primaryId) { const s = sh.querySelector(".mi-stage"); if (s) s.outerHTML = stage({ pos: v }); }
+    }
+    if (t.matches("[data-vol]")) { dragging = true; t.style.setProperty("--v", t.value + "%"); }
+  });
+  sheet.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.matches("[data-lv]")) { dragging = false; lastSig = ""; setLevel(+t.value); }
+    if (t.matches("[data-vol]")) { dragging = false; lastSig = ""; hass().callService("media_player", "volume_set", { entity_id: sel, volume_level: +t.value / 100 }); }
+  });
+
+  const timer = setInterval(() => render(), 1000);
+  let closing = false;
+  function close() {
+    if (closing) return;
+    closing = true;
+    clearInterval(timer);
+    document.removeEventListener("keydown", onKey);
+    const done = () => root.remove();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+    $(".mi").classList.remove("in"); $(".mi").classList.add("out");
+    setTimeout(done, 180);
+  }
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  $(".mi").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
+  document.body.appendChild(root);
+  render();
+  sheet.focus();
+}
 
 // ---- src/90-register.js
 if (!customElements.get("area-device-grid")) customElements.define("area-device-grid", d01Patch(AreaDeviceGrid));

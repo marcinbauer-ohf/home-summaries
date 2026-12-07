@@ -14,7 +14,14 @@ new MutationObserver(() => {
 }).observe(document.head, { childList: true, subtree: true, characterData: true });
 function d01Patch(C) {
   const orig = C.prototype.connectedCallback;
-  C.prototype.connectedCallback = function () { d01Hosts.add(this); d01Mark(this); if (orig) return orig.call(this); };
+  C.prototype.connectedCallback = function () {
+    d01Hosts.add(this); d01Mark(this);
+    // a card fades in when its page opens (going into a room or back home); one inside another card fades with it
+    const outer = this.getRootNode() && this.getRootNode().host;
+    if (!(outer && d01Hosts.has(outer)) && this.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      this.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+    if (orig) return orig.call(this);
+  };
   return C;
 }
 const D01_CSS = `

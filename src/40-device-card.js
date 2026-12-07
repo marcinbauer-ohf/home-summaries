@@ -94,7 +94,7 @@ function makeControl(host, st, big) {
 }
 const DEVICE_CSS = `
   :host { font-family: ${HSC_FONT}; }
-  .dgrid { display:grid; gap:8px; grid-template-columns: minmax(0, 1fr); }
+  .dgrid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -170,9 +170,12 @@ function runShortcut(host, key, id) {
   return openDeviceDialog(host, key, id);
 }
 const SHORTCUT_CSS = `
-  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:14px; padding:14px; min-width:0;
+  /* The device card (ha-icons): artwork top left, name and state bottom left, the main entity's control bottom right.
+     Artwork and control share the state colour; the card opens the more-info sheet, the control switches the device. */
+  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:128px; padding:14px; min-width:0;
             border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border: 1px solid var(--divider-color, #e0e0e0); }
-  .dcard2:hover { border-color: rgba(var(--rgb-primary-text-color, 0,0,0), .24); }
+  .dcard2:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .dcard2:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
   .dcard2.off { opacity:.55; }
   .dhead { display:flex; align-items:flex-start; gap:10px; min-width:0; }
   .dhead .dt { flex:1; min-width:0; }
@@ -181,8 +184,11 @@ const SHORTCUT_CSS = `
   .dart { align-self:flex-start; line-height:0; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
-  .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:14px; --mdc-icon-size:22px; }
-  .dcard2 .dn { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:16px; --mdc-icon-size:24px; }
+  .sc.one::before { opacity:.2; }
+  .sc.one ha-state-icon { color: var(--sc); }
+  @keyframes dc-fade { from { opacity:0 } }
+  @media (prefers-reduced-motion: no-preference) { .dcard2.settle :is(.dart, .sc) { animation: dc-fade .36s ease-out; } }
   .scs { display:flex; gap:6px; min-width:0; }
   .sc { all:unset; box-sizing:border-box; cursor:pointer; flex:1 1 0; min-width:0; height:40px; padding:0 10px; border-radius:12px;
         display:flex; align-items:center; justify-content:center; gap:6px; position:relative; overflow:hidden;
@@ -266,9 +272,13 @@ function buildDeviceCard(host, m, opts = {}) {
   if (one && !SHOW_SHORTCUT_ROW) {
     const st = hass.states[one];
     const b = document.createElement("button"); b.className = "sc one";
-    const col = activeColor(st); if (col) b.style.setProperty("--sc", col);
+    // tinted in the state colour, or grey and stroked when off
+    const col = activeColor(st);
+    b.style.setProperty("--sc", col || "color-mix(in srgb, var(--primary-text-color, #212121) 40%, var(--card-background-color, #fff))");
+    if (!col) b.setAttribute("hai-stroked", "");
     const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = st; b.appendChild(si);
     b.title = `${shortName(hass, one, m.name)}: ${fstate(hass, st)}`; b.setAttribute("aria-label", b.title);
+    b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(!!col));
     b.addEventListener("click", (e) => { e.stopPropagation(); runShortcut(host, m.key, one); });
     c.querySelector(".dbot").appendChild(b);
   }
@@ -303,167 +313,14 @@ function buildDeviceCard(host, m, opts = {}) {
       d.querySelector(".l").textContent = row.label; d.querySelector(".v").textContent = row.value; r.appendChild(d); }
     c.appendChild(r);
   }
+  // a device switched on or off since the last draw fades its artwork and control into the new colour
+  host._dcOn = host._dcOn || new Map();
+  const nowOn = !!m.color, wasOn = host._dcOn.get(m.key);
+  if (wasOn !== undefined && wasOn !== nowOn) c.classList.add("settle");
+  host._dcOn.set(m.key, nowOn);
   c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id));
   c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id); } });
   return c;
-}
-// The device dialog (ha-icons "Device page"): the artwork in the header with name, model, area and a status pill;
-// the picked entity's control below; then every entity as a row, grouped, with its pictogram.
-// Rows: filled and tinted when active, stroked when it only reports; the main entity is marked solid.
-const ROW_CONTROL = new Set(["light", "switch", "fan", "cover", "lock", "media_player", "climate", "vacuum", "humidifier", "water_heater",
-  "siren", "valve", "button", "number", "select", "input_boolean", "input_number", "input_select", "scene", "script"]);
-function openDeviceDialog(host, key, primaryId) {
-  const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
-  const root = document.createElement("hsc-dialog-root");
-  const sh = root.attachShadow({ mode: "open" });
-  let sel = primaryId, drag = null;
-  sh.innerHTML = `
-    <style>${DEVICE_CSS}
-      .scrim { position:fixed; inset:0; z-index:9999; background: rgba(0,0,0,.32); display:flex; align-items:center; justify-content:center;
-               font-family: ${HSC_FONT}; animation: fade .15s ease; }
-      .dlg { position:relative; width:min(480px, 94vw); max-height:88vh; display:flex; flex-direction:column; border-radius:28px; overflow:hidden;
-             background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); box-shadow: 0 12px 40px rgba(0,0,0,.25); animation: pop .2s ease; }
-      button.x { all:unset; position:absolute; top:12px; right:12px; cursor:pointer; width:40px; height:40px; border-radius:20px; display:flex; align-items:center; justify-content:center;
-                 color: var(--secondary-text-color); --mdc-icon-size:22px; }
-      button.x:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); }
-      .hd { display:flex; gap:16px; align-items:center; padding:24px 56px 16px 20px; }
-      .hart { flex:none; line-height:0; touch-action:none; user-select:none; }
-      .hart.drag { cursor:ns-resize; }
-      .hic { flex:none; width:80px; height:80px; border-radius:24px; display:flex; align-items:center; justify-content:center; --mdc-icon-size:40px;
-             color: var(--secondary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
-      .ht { flex:1; min-width:0; }
-      .t { font-size:20px; font-weight:700; line-height:26px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .model, .where { font-size:13px; line-height:18px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .where ha-icon { --mdc-icon-size:14px; vertical-align:-2px; margin-right:2px; }
-      .pill { display:inline-flex; align-items:center; gap:6px; max-width:100%; box-sizing:border-box; margin-top:8px; padding:4px 10px 4px 6px; border-radius:999px;
-              font-size:13px; font-weight:600; --mdc-icon-size:18px; color: var(--st); background: color-mix(in srgb, var(--st) 14%, transparent); }
-      .pill span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .hero { display:flex; align-items:center; gap:16px; padding:4px 20px 12px; }
-      .hv { flex:1; min-width:0; }
-      .hn { font-size:13px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .hs { font-size:28px; line-height:34px; letter-spacing:-.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .more { all:unset; cursor:pointer; align-self:center; font-size:14px; font-weight:500; color: var(--primary-color, #009ac7); padding:6px 12px; margin:0 8px 4px; border-radius:16px; }
-      .more:hover { background: rgba(var(--rgb-primary-color, 0,154,199), .08); }
-      .body { overflow-y:auto; padding-bottom:12px; border-top:1px solid var(--divider-color, #e0e0e0); }
-      h4 { margin:0; padding:14px 20px 4px; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color: var(--secondary-text-color); }
-      .ent { all:unset; box-sizing:border-box; width:100%; cursor:pointer; display:flex; align-items:center; gap:12px; padding:8px 20px; min-height:52px; }
-      .ent + .ent { border-top:1px solid var(--divider-color, #e0e0e0); }
-      .ent:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .04); }
-      .ent.sel { background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); }
-      .ent:focus-visible { outline:2px solid var(--primary-color); outline-offset:-2px; }
-      .ent .ic { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; flex:none; --mdc-icon-size:20px;
-                 color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent); }
-      .ent .ic.on { color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-      .ent .ic.main { color: var(--card-background-color, #fff); background: var(--c); }
-      .ent .l { flex:1; min-width:0; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .ent output { flex:none; max-width:45%; font-size:14px; color: var(--secondary-text-color); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      @keyframes fade { from { opacity:0 } } @keyframes pop { from { opacity:0; transform: scale(.96) } }
-      @media (max-width: 600px) { .scrim { align-items:flex-end; } .dlg { width:100vw; border-radius:28px 28px 0 0; } }
-    </style>
-    <div class="scrim"><div class="dlg" role="dialog" aria-modal="true">
-      <button class="x" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
-      <div class="hd"></div><div class="hero"></div><div class="body"></div>
-    </div></div>`;
-  artCss(sh);
-  let lastSig = "";
-  const drawArt = (pos) => {
-    const hass = host._hass, wrap = sh.querySelector(".hart"); if (!wrap) return;
-    wrap.innerHTML = devArt(hass, key, primaryId, 80, pos);
-  };
-  const render = () => {
-    if (drag) return;
-    const hass = host._hass;
-    const ents = devEntities(hass, key).filter((id) => hass.states[id]);
-    const dname = devName(hass, key, primaryId);
-    const p = hass.states[primaryId], st = hass.states[sel];
-    const sig = JSON.stringify([sel, ...ents.map((id) => { const x = hass.states[id]; return [x.state, x.attributes.current_position, x.attributes.hvac_action, x.attributes.temperature]; })]);
-    if (sig === lastSig) return; lastSig = sig;
-    artCss(sh);
-    // header
-    const dev = hass.devices && hass.devices[key];
-    const model = dev ? [dev.model, dev.manufacturer].filter(Boolean).join(" · ") : "";
-    const aId = entityArea(hass, primaryId), area = aId && hass.areas[aId];
-    const pc = p && activeColor(p);
-    const hd = sh.querySelector(".hd");
-    const artSvg = devArt(hass, key, primaryId, 80);
-    hd.innerHTML = `${artSvg ? `<div class="hart">${artSvg}</div>` : `<div class="hic"><ha-state-icon></ha-state-icon></div>`}
-      <div class="ht"><div class="t"></div>${model ? `<div class="model"></div>` : ""}<div class="where"><ha-icon></ha-icon><span></span></div>
-      ${p ? `<div class="pill"${pc ? "" : " hai-stroked"}><ha-state-icon></ha-state-icon><span></span></div>` : ""}</div>`;
-    hd.querySelector(".t").textContent = dname;
-    if (model) hd.querySelector(".model").textContent = model;
-    hd.querySelector(".where ha-icon").icon = (area && area.icon) || "mdi:texture-box";
-    hd.querySelector(".where span").textContent = (area && area.name) || "No area";
-    hd.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = hass; si.stateObj = p; });
-    if (p) { const pill = hd.querySelector(".pill"); pill.style.setProperty("--st", pc || "var(--secondary-text-color)");
-      pill.querySelector("span").textContent = fstate(hass, p); }
-    // a blind: drag the drawing up or down to open or close it
-    const hart = hd.querySelector(".hart");
-    if (hart && p && domainOf(primaryId) === "cover" && typeof p.attributes.current_position === "number") {
-      hart.classList.add("drag"); hart.title = "Drag to open or close";
-      hart.addEventListener("pointerdown", (e) => {
-        drag = { y: e.clientY, start: p.attributes.current_position, pos: p.attributes.current_position };
-        hart.setPointerCapture(e.pointerId);
-      });
-      hart.addEventListener("pointermove", (e) => {
-        if (!drag) return;
-        drag.pos = Math.max(0, Math.min(100, Math.round(drag.start - (e.clientY - drag.y) / 80 * 100)));
-        drawArt(drag.pos);
-      });
-      const end = () => {
-        if (!drag) return;
-        const pos = drag.pos; drag = null; lastSig = "";
-        host._hass.callService("cover", "set_cover_position", { entity_id: primaryId, position: pos });
-      };
-      hart.addEventListener("pointerup", end); hart.addEventListener("pointercancel", end);
-    }
-    // the picked entity and its control
-    const hero = sh.querySelector(".hero"); hero.innerHTML = "";
-    if (st) {
-      const hv = document.createElement("div"); hv.className = "hv";
-      hv.innerHTML = `<div class="hn"></div><div class="hs"></div>`;
-      hv.querySelector(".hn").textContent = shortName(hass, sel, dname);
-      hv.querySelector(".hs").textContent = fstate(hass, st);
-      hero.appendChild(hv);
-      const ctl = makeControl(host, st, true); if (ctl) hero.appendChild(ctl);
-    }
-    const old = sh.querySelector(".more"); if (old) old.remove();
-    if (st) {
-      const more = document.createElement("button"); more.className = "more"; more.textContent = "History and settings";
-      more.addEventListener("click", () => { close(); openMoreInfo(host, sel); });
-      hero.after(more);
-    }
-    // every entity, grouped
-    const cat = (id) => hass.entities[id] && hass.entities[id].entity_category;
-    const groups = [["Controls", []], ["Sensors", []], ["Diagnostic", []]];
-    for (const id of ents) groups[cat(id) ? 2 : ROW_CONTROL.has(domainOf(id)) ? 0 : 1][1].push(id);
-    for (const [, ids] of groups) ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId));
-    const body = sh.querySelector(".body"); body.innerHTML = "";
-    for (const [g, ids] of groups) {
-      if (!ids.length) continue;
-      const h = document.createElement("h4"); h.textContent = g; body.appendChild(h);
-      for (const id of ids) {
-        const s2 = hass.states[id], c = activeColor(s2);
-        const row = document.createElement("button"); row.className = "ent" + (id === sel ? " sel" : "");
-        const ic = document.createElement("div"); ic.className = "ic" + (c ? " on" : "") + (c && id === primaryId ? " main" : "");
-        if (c) ic.style.setProperty("--c", c); else ic.setAttribute("hai-stroked", "");
-        const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = s2; ic.appendChild(si);
-        const l = document.createElement("span"); l.className = "l"; l.textContent = shortName(hass, id, dname);
-        const o = document.createElement("output"); o.textContent = fstate(hass, s2);
-        row.append(ic, l, o);
-        row.addEventListener("click", () => { sel = id; lastSig = ""; render(); });
-        body.appendChild(row);
-      }
-    }
-  };
-  const timer = setInterval(render, 1000);
-  const close = () => { clearInterval(timer); root.remove(); document.removeEventListener("keydown", onKey); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onKey);
-  sh.querySelector(".scrim").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
-  sh.querySelector("button.x").addEventListener("click", close);
-  document.body.appendChild(root);
-  render();
-  sh.querySelector("button.x").focus();
 }
 // Collapsible section header, remembered per browser
 function collapsibleHeader(host, title, count, hint, storeKey) {

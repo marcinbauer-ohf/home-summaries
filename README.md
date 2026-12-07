@@ -10,8 +10,8 @@ A device-first home dashboard for Home Assistant. Instead of a wall of entities,
 |---|---|
 | `custom:home-summary-card` | The home (or one area) as a row of summaries: lights on, climate, media, energy. |
 | `custom:area-summary-card` | One area: its temperature and humidity when quiet, or a row of summaries (icon and count) when something is going on. |
-| `custom:area-summary-grid` | A grid of area cards, up to 5 across on desktop. |
-| `custom:area-device-grid` | The devices in an area as device cards, grouped by kind. Tapping one opens the device dialog with every entity. |
+| `custom:area-summary-grid` | A grid of area cards, up to 4 across on desktop. |
+| `custom:area-device-grid` | The devices in an area as device cards, grouped by kind. Each card shows the device's artwork and a button for its main entity; tapping the card opens the more-info sheet: the device's entities as chips, and Control, History and Settings views. |
 | `custom:favorite-devices-card` | Starred devices, plus the ones you use often. |
 | `custom:discovered-devices-card` | Devices Home Assistant found but nobody has added yet (admins only). |
 
@@ -53,7 +53,7 @@ sections:
 
 | Card | Options |
 |---|---|
-| `home-summary-card` | `title`, `area`, `energy_entities`, `show_header`, `mobile_rows` |
+| `home-summary-card` | `title`, `area`, `energy_entities`, `show_header`, `mobile_rows`; with `area`: `back` (default `true`, a button back to the floor) and `back_path` (where it goes; otherwise the previous page) |
 | `area-summary-card` | `area` (required), `name`, `icon`, `images`, `layout` (`banner`, `cover`, `thumb`, `fade`), `navigation_path`, `show_labels` |
 | `area-summary-grid` | `areas` (required), `images`, `layout`, `navigation_base`, `layout_switcher`, `mobile_rows` |
 | `area-device-grid` | `area` or `unassigned: true`, `title`, `hint`, `collapsible`, `flat`, `hide_when_empty`, `tiles` |

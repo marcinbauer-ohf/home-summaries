@@ -1,5 +1,5 @@
 const AREA_GRIDS = new Set();
-// A grid of area cards: 2 across on a phone, 6 across on a wide screen
+// A grid of area cards: 2 across on a phone, up to 4 on a wide screen
 class AreaSummaryGrid extends HTMLElement {
   setConfig(config) {
     if (!config || !Array.isArray(config.areas)) throw new Error("Set areas: [area_id, ...]");
@@ -20,7 +20,6 @@ class AreaSummaryGrid extends HTMLElement {
         .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
         @container (max-width: 599px) {
           .grid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: calc((100% - 8px) / 2.2);
                         overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
