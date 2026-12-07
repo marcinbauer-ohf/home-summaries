@@ -107,10 +107,11 @@ const MI_CSS = `
   .mi-side .pill, .mi-side .mi-switch { width:96px; height:100%; }
   .mi-side .mi-big { text-align:center; font-size:36px; }
   .mi-note { font-size:13px; color: var(--sub); text-align:center; }
-  /* the device, large, coming in from the left edge: it fades out toward that edge so it seems to peek in from behind the sheet */
-  .mi-stage { position:absolute; left:calc(50% - 390px); top:50%; width:340px; height:340px; margin-top:-170px; pointer-events:none; filter:grayscale(1) contrast(1.15); opacity:.6; line-height:0;
-              -webkit-mask-image: linear-gradient(90deg, transparent 32%, rgba(0,0,0,.25) 50%, #000 82%);
-                      mask-image: linear-gradient(90deg, transparent 32%, rgba(0,0,0,.25) 50%, #000 82%); }
+  /* the device, large and faint, cut by the left edge: strongest at that edge, fading out toward the control so it never sits under it.
+     Centred on the control block (the hero and its rows of buttons), not the hero alone: placeStage() sets top */
+  .mi-stage { position:absolute; left:calc(50% - 390px); top:50%; width:340px; height:340px; margin-top:-170px; pointer-events:none; filter:grayscale(1) contrast(1.15); opacity:.3; line-height:0;
+              -webkit-mask-image: linear-gradient(90deg, #000 32%, rgba(0,0,0,.45) 56%, transparent 86%);
+                      mask-image: linear-gradient(90deg, #000 32%, rgba(0,0,0,.45) 56%, transparent 86%); }
   .mi-stage .art { width:100%; height:100%; }
   .mi-cam { width:100%; aspect-ratio:16/9; border-radius:16px; object-fit:cover; background:#1b1d21; display:block; }
   /* history: a graph of a reading or a timeline of a state, then the logbook */
@@ -361,6 +362,14 @@ function openDeviceDialog(host, key, primaryId) {
     if (!ids.includes(primaryId) && h.states[primaryId]) ids.unshift(primaryId);
     return ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId) || Number(!!cat(a)) - Number(!!cat(b)));
   }
+  // the device art sits in the middle of the control block: the hero plus the rows of buttons right under it
+  function placeStage() {
+    const s = sh.querySelector(".mi-stage"); if (!s) return;
+    const hero = s.parentElement, top = hero.getBoundingClientRect().top;
+    let bottom = hero.getBoundingClientRect().bottom;
+    for (let n = hero.nextElementSibling; n && n.classList.contains("mi-row"); n = n.nextElementSibling) bottom = n.getBoundingClientRect().bottom;
+    s.style.top = (bottom - top) / 2 + "px";
+  }
   function render(swap) {
     if (dragging) return;
     const h = hass(), list = ents(), p = h.states[primaryId];
@@ -380,6 +389,7 @@ function openDeviceDialog(host, key, primaryId) {
     body.innerHTML = tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
     body.setAttribute("aria-label", shortName(h, sel, dname));
     body.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = h; si.stateObj = st; });
+    placeStage();
     if (swap) { body.scrollTop = 0; body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap"); } else body.scrollTop = top;
     // chips: the main entity pinned and filled, the others stroked
     const chips = $(".mi-chips"), left = chips.scrollLeft;
@@ -455,7 +465,7 @@ function openDeviceDialog(host, key, primaryId) {
       t.style.setProperty("--v", v + "%");
       const num = sh.querySelector("[data-lvnum]");
       if (num && lk !== "number") { num.textContent = v === 0 && lk !== "cover" ? "Off" : String(v); num.nextSibling && (num.nextSibling.textContent = v === 0 && lk !== "cover" ? "" : " %"); }
-      if (lk === "cover" && sel === primaryId) { const s = sh.querySelector(".mi-stage"); if (s) s.outerHTML = stage({ pos: v }); }
+      if (lk === "cover" && sel === primaryId) { const s = sh.querySelector(".mi-stage"); if (s) { s.outerHTML = stage({ pos: v }); placeStage(); } }
     }
     if (t.matches("[data-vol]")) { dragging = true; t.style.setProperty("--v", t.value + "%"); }
   });
