@@ -1,4 +1,4 @@
-// Home Summaries 0.3.1 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+// Home Summaries 0.3.2 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 998742e): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1722,7 +1722,10 @@ const MI_CSS = `
   .mi-side .pill, .mi-side .mi-switch { width:96px; height:100%; }
   .mi-side .mi-big { text-align:center; font-size:36px; }
   .mi-note { font-size:13px; color: var(--sub); text-align:center; }
-  .mi-stage { position:absolute; left:calc(50% - 320px); top:50%; width:240px; height:240px; margin-top:-120px; pointer-events:none; filter:grayscale(1); opacity:.2; line-height:0; }
+  /* the device, large, coming in from the left edge: it fades out toward that edge so it seems to peek in from behind the sheet */
+  .mi-stage { position:absolute; left:calc(50% - 390px); top:50%; width:340px; height:340px; margin-top:-170px; pointer-events:none; filter:grayscale(1) contrast(1.15); opacity:.6; line-height:0;
+              -webkit-mask-image: linear-gradient(90deg, transparent 32%, rgba(0,0,0,.25) 50%, #000 82%);
+                      mask-image: linear-gradient(90deg, transparent 32%, rgba(0,0,0,.25) 50%, #000 82%); }
   .mi-stage .art { width:100%; height:100%; }
   .mi-cam { width:100%; aspect-ratio:16/9; border-radius:16px; object-fit:cover; background:#1b1d21; display:block; }
   /* history: a graph of a reading or a timeline of a state, then the logbook */
@@ -1815,7 +1818,7 @@ function openDeviceDialog(host, key, primaryId) {
   function stage(extra = {}) {
     const k = devArtKey(hass(), key, primaryId), p = hass().states[primaryId];
     if (!k) return "";
-    return `<div class="mi-stage" aria-hidden="true">${window.HAI_ART.art(k, 240, { ...devArtState(p), ...extra })}</div>`;
+    return `<div class="mi-stage" aria-hidden="true">${window.HAI_ART.art(k, 340, { ...devArtState(p), ...extra })}</div>`;
   }
   const hero = (left, right, fill) => `<div class="mi-hero" style="--v:${fill}%">${left}<div class="mi-side">${right}</div></div>`;
   const head = (big, note) => `<p class="mi-state"><b>${esc(big)}</b><small>${esc(note)}</small></p>`;
