@@ -1,4 +1,4 @@
-// Home Summaries 0.3.0 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+// Home Summaries 0.3.1 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 998742e): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1669,7 +1669,7 @@ const MI_CSS = `
         --edge: var(--divider-color, rgba(0,0,0,.12)); --well: rgba(var(--rgb-primary-text-color, 0,0,0), .05);
         position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0,.44); overflow:hidden; font-family: ${HSC_FONT}; }
   :where(.mi button) { all:unset; box-sizing:border-box; cursor:pointer; }
-  .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(440px, calc(100% - 32px));
+  .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(560px, calc(100% - 32px));
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
   @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { width:100%; height:90%; border-radius:28px 28px 0 0; } }
   .mi-head { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
@@ -1728,7 +1728,19 @@ const MI_CSS = `
   /* history: a graph of a reading or a timeline of a state, then the logbook */
   .mi-h { align-self:stretch; display:flex; justify-content:space-between; align-items:baseline; margin:0; font-size:15px; font-weight:600; }
   .mi-h small { font-size:13px; font-weight:400; color: var(--sub); }
-  .mi-chart { width:100%; height:auto; display:block; overflow:visible; }
+  /* a graph: fills the space it is given; pointing at it shows the value at that moment, where the current value was */
+  .mi-graph { position:relative; align-self:stretch; display:flex; flex-direction:column; gap:6px; touch-action:pan-y; cursor:crosshair; }
+  .mi-graph.fill { flex:1 1 auto; min-height:160px; }
+  .mi-plot { position:relative; flex:1 1 auto; height:var(--h, 120px); min-height:var(--h, 120px); }
+  .mi-graph.fill .mi-plot { height:auto; }
+  .mi-chart { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; }
+  .mi-cur { position:absolute; top:0; bottom:0; width:0; border-left:1px dashed var(--sub); opacity:0; pointer-events:none; transition: opacity .15s; }
+  .mi-dot { position:absolute; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; background: var(--state); box-shadow:0 0 0 3px var(--card); opacity:0; pointer-events:none; transition: opacity .15s; }
+  .mi-graph.hover .mi-cur, .mi-graph.hover .mi-dot { opacity:1; }
+  .mi-graph .mi-axis { margin-top:0; }
+  .mi-range { position:absolute; right:0; font-size:11px; color: var(--sub); pointer-events:none; }
+  .mi-range.hi { top:0; } .mi-range.lo { bottom:0; }
+  [data-big], [data-note] { font-variant-numeric:tabular-nums; }
   .mi-wait { width:100%; border-radius:12px; background: var(--well); }
   .mi-tl { display:flex; gap:2px; width:100%; height:32px; border-radius:10px; overflow:hidden; background: color-mix(in srgb, var(--txt) 10%, transparent); }
   .mi-tl i { background: var(--state); } .mi-tl i.off { background: color-mix(in srgb, var(--txt) 10%, transparent); }
@@ -1810,18 +1822,51 @@ function openDeviceDialog(host, key, primaryId) {
   const side = (icon, label, act, pressed) => `<button class="mi-btn wide" data-act="${act}"${pressed != null ? ` aria-pressed="${pressed}"` : ""} aria-label="${esc(label)}">${miIcon(icon)}<span>${esc(label)}</span></button>`;
   const btn = (icon, label, act, pressed) => `<button class="mi-btn" data-act="${act}"${pressed != null ? ` aria-pressed="${pressed}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${miIcon(icon)}</button>`;
 
-  function chart(id, st, h) {
+  // series drawn in the open view, by entity id, for pointing at them
+  const graphs = new Map();
+  // a reading over the last day as a stepped line: the value holds until it changes. fill: take the space left in the view
+  function chart(id, st, h, fill) {
     const pts = hist.get(id);
     if (!hist.has(id)) loadHist(id);
-    if (!pts) return `<div class="mi-wait" style="height:${h}px" aria-label="Loading history"></div>`;
-    const now = Date.now(), t0 = now - 864e5, w = 360;
+    if (!pts) return `<div class="mi-wait${fill ? " fill" : ""}" style="height:${h}px;${fill ? "flex:1 1 auto;min-height:160px" : ""}" aria-label="Loading history"></div>`;
+    const now = Date.now(), t0 = now - 864e5, w = 360, H = 100;
     const nums = pts.map(([t, s]) => [Math.max(t, t0), parseFloat(s)]).filter((p) => !isNaN(p[1]));
     const cur = parseFloat(st.state); if (!isNaN(cur)) nums.push([now, cur]);
     if (nums.length < 2) return `<p class="mi-empty">No readings in the last 24 hours</p>`;
     const lo = Math.min(...nums.map((p) => p[1])), hi = Math.max(...nums.map((p) => p[1]));
-    const x = (t) => ((t - t0) / 864e5) * w, y = (v) => h - 6 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (h - 12);
-    const line = nums.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join("");
-    return `<svg class="mi-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Over the last 24 hours"><path d="${line}L${w} ${h}L${x(nums[0][0]).toFixed(1)} ${h}Z" fill="color-mix(in srgb, var(--state) 14%, transparent)"/><path d="${line}" fill="none" stroke="var(--state)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+    const x = (t) => ((t - t0) / 864e5) * w, y = (v) => H - 4 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (H - 8);
+    const line = nums.map(([t, v], i) => i ? `H${x(t).toFixed(1)}V${y(v).toFixed(1)}` : `M${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join("") + `H${w}`;
+    const dec = (String(st.state).split(".")[1] || "").length, unit = st.attributes.unit_of_measurement || "";
+    const f = (v) => v.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    graphs.set(id, { nums, t0, lo, hi, H, y, f, unit });
+    return `<div class="mi-graph${fill ? " fill" : ""}" data-graph="${esc(id)}" style="--h:${h}px">
+      <div class="mi-plot"><svg class="mi-chart" viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="Over the last 24 hours, from ${esc(f(lo))} to ${esc(f(hi))} ${esc(unit)}">
+        <path d="${line}V${H}H${x(nums[0][0]).toFixed(1)}Z" fill="color-mix(in srgb, var(--state) 14%, transparent)"/>
+        <path d="${line}" fill="none" stroke="var(--state)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+        <span class="mi-range hi">${esc(f(hi))}</span><span class="mi-range lo">${esc(f(lo))}</span>
+        <span class="mi-cur"></span><span class="mi-dot"></span></div>
+      <div class="mi-axis"><span>24 h ago</span><span>12 h</span><span>Now</span></div></div>`;
+  }
+  // pointing at a graph: the value at that moment takes the current value's place, with when it was
+  function point(g, e) {
+    const s = graphs.get(g.dataset.graph); if (!s) return;
+    const r = g.querySelector(".mi-plot").getBoundingClientRect(), fr = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    const t = s.t0 + fr * 864e5;
+    let v = s.nums[0][1]; for (const [pt, pv] of s.nums) { if (pt <= t) v = pv; else break; }
+    g.classList.add("hover");
+    g.querySelector(".mi-cur").style.left = fr * 100 + "%";
+    const dot = g.querySelector(".mi-dot"); dot.style.left = fr * 100 + "%"; dot.style.top = (s.y(v) / s.H) * 100 + "%";
+    const when = new Date(t), mins = Math.round((Date.now() - t) / 60000);
+    const ago = mins < 2 ? "now" : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+    const time = `at ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${ago}`;
+    const big = sh.querySelector(`[data-big="${CSS.escape(g.dataset.graph)}"]`), note = sh.querySelector(`[data-note="${CSS.escape(g.dataset.graph)}"]`);
+    if (big) { big.dataset.orig ??= big.textContent; big.textContent = s.f(v); }
+    if (note) { note.dataset.orig ??= note.textContent; note.textContent = big ? time : `${s.f(v)} ${s.unit} ${time}`; }
+  }
+  function unpoint(g) {
+    g.classList.remove("hover");
+    for (const el of sh.querySelectorAll(`[data-big="${CSS.escape(g.dataset.graph)}"], [data-note="${CSS.escape(g.dataset.graph)}"]`))
+      if (el.dataset.orig != null) { el.textContent = el.dataset.orig; delete el.dataset.orig; }
   }
   function timeline(id, st) {
     const pts = hist.get(id);
@@ -1840,8 +1885,8 @@ function openDeviceDialog(host, key, primaryId) {
       const d = new Date(t), when = t < day.getTime() ? "Yest." : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       return `<li><time>${when}</time><span>Changed to ${esc(fstate(hass(), { ...st, state: s }))}</span></li>`;
     }).join("");
-    return `<p class="mi-h">${esc(shortName(hass(), id, devName(hass(), key, primaryId)))}<small>Last 24 hours</small></p>
-      ${numeric ? chart(id, st, 160) : timeline(id, st)}<div class="mi-axis"><span>24 h ago</span><span>12 h</span><span>Now</span></div>
+    return `<p class="mi-h">${esc(shortName(hass(), id, devName(hass(), key, primaryId)))}<small data-note="${esc(id)}">Last 24 hours</small></p>
+      ${numeric ? chart(id, st, 200) : `${timeline(id, st)}<div class="mi-axis"><span>24 h ago</span><span>12 h</span><span>Now</span></div>`}
       <p class="mi-h">Logbook</p>${pts ? (log ? `<ul class="mi-log">${log}</ul>` : `<p class="mi-empty">No changes in the last 24 hours</p>`) : `<div class="mi-wait" style="height:120px"></div>`}`;
   }
   function settings(id, st) {
@@ -1915,9 +1960,9 @@ function openDeviceDialog(host, key, primaryId) {
     const n = parseFloat(st.state);
     if (!isNaN(n) && st.state.trim() !== "") {
       const unit = a.unit_of_measurement || "";
-      const big = `<p class="mi-big"><b>${esc(fstate(h, st).replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), ""))}</b> ${esc(unit)}</p>`;
-      return main ? `${hero(stage(), `${big}<small class="mi-note">${esc(label)}<br>updated ${ago}</small>`, 0)}${chart(id, st, 100)}`
-        : `<div class="mi-state">${big}<small>${esc(label)} · updated ${ago}</small></div>${chart(id, st, 120)}`;
+      const big = `<p class="mi-big"><b data-big="${esc(id)}">${esc(fstate(h, st).replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), ""))}</b> ${esc(unit)}</p>`;
+      return main ? `${hero(stage(), `${big}<small class="mi-note">${esc(label)}<br><span data-note="${esc(id)}">updated ${ago}</span></small>`, 0)}${chart(id, st, 120, true)}`
+        : `<div class="mi-state">${big}<small>${esc(label)} · <span data-note="${esc(id)}">updated ${ago}</span></small></div>${chart(id, st, 160, true)}`;
     }
     return head(fstate(h, st), `${label} · changed ${ago}`);
   }
@@ -2011,6 +2056,9 @@ function openDeviceDialog(host, key, primaryId) {
     if (t.dataset.tab) { if (t.dataset.tab !== tab) { tab = t.dataset.tab; lastSig = ""; render(true); } return; }
     act(t.dataset.act, t);
   });
+  sheet.addEventListener("pointermove", (e) => { const g = e.target.closest && e.target.closest(".mi-graph"); if (g) point(g, e); });
+  sheet.addEventListener("pointerdown", (e) => { const g = e.target.closest && e.target.closest(".mi-graph"); if (g) point(g, e); });
+  sheet.addEventListener("pointerout", (e) => { const g = e.target.closest && e.target.closest(".mi-graph"); if (g && !g.contains(e.relatedTarget)) unpoint(g); });
   sheet.addEventListener("input", (e) => {
     const t = e.target;
     if (t.matches("[data-lv]")) {
