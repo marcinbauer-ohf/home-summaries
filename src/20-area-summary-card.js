@@ -50,7 +50,11 @@ class AreaSummaryCard extends HTMLElement {
       this.shadowRoot.innerHTML = `
         <style>${BASE_CSS}
           ha-card { padding:16px; display:flex; flex-direction:column; gap:12px; cursor:default; }
-          ha-card.nav { cursor:pointer; }
+          ha-card.nav { cursor:pointer; transition: background-color .15s ease; }
+          /* the same hover as a device card: a light tint of the card, only when it goes somewhere */
+          ha-card.nav:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
+          ha-card.nav:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+          ha-card.haspic.nav:hover { background: var(--ha-card-background, var(--card-background-color, #fff)); filter: brightness(.97); }
           .pic { display:none; overflow:hidden; background-size:cover; background-position:center;
                  position:absolute; top:0; left:0; right:0; height:64px; margin:0; }
           /* banner (default): the picture is a band behind the header, washed with the card colour so the text reads */
