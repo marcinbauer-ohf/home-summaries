@@ -321,6 +321,12 @@ const MI_CSS = `
               font-size:13px; font-weight:600; color: var(--primary-color, #03a9f4); }
   .mi-mainb svg { color: color-mix(in srgb, var(--primary-color, #03a9f4) 70%, transparent); transition: transform .2s; }
   .mi-mainb:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 8%, transparent); } .mi-mainb:hover svg { transform: translateY(1px); }
+  /* one height for the heading and the handle that takes its place */
+  .mi-slot { flex:none; align-self:stretch; height:48px; display:flex; align-items:flex-end; margin-top:-4px; }
+  .mi-slot .mi-fh { margin:0 0 6px; }
+  .mi-mainb.wide { align-self:stretch; width:100%; height:48px; justify-content:center; padding:0; border-radius:16px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 9%, transparent); }
+  @media (prefers-reduced-motion: no-preference) { .mi-mainb.wide { animation: mi-fade .2s ease-out; } }
+  .mi-mainb.wide:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 15%, transparent); }
   .mi-mainb[hidden], .mi-backbar[hidden], .mi-backchip[hidden] { display:none !important; }
   .mi-ghost { position:absolute; left:16px; z-index:2; pointer-events:none; background: var(--card); }
   .mi-body { position:relative; }
@@ -470,11 +476,11 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     ["inbody", "Below the fold", "No bar: the features peek in under the control; scroll to see them all"]];
   let pickLayout = "inbody", pickOpen = false, browse = false, hdrMenu = false;  // the other layouts were tried and set aside
   // prototype: ways back to the main feature, and how the switch is shown (header ⋮, kept per browser)
-  const BACKS = [["bar", "Full-width bar", "The handle, Back to the main one and its value, across the sheet"], ["handle", "Handle", "The bent handle over a word, centred"],
+  const BACKS = [["handle", "Handle", "The bent handle over Back, across the sheet, in the heading's place"], ["bar", "Full-width bar", "The handle, Back to the main one and its value, across the sheet"],
     ["sticky", "Sticky chip", "The main one's value stays at the top while you scroll"], ["tile", "First tile", "The main one leads the tiles; no separate control"]];
   const MOTIONS = [["slide", "Slide", "Content slides in from the side it comes from"], ["flip", "Flip", "The control turns over like a card"], ["fade", "Fade", "A quiet fade and rise"]];
   const pref = (k, list, d) => { try { const v = localStorage.getItem(k); return list.some(([x]) => x === v) ? v : d; } catch (e) { return d; } };
-  let backStyle = pref("hsc-back", BACKS, "bar"), motion = pref("hsc-motion", MOTIONS, "slide"), prevSel = null;
+  let backStyle = pref("hsc-back", BACKS, "handle"), motion = pref("hsc-motion", MOTIONS, "slide"), prevSel = null;
   let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
   const hist = new Map();  // "<span ms>|<entity id>" -> [[ms, state], …] over that span, null while loading
   // the spans the history view can show; the reading view keeps the last day
@@ -888,7 +894,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
-  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb:not([hidden])") ? 238 : b.querySelector(".mi-backbar:not([hidden])") ? 254 : 190)) + "px";
+  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-slot") ? 206 : b.querySelector(".mi-mainb:not([hidden])") ? 238 : b.querySelector(".mi-backbar:not([hidden])") ? 254 : 190)) + "px";
   // a feature you can work (a switch, a light, a number) has its icon on a tinted disc; a reading has the bare icon
   function featureList(list, dname, toggle) {
     const h = hass();
@@ -965,12 +971,15 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       humidifier: "humidifier", water_heater: "water heater", valve: "valve", siren: "siren", lawn_mower: "mower", sensor: "sensor", binary_sensor: "sensor", assist_satellite: "voice assistant" }[domainOf(primaryId)] || "device";
     const away = sel !== primaryId, mainName = shortName(h, primaryId, dname), mainVal = fstate(h, h.states[primaryId]);
     const bend = `<svg viewBox="0 0 40 10" width="40" height="10" aria-hidden="true"><path d="M3 2.5 20 7.5 37 2.5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    const backEl = backStyle === "handle" ? `<button class="mi-mainb" data-act="pick-main"${away ? "" : " hidden"} title="Back to ${esc(mainName)}" aria-label="Back to ${esc(mainName)}">${bend}<span>Back</span></button>`
+    const backEl = backStyle === "handle" ? "" 
       : backStyle === "bar" ? `<button class="mi-backbar" data-act="pick-main"${away ? "" : " hidden"} aria-label="Back to ${esc(mainName)}"><svg viewBox="0 0 12 22" width="12" height="22" aria-hidden="true"><path d="M9 3 3 11l6 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back to <b>${esc(mainName)}</b></span><small>${esc(mainVal)}</small></button>` : "";
     const sticky = backStyle === "sticky" ? `<button class="mi-backchip" data-act="pick-main"${away ? "" : " hidden"} aria-label="Back to ${esc(mainName)}">${miIcon("arrow-up")}<span>${esc(mainName)}</span><b>${esc(mainVal)}</b></button>` : "";
     const tiles0 = list.filter((id) => backStyle === "tile" ? (away ? id !== sel : id !== primaryId) : id !== primaryId);
     const tiles = backStyle === "tile" && away ? [primaryId, ...tiles0.filter((x) => x !== primaryId)] : tiles0;
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}${editBtn(h)}` : "";
+    // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
+    const heading = `<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>`;
+    const slot = backStyle === "handle" ? `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" title="Back to ${esc(mainName)}" aria-label="Back to ${esc(mainName)}">${bend}<span>Back</span></button>` : heading}</div>` : "";
+    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? (slot ? `${slot}${featureList(tiles, dname, true)}${editBtn(h)}` : `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}${editBtn(h)}`) : "";
     const all = feats ? `${sticky}<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
