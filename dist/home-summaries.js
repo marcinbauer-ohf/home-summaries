@@ -1,5 +1,5 @@
-// Home Summaries 0.7.24 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.24";
+// Home Summaries 0.7.25 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.25";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2075,9 +2075,13 @@ const MI_CSS = `
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
   @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { position:relative; width:100%; height:90%; border-radius:28px 28px 0 0; } .mi-head { padding-top:22px; } .mi-tabs { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .mi-body { min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
-  .mi-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
+  .mi-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
   .mi-head:has(.mi-hback:not([hidden])) { padding-left:12px; }
   .mi-hback[hidden] { display:none !important; }
+  /* scrolled past the control: its value rides in the header; a tap goes back up */
+  .mi-hpeek { display:inline-flex !important; align-items:center; gap:4px; height:36px; padding:0 8px 0 14px; border-radius:999px; background: color-mix(in srgb, var(--state) 16%, transparent); color: var(--txt);
+              font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; --mdc-icon-size:18px; animation: mi-fade .15s ease-out; }
+  .mi-hpeek[hidden] { display:none !important; } .mi-hpeek ha-icon { color: var(--sub); }
   .mi-head > div { grid-column:2; }
   .mi-hback[hidden] + div { margin-left:-4px; }  /* the title keeps its column when there is no back arrow */
   .mi-head h2 { margin:0; font-size:18px; font-weight:600; line-height:24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -2410,6 +2414,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   sh.innerHTML = `<style>${MI_CSS}${HSC_GRAB_CSS}</style>
     <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1"><div class="hsc-grab" aria-hidden="true"></div>
       <header class="mi-head"><button class="mi-ib mi-hback" data-act="sub:" aria-label="Back" title="Back" hidden>${miIcon("arrow-left")}</button><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
+        <button class="mi-hpeek" data-act="to-top" title="Back to the top" hidden></button>
         <button class="mi-ib" data-act="hdr-menu" aria-label="Prototype options" title="Prototype options" aria-haspopup="menu">${miIcon("dots-vertical")}</button>
         <button class="mi-ib" data-act="close" aria-label="Close" title="Close">${miIcon("close")}</button><div class="mi-hmenu es-menu" role="menu" hidden></div></header>
       <div class="mi-body" role="tabpanel"></div>
@@ -2833,6 +2838,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     return `<div class="mi-flist">${list.map((id) => `<button class="mi-frow${id === sel ? " on" : ""}" data-ent="${esc(id)}"${toggle ? ` aria-pressed="${id === sel}"` : ""}><span class="ei"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
       <span><b>${esc(shortName(h, id, dname))}${id === primaryId ? `<i class="mi-tag">Main</i>` : ""}</b><small>${esc(fstate(h, h.states[id]))}</small></span>${miIcon(toggle && id === sel ? "close" : "chevron-right")}</button>`).join("")}</div>`;
   }
+  // the header's value shows once the control has scrolled out of sight
+  function peek() { const b = $(".mi-body"), big = b.querySelector(".mi-fold, .mi-hero, .mi-state"); $(".mi-hpeek").hidden = !(tab === "control" && !sub && b.scrollTop > Math.min(160, (big ? big.offsetHeight : 160) * 0.5)); }
   function render(swap) {
     if (dragging) return;
     const f = sh.activeElement;
@@ -2854,6 +2861,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi-hback").hidden = !inSub;
     $(".mi-head small").textContent = inSub ? `${dname} › Settings` : areaNameOf(h, primaryId) || "No area";
     $(".mi-head h2").textContent = inSub ? SUBS[sub] : dname;
+    { const hp = $(".mi-hpeek"), txt = fstate(h, st); if (hp.dataset.v !== txt) { hp.dataset.v = txt; hp.innerHTML = `<span>${esc(txt)}</span>${miIcon("chevron-up")}`; }
+      hp.setAttribute("aria-label", `${shortName(h, sel, dname)}: ${txt}. Back to the top`); peek(); }
     const hm = $(".mi-hmenu"); hm.hidden = !hdrMenu; $("[data-act=hdr-menu]").setAttribute("aria-expanded", String(hdrMenu));
     hm.innerHTML = `<small class="mi-hm-t">Entity picker · prototype</small>` + PICKERS.map(([k, l, d]) =>
       `<button role="menuitemradio" aria-checked="${k === pickLayout}" data-act="hdr-layout:${k}"><span class="mi-hm-c">${k === pickLayout ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("");
@@ -2951,6 +2960,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("span:")) { span = Number(name.slice(5)); lastSig = ""; return render(); }
     if (name === "pick-edit") { pickOpen = false; tab = "settings"; sub = "entities"; esInfo = esMenu = esArm = ""; loadRegs(true); lastSig = ""; return render(true); }
     if (name.startsWith("upd-install:")) return h.callService("update", "install", { entity_id: name.slice(12) });
+    if (name === "to-top") { const b = $(".mi-body"); return b.scrollTo ? b.scrollTo({ top: 0, behavior: still() ? "auto" : "smooth" }) : (b.scrollTop = 0); }
     if (name === "pick-main") { sel = primaryId; pickOpen = false; lastSig = ""; return render(true); }
     if (name === "pick-open") { pickOpen = !pickOpen; lastSig = ""; return render(); }
     if (name === "pick-browse") { browse = !browse; lastSig = ""; return render(true); }
@@ -3098,6 +3108,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     setTimeout(done, 180);
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
+  sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
   // the fold follows the body's height (the sheet opening, the keyboard, a turned phone)
   if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = foldH(b); }).observe(sh.querySelector(".mi-body"));
   const onKey = (e) => {
