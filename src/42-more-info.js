@@ -213,6 +213,9 @@ const MI_CSS = `
   .ds-f:has(select:focus-visible) { outline:2px solid var(--txt); outline-offset:-2px; }
   .ds-f.edit { cursor:text; } .ds-f.edit input { all:unset; font-size:15px; font-weight:500; color: var(--txt); width:100%; }
   .ds-f.edit:focus-within { box-shadow: inset 0 0 0 2px var(--txt); border-radius:inherit; }
+  /* labels: the row shows them, a plain plus at its end adds or removes (the whole row answers too) */
+  .mi-form .ds-f > .ds-plus { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; color: var(--txt); background: var(--well); --mdc-icon-size:20px; }
+  .ds-f:hover .ds-plus, .ds-f[aria-expanded=true] .ds-plus { background: color-mix(in srgb, var(--txt) 12%, transparent); }
   .ds-lv { display:flex; flex-wrap:wrap; gap:6px; padding-top:2px; }
   .ds-lv .ds-label { height:26px; padding:0 10px; }
   .ds-lwrap { position:relative; }
@@ -723,8 +726,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         : `<button class="ds-f" data-act="dname-edit"${dis}><span><small>Name</small><b>${esc(dev.name_by_user || dev.name || "")}</b></span>${admin ? miIcon("pencil-outline") : ""}</button>`}
         <label class="ds-f"><span><small>Area</small><b>${esc((dev.area_id && h.areas[dev.area_id] && h.areas[dev.area_id].name) || "No area")}</b></span>${admin ? miIcon("unfold-more-horizontal") : ""}
           <select data-darea aria-label="Area"${dis}><option value="">No area</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === dev.area_id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
-        <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
-          ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? miIcon("tag-plus-outline") : ""}</button>
+        <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-label="Labels: add or remove" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
+          ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? `<span class="ds-plus" aria-hidden="true">${miIcon("plus")}</span>` : ""}</button>
           ${labOpen ? `<div class="es-menu ds-ldrop" role="menu" aria-label="Labels">${labels.length ? labels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<button role="menuitemcheckbox" aria-checked="${mine.includes(l.label_id)}" data-act="dlabel-tog:${esc(l.label_id)}" style="--lc:${esc(lc(l.color))}"><i></i><span>${esc(l.name)}</span>${mine.includes(l.label_id) ? miIcon("check") : ""}</button>`).join("") : `<small class="mi-hm-t">No labels yet. Make them in Settings › Areas, labels & zones.</small>`}</div>` : ""}</div>
       </div>
 `;

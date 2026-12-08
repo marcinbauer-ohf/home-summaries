@@ -124,7 +124,7 @@ class AreaSummaryCard extends HTMLElement {
           .sum { gap:4px; } .sum .chip { height:24px; width:24px; }
           .sum .val { margin-top:0; font-weight:500; color: var(--primary-text-color); }
           .sum.lbl { gap:8px; } .sum.lbl .chip { height:40px; width:28px; } .sum.lbl .val { margin-top:4px; font-weight:400; color: var(--secondary-text-color); }
-          .sum.only { flex:1 0 auto; }
+          /* a single summary stays its own size: the rest of the strip opens the room, like the card around it */
           .quiet .well { opacity:0; transform: translateY(24px); pointer-events:none; }
           /* what was on, lingering a moment after it went off */
           .linger .well .sum { opacity:.45; transition: opacity .3s ease; }
