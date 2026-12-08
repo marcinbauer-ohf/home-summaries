@@ -1,5 +1,5 @@
-// Home Summaries 0.7.12 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.12";
+// Home Summaries 0.7.13 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.13";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2214,7 +2214,23 @@ const MI_CSS = `
   .mi-pop .mi-prow b { display:inline; } .mi-pop .mi-prow > span { text-align:left; }
   .mi-pop .mi-prow:hover { background: var(--well); }
   /* main + list: the main one, the picked one, and the way into every feature */
-  .mi-chips[data-layout=list] { padding:12px 16px 4px; }
+  .mi-chips[data-layout=list] { position:relative; overflow:visible; align-items:center; padding:12px 16px 4px; }
+  .mi-pill { height:40px; padding:0 14px 0 10px; border-radius:999px; gap:6px; --mdc-icon-size:20px; min-width:0; flex:0 1 auto; }
+  .mi-pill > span { display:flex; align-items:baseline; gap:6px; min-width:0; }
+  .mi-pill b { max-width:120px; } .mi-pill small { max-width:90px; }
+  .mi-pill.main:not([aria-selected=true]) { background: color-mix(in srgb, var(--state) 10%, transparent); border-color:transparent; }
+  .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
+             font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
+  .mi-allb:hover, .mi-allb[aria-expanded=true] { background: var(--well); color: var(--txt); }
+  .mi-drop { left:auto; right:12px; width:min(340px, calc(100% - 24px)); gap:0; padding:6px; border-radius:18px; }
+  .mi-drow { display:grid !important; grid-template-columns:24px minmax(0,1fr) auto 18px; align-items:center; gap:10px; min-height:44px; padding:0 10px; border-radius:12px;
+             text-align:left; color: var(--sub); --mdc-icon-size:18px; }
+  .mi-drow ha-state-icon { --mdc-icon-size:22px; }
+  .mi-drow:hover, .mi-drow:focus-visible { background: var(--well); }
+  .mi-drow[aria-selected=true] { background: color-mix(in srgb, var(--txt) 6%, transparent); }
+  .mi-drow b { font-size:14px; font-weight:600; color: var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-drow small { font-size:13px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .mi-drow > ha-icon { color: var(--txt); }
   .mi-all { margin-left:auto; --mdc-icon-size:22px; } .mi-all[aria-pressed=true] { border-color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
   .mi-flist { align-self:stretch; display:grid; border:1px solid var(--edge); border-radius:16px; overflow:hidden; }
   .mi-flist > * + * { border-top:1px solid var(--edge); }
@@ -2298,8 +2314,8 @@ function openDeviceDialog(host, key, primaryId, pickId) {
   const $ = (s) => sh.querySelector(s);
   // prototype: four ways to get from the main entity to the others, switched from the header's ⋮ (kept per browser)
   const PICKERS = [["strip", "Pinned strip", "The main one pinned, the rest scroll sideways"], ["grid", "Grid", "A few tiles, the rest behind \"more\""],
-    ["switch", "Switcher", "One bar with ‹ ›, tap it for the full list"], ["list", "Main + list", "The main one, and a list of all features"]];
-  let pickLayout = (() => { try { return localStorage.getItem("hsc-picker") || "strip"; } catch (e) { return "strip"; } })(), pickOpen = false, browse = false, hdrMenu = false;
+    ["switch", "Switcher", "One bar with ‹ ›, tap it for the full list"], ["list", "Main + list", "Pills for the main one and the picked one, the rest in a dropdown"]];
+  let pickLayout = (() => { try { return localStorage.getItem("hsc-picker") || "list"; } catch (e) { return "list"; } })(), pickOpen = false, browse = false, hdrMenu = false;
   let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
   const hist = new Map();  // "<span ms>|<entity id>" -> [[ms, state], …] over that span, null while loading
   // the spans the history view can show; the reading view keeps the last day
@@ -2771,10 +2787,25 @@ function openDeviceDialog(host, key, primaryId, pickId) {
         chips.appendChild(pop);
       }
     } else if (pickLayout === "list") {
-      // the main one, the picked one if it isn't, and the way into the list of all features
-      chips.appendChild(chip(primaryId));
-      if (sel !== primaryId) chips.appendChild(chip(sel));
-      chips.appendChild(btnEl(`<button class="mi-chip mi-all" data-act="pick-browse" aria-pressed="${inBrowse}">${miIcon("format-list-bulleted")}<span><b>All features</b><small>${list.length}</small></span></button>`));
+      // pills: the main one, and the picked one when it isn't; every feature sits in a small dropdown behind the last button
+      const pills = sel !== primaryId ? [primaryId, sel] : [primaryId];
+      pills.forEach((id) => chips.appendChild(chip(id, " mi-pill")));
+      const rest = list.length - pills.length;
+      chips.appendChild(btnEl(`<button class="mi-allb" data-act="pick-open" aria-haspopup="listbox" aria-expanded="${pickOpen}" aria-label="All ${list.length} features" title="All features">
+        ${rest > 0 ? `<span>+${rest}</span>` : ""}${miIcon(pickOpen ? "chevron-down" : "chevron-up")}</button>`));
+      if (pickOpen) {
+        const pop = btnEl(`<div class="mi-pop mi-drop" role="listbox" aria-label="Features of ${esc(dname)}"></div>`);
+        list.forEach((id) => {
+          const s2 = h.states[id], r = btnEl(`<button class="mi-drow" role="option" aria-selected="${id === sel}" data-ent="${esc(id)}"><ha-state-icon></ha-state-icon>
+            <b></b><small></small>${id === sel ? miIcon("check") : "<i></i>"}</button>`);
+          const si = r.querySelector("ha-state-icon"); si.hass = h; si.stateObj = s2;
+          r.querySelector("b").textContent = shortName(h, id, dname);
+          if (id === primaryId) r.querySelector("b").insertAdjacentHTML("beforeend", `<i class="mi-tag">Main</i>`);
+          r.querySelector("small").textContent = fstate(h, s2);
+          pop.appendChild(r);
+        });
+        chips.appendChild(pop);
+      }
     } else {
       list.forEach((id, i) => { const b = chip(id); if (i === 0) { const pin = document.createElement("span"); pin.className = "pin"; pin.appendChild(b); chips.appendChild(pin); } else chips.appendChild(b); });
       chips.scrollLeft = left;
@@ -2866,10 +2897,10 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const t = e.target.closest("[data-ent],[data-tab],[data-act]");
     if (esMenu && !(t && t.dataset.act && /^es-(menu|batch):/.test(t.dataset.act))) { esMenu = esArm = ""; lastSig = ""; render(); }
     if (hdrMenu && !(t && t.dataset.act && /^hdr-/.test(t.dataset.act))) { hdrMenu = false; lastSig = ""; render(); }
-    if (pickOpen && pickLayout === "switch" && !(t && (t.dataset.act === "pick-open" || t.closest(".mi-pop")))) { pickOpen = false; lastSig = ""; render(); }
+    if (pickOpen && (pickLayout === "switch" || pickLayout === "list") && !(t && (t.dataset.act === "pick-open" || t.closest(".mi-pop")))) { pickOpen = false; lastSig = ""; render(); }
     if (!t) return;
     // an entity row in the settings opens that entity's control; a chip keeps the view
-    if (t.dataset.ent) { const row = t.closest(".er, .mi-frow"), was = browse || (pickOpen && pickLayout === "switch"); browse = false; if (pickLayout === "switch") pickOpen = false;
+    if (t.dataset.ent) { const row = t.closest(".er, .mi-frow"), was = browse || (pickOpen && (pickLayout === "switch" || pickLayout === "list")); browse = false; if (pickLayout === "switch" || pickLayout === "list") pickOpen = false;
       if (t.dataset.ent !== sel || row || was) { sel = t.dataset.ent; if (row) tab = "control"; lastSig = ""; render(true); } return; }
     if (t.dataset.tab) { if (t.dataset.tab !== tab || sub) { tab = t.dataset.tab; sub = ""; lastSig = ""; render(true); } return; }
     act(t.dataset.act, t);
