@@ -64,7 +64,7 @@ sections:
 | `area-summary-card` | `area` (required), `name`, `icon`, `images`, `layout` (`banner`, `cover`, `thumb`, `fade`), `navigation_path`, `show_labels` |
 | `area-summary-grid` | `areas` (required), `images`, `layout`, `navigation_base`, `layout_switcher`, `mobile_rows` |
 | `area-device-grid` | `area` or `unassigned: true`, `title`, `hint`, `collapsible`, `flat`, `hide_when_empty`, `tiles`, `kind_path` (the subview with `kind-device-grid`), `navigation_base` |
-| `kind-device-grid` | `navigation_base` (where an area's page is, for the area names), `hide_header` |
+| `kind-device-grid` | `navigation_base` (where an area's page is, for the area names), `hide_header`, `all: true` (every device, whatever its kind: a page for testing the cards), `title` |
 
 When the dashboard's resource points to a newer build than the page runs, a pill at the top offers to reload.
 

@@ -239,7 +239,8 @@ class KindDeviceGrid extends HTMLElement {
     if (this._config.hide_header) hscHeader(this, true);
     const q = new URLSearchParams(location.search), kind = q.get("kind") || "", from = q.get("from") || "", only = q.get("area") || "";
     const doms = (GROUPS.find(([g]) => g === kind) || [, []])[1];
-    const devs = hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
+    // all: true lists every device, whatever its kind (a test page for the cards)
+    const devs = this._config.all ? hscDevices(hass).filter((v) => !only || v.area === only) : hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
     const sig = JSON.stringify([kind, from, only, devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action]))]);
     if (sig === this._sig) return;
@@ -269,7 +270,7 @@ class KindDeviceGrid extends HTMLElement {
       <div class="hdr"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>
       ${devs.length ? "" : `<div class="empty">No ${esc(kind.toLowerCase() || "devices")} in any area.</div>`}`;
     this.shadowRoot.querySelector(".back span").textContent = back;
-    this.shadowRoot.querySelector("h1").textContent = kind || "Devices";
+    this.shadowRoot.querySelector("h1").textContent = this._config.all ? this._config.title || `All devices (${devs.length})` : kind || "Devices";
     const sub = this.shadowRoot.querySelector(".sub"); if (sub) sub.textContent = hass.areas[only].name;
     this.shadowRoot.querySelector(".back").addEventListener("click", () => (from && base ? hscNavigate(base + from) : history.back()));
     for (const aId of hscAreaOrder(hass, by.keys())) {
