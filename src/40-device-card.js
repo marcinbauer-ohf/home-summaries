@@ -183,9 +183,8 @@ const SHORTCUT_CSS = `
   .dglyph.lg { --mdc-icon-size:40px; align-self:flex-start; opacity:.8; }
   .dart { align-self:flex-start; line-height:0; }
   .dtop2 { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; min-width:0; }
-  .darea { display:flex; align-items:center; gap:4px; min-width:0; max-width:60%; padding:4px 8px 4px 6px; border-radius:999px;
+  .darea { display:flex; align-items:center; gap:4px; min-width:0; max-width:60%; padding:4px 8px; border-radius:999px;
            font-size:12px; line-height:16px; color: var(--secondary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); --mdc-icon-size:14px; }
-  .darea ha-icon { flex:none; }
   .darea span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
@@ -283,7 +282,7 @@ function buildDeviceCard(host, m, opts = {}) {
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
   const showArea = opts.showArea && m.area;
-  c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon>${showArea ? `<div class="darea"><ha-icon></ha-icon><span></span></div>` : ""}</div><div class="dbot"><div class="dt"><div class="dn"></div><div class="ds"></div></div></div>`;
+  c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon>${showArea ? `<div class="darea"><span></span></div>` : ""}</div><div class="dbot"><div class="dt"><div class="dn"></div><div class="ds"></div></div></div>`;
   const artSvg = devArt(hass, m.key, m.id, 48);
   if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
@@ -305,7 +304,6 @@ function buildDeviceCard(host, m, opts = {}) {
   }
   if (showArea) {
     const aId = entityArea(hass, m.id), area = aId && hass.areas && hass.areas[aId];
-    c.querySelector(".darea ha-icon").icon = (area && area.icon) || "mdi:texture-box";
     c.querySelector(".darea span").textContent = m.area;
     c.querySelector(".darea").title = m.area;
   }
