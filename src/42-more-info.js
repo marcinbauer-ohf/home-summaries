@@ -138,7 +138,11 @@ const MI_CSS = `
   .mi-cur { position:absolute; top:0; bottom:0; width:0; border-left:1px dashed var(--sub); opacity:0; pointer-events:none; transition: opacity .15s; }
   .mi-dot { position:absolute; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; background: var(--state); box-shadow:0 0 0 3px var(--card); opacity:0; pointer-events:none; transition: opacity .15s; }
   .mi-graph.hover .mi-cur, .mi-graph.hover .mi-dot { opacity:1; }
-  .mi-graph .mi-axis { margin-top:0; }
+  .mi-graph .mi-axis { margin-top:0; padding:0 2px; }
+  /* the graph sits in a soft rounded well; the filled area is clipped to its rounded corners */
+  .mi-graph { padding:12px 12px 8px; border-radius:20px; background: color-mix(in srgb, var(--txt) 4%, transparent); }
+  .mi-chart { clip-path: inset(-2px 0 0 0 round 0 0 12px 12px); }
+  .mi-range { padding:0 4px; border-radius:6px; background: color-mix(in srgb, var(--card) 70%, transparent); }
   .mi-range { position:absolute; right:0; font-size:11px; color: var(--sub); pointer-events:none; }
   .mi-range.hi { top:0; } .mi-range.lo { bottom:0; }
   [data-big], [data-note] { font-variant-numeric:tabular-nums; }
@@ -146,9 +150,18 @@ const MI_CSS = `
   .mi-tl { display:flex; gap:2px; width:100%; height:32px; border-radius:10px; overflow:hidden; background: color-mix(in srgb, var(--txt) 10%, transparent); }
   .mi-tl i { background: var(--state); } .mi-tl i.off { background: color-mix(in srgb, var(--txt) 10%, transparent); }
   .mi-axis { align-self:stretch; display:flex; justify-content:space-between; margin-top:-12px; font-size:11px; color: var(--sub); }
+  .mi-seg { align-self:center; display:flex; gap:2px; padding:3px; border-radius:14px; background: var(--well); }
+  .mi-seg button { min-width:52px; height:32px; padding:0 12px; border-radius:11px; font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; }
+  .mi-seg button[aria-checked=true] { background: var(--card); color: var(--txt); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .mi-hval { display:flex; flex-direction:column; align-items:center; gap:6px; padding:8px 0 4px; }
+  .mi-hval .mi-big .u { display:block; margin-top:4px; font-size:17px; font-weight:400; letter-spacing:0; color: var(--sub); }
+  .mi-hval .mi-big { text-align:center; line-height:1.05; }
+  .mi-hfoot { align-self:stretch; display:flex; justify-content:flex-end; margin-top:-10px; }
+  .mi-link { display:inline-flex !important; align-items:center; gap:4px; height:32px; padding:0 4px 0 10px; border-radius:10px; font-size:13px; font-weight:600; color: var(--txt); --mdc-icon-size:16px; }
+  .mi-link:hover { background: var(--well); } .mi-link ha-icon { color: var(--sub); }
   .mi-log { align-self:stretch; margin:0; padding:0; list-style:none; }
-  .mi-log li { display:grid; grid-template-columns:52px 1fr; gap:12px; padding:10px 0; border-top:1px solid var(--edge); font-size:14px; line-height:20px; }
-  .mi-log time { color: var(--sub); font-variant-numeric:tabular-nums; }
+  .mi-log li { display:grid; grid-template-columns:minmax(64px, max-content) 1fr; gap:12px; padding:10px 0; border-top:1px solid var(--edge); font-size:14px; line-height:20px; }
+  .mi-log time { white-space:nowrap; color: var(--sub); font-variant-numeric:tabular-nums; }
   .mi-empty { font-size:14px; color: var(--sub); text-align:center; }
   /* settings: the entity's, as Home Assistant's entity settings show them, with the way to change them */
   .mi-form { align-self:stretch; display:grid; gap:14px; }
@@ -321,19 +334,26 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     ["switch", "Switcher", "One bar with ‹ ›, tap it for the full list"], ["list", "Main + list", "The main one, and a list of all features"]];
   let pickLayout = (() => { try { return localStorage.getItem("hsc-picker") || "strip"; } catch (e) { return "strip"; } })(), pickOpen = false, browse = false, hdrMenu = false;
   let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
-  const hist = new Map();  // entity id -> [[ms, state], …] over the last day, null while loading
+  const hist = new Map();  // "<span ms>|<entity id>" -> [[ms, state], …] over that span, null while loading
+  // the spans the history view can show; the reading view keeps the last day
+  const SPANS = [[36e5, "1 h", ["1 h ago", "30 min", "Now"], "hour"], [864e5, "24 h", ["24 h ago", "12 h", "Now"], "24 hours"],
+    [6048e5, "7 d", ["7 days ago", "3 days", "Now"], "7 days"], [2592e6, "30 d", ["30 days ago", "15 days", "Now"], "30 days"]];
+  const spanOf = (ms) => SPANS.find((x) => x[0] === ms) || SPANS[1];
+  let span = 864e5;
+  const hk = (id, ms) => ms + "|" + id;
   const hass = () => host._hass;
 
-  function loadHist(id) {
-    if (hist.has(id)) return;
-    hist.set(id, null);
-    const end = new Date(), start = new Date(end.getTime() - 864e5);
+  function loadHist(id, ms = 864e5) {
+    const k = hk(id, ms);
+    if (hist.has(k)) return;
+    hist.set(k, null);
+    const end = new Date(), start = new Date(end.getTime() - ms);
     Promise.resolve(hass().callWS({ type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(),
-      entity_ids: [id], minimal_response: true, no_attributes: true, significant_changes_only: false }))
+      entity_ids: [id], minimal_response: true, no_attributes: true, significant_changes_only: ms > 864e5 }))
       .then((r) => (r && r[id]) || [])
       .catch(() => [])
       .then((rows) => {
-        hist.set(id, rows.map((x) => [typeof x.lu === "number" ? x.lu * 1000 : Date.parse(x.last_changed || x.last_updated), x.s ?? x.state])
+        hist.set(k, rows.map((x) => [typeof x.lu === "number" ? x.lu * 1000 : Date.parse(x.last_changed || x.last_updated), x.s ?? x.state])
           .filter((p) => p[0] && p[1] !== undefined));
         lastSig = ""; render();
       });
@@ -352,40 +372,40 @@ function openDeviceDialog(host, key, primaryId, pickId) {
   // series drawn in the open view, by entity id, for pointing at them
   const graphs = new Map();
   // a reading over the last day as a stepped line: the value holds until it changes. fill: take the space left in the view
-  function chart(id, st, h, fill) {
-    const pts = hist.get(id);
-    if (!hist.has(id)) loadHist(id);
+  function chart(id, st, h, fill, ms = 864e5) {
+    const k = hk(id, ms), pts = hist.get(k), sp = spanOf(ms);
+    if (!hist.has(k)) loadHist(id, ms);
     if (!pts) return `<div class="mi-wait${fill ? " fill" : ""}" style="height:${h}px;${fill ? "flex:1 1 auto;min-height:160px" : ""}" aria-label="Loading history"></div>`;
-    const now = Date.now(), t0 = now - 864e5, w = 360, H = 100;
+    const now = Date.now(), t0 = now - ms, w = 360, H = 100;
     const nums = pts.map(([t, s]) => [Math.max(t, t0), parseFloat(s)]).filter((p) => !isNaN(p[1]));
     const cur = parseFloat(st.state); if (!isNaN(cur)) nums.push([now, cur]);
-    if (nums.length < 2) return `<p class="mi-empty">No readings in the last 24 hours</p>`;
+    if (nums.length < 2) return `<p class="mi-empty">No readings in the last ${sp[3]}</p>`;
     const lo = Math.min(...nums.map((p) => p[1])), hi = Math.max(...nums.map((p) => p[1]));
-    const x = (t) => ((t - t0) / 864e5) * w, y = (v) => H - 4 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (H - 8);
+    const x = (t) => ((t - t0) / ms) * w, y = (v) => H - 4 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (H - 8);
     const line = nums.map(([t, v], i) => i ? `H${x(t).toFixed(1)}V${y(v).toFixed(1)}` : `M${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join("") + `H${w}`;
     const dec = hscPrecision(hass(), st) ?? Math.min(2, (String(st.state).split(".")[1] || "").length), unit = st.attributes.unit_of_measurement || "";
     const f = (v) => v.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
-    graphs.set(id, { nums, t0, lo, hi, H, y, f, unit });
+    graphs.set(id, { nums, t0, ms, lo, hi, H, y, f, unit });
     return `<div class="mi-graph${fill ? " fill" : ""}" data-graph="${esc(id)}" style="--h:${h}px">
-      <div class="mi-plot"><svg class="mi-chart" viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="Over the last 24 hours, from ${esc(f(lo))} to ${esc(f(hi))} ${esc(unit)}">
+      <div class="mi-plot"><svg class="mi-chart" viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="Over the last ${sp[3]}, from ${esc(f(lo))} to ${esc(f(hi))} ${esc(unit)}">
         <path d="${line}V${H}H${x(nums[0][0]).toFixed(1)}Z" fill="color-mix(in srgb, var(--state) 14%, transparent)"/>
         <path d="${line}" fill="none" stroke="var(--state)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
         <span class="mi-range hi">${esc(f(hi))}</span><span class="mi-range lo">${esc(f(lo))}</span>
         <span class="mi-cur"></span><span class="mi-dot"></span></div>
-      <div class="mi-axis"><span>24 h ago</span><span>12 h</span><span>Now</span></div></div>`;
+      <div class="mi-axis">${sp[2].map((l) => `<span>${l}</span>`).join("")}</div></div>`;
   }
   // pointing at a graph: the value at that moment takes the current value's place, with when it was
   function point(g, e) {
     const s = graphs.get(g.dataset.graph); if (!s) return;
     const r = g.querySelector(".mi-plot").getBoundingClientRect(), fr = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-    const t = s.t0 + fr * 864e5;
+    const t = s.t0 + fr * s.ms;
     let v = s.nums[0][1]; for (const [pt, pv] of s.nums) { if (pt <= t) v = pv; else break; }
     g.classList.add("hover");
     g.querySelector(".mi-cur").style.left = fr * 100 + "%";
     const dot = g.querySelector(".mi-dot"); dot.style.left = fr * 100 + "%"; dot.style.top = (s.y(v) / s.H) * 100 + "%";
     const when = new Date(t), mins = Math.round((Date.now() - t) / 60000);
-    const ago = mins < 2 ? "now" : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
-    const time = `at ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${ago}`;
+    const ago = mins < 2 ? "now" : mins < 60 ? `${mins} min ago` : mins < 2880 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`;
+    const time = `${mins < 1440 ? "at " + when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : when.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${ago}`;
     const big = sh.querySelector(`[data-big="${CSS.escape(g.dataset.graph)}"]`), note = sh.querySelector(`[data-note="${CSS.escape(g.dataset.graph)}"]`);
     if (big) { big.dataset.orig ??= big.textContent; big.textContent = s.f(v); }
     if (note) { note.dataset.orig ??= note.textContent; note.textContent = big ? time : `${s.f(v)} ${s.unit} ${time}`; }
@@ -395,26 +415,45 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     for (const el of sh.querySelectorAll(`[data-big="${CSS.escape(g.dataset.graph)}"], [data-note="${CSS.escape(g.dataset.graph)}"]`))
       if (el.dataset.orig != null) { el.textContent = el.dataset.orig; delete el.dataset.orig; }
   }
-  function timeline(id, st) {
-    const pts = hist.get(id);
-    if (!hist.has(id)) loadHist(id);
+  function timeline(id, st, ms = 864e5) {
+    const k = hk(id, ms), pts = hist.get(k);
+    if (!hist.has(k)) loadHist(id, ms);
     if (!pts) return `<div class="mi-wait" style="height:32px"></div>`;
-    const now = Date.now(), t0 = now - 864e5;
+    const now = Date.now(), t0 = now - ms;
     const seg = pts.length ? pts.map(([t, s], i) => [Math.max(t, t0), (pts[i + 1] ? pts[i + 1][0] : now), s]) : [[t0, now, st.state]];
-    return `<div class="mi-tl" role="img" aria-label="On and off over the last 24 hours">${seg.filter((s) => s[1] > s[0])
-      .map(([a, b, s]) => `<i class="${MI_OFF.has(s) || s === "locked" ? "off" : ""}" style="flex:${((b - a) / 864e5).toFixed(4)}"></i>`).join("")}</div>`;
+    return `<div class="mi-tl" role="img" aria-label="On and off over the last ${spanOf(ms)[3]}">${seg.filter((s) => s[1] > s[0])
+      .map(([a, b, s]) => `<i class="${MI_OFF.has(s) || s === "locked" ? "off" : ""}" style="flex:${((b - a) / ms).toFixed(4)}"></i>`).join("")}</div>`;
   }
+  // History: pick the span; the reading (or state) as in the reading view, its graph over the span, then what changed in it.
+  // Each part has the way to Home Assistant's own history or logbook, for the same entity and span.
   function historyView(id, st) {
-    const numeric = !isNaN(parseFloat(st.state)) && miKind(st) === "reading";
-    const pts = hist.get(id);
-    const day = new Date(); day.setHours(0, 0, 0, 0);
-    const log = (pts || []).slice(-6).reverse().map(([t, s]) => {
-      const d = new Date(t), when = t < day.getTime() ? "Yest." : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      return `<li><time>${when}</time><span>Changed to ${esc(fstate(hass(), { ...st, state: s }))}</span></li>`;
+    const h = hass(), numeric = !isNaN(parseFloat(st.state)) && miKind(st) === "reading";
+    const sp = spanOf(span), k = hk(id, span), pts = hist.get(k), start = new Date(Date.now() - span).toISOString();
+    if (!hist.has(k)) loadHist(id, span);
+    const label = shortName(h, id, devName(h, key, primaryId)), ago = miAgo(st.last_changed);
+    const seg = `<div class="mi-seg" role="radiogroup" aria-label="Span">${SPANS.map(([ms, l]) => `<button role="radio" aria-checked="${ms === span}" data-act="span:${ms}">${l}</button>`).join("")}</div>`;
+    const link = (path, text) => `<button class="mi-link" data-act="go:${esc(path)}">${text}${miIcon("arrow-top-right")}</button>`;
+    const q = `?entity_id=${encodeURIComponent(id)}&start_date=${encodeURIComponent(start)}`;
+    let top;
+    if (numeric) {
+      const unit = st.attributes.unit_of_measurement || "";
+      const txt = fstate(h, st).replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "");
+      const fs = txt.length > 7 ? 32 : txt.length > 5 ? 40 : 52;
+      top = `<div class="mi-hval"><p class="mi-big" style="font-size:${fs}px"><b data-big="${esc(id)}">${esc(txt)}</b>${unit ? `<span class="u">${esc(unit)}</span>` : ""}</p>
+        <small class="mi-note">${esc(label)}<br><span data-note="${esc(id)}">updated ${ago}</span></small></div>${chart(id, st, 180, false, span)}`;
+    } else top = `<div class="mi-hval"><p class="mi-state"><b>${esc(fstate(h, st))}</b><small>${esc(label)} · changed ${ago}</small></p></div>
+        ${timeline(id, st, span)}<div class="mi-axis">${sp[2].map((l) => `<span>${l}</span>`).join("")}</div>`;
+    const t0 = Date.now() - span, day = new Date(); day.setHours(0, 0, 0, 0);
+    const changes = (pts || []).filter(([t]) => t > t0 + 1000);
+    const log = changes.slice(-8).reverse().map(([t, s2]) => {
+      const d = new Date(t), when = t >= day.getTime() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : d.toLocaleString([], span > 6048e5 ? { day: "numeric", month: "short" } : { weekday: "short", hour: "2-digit", minute: "2-digit" });
+      return `<li><time>${esc(when)}</time><span>Changed to ${esc(fstate(h, { ...st, state: s2 }))}</span></li>`;
     }).join("");
-    return `<p class="mi-h">${esc(shortName(hass(), id, devName(hass(), key, primaryId)))}<small data-note="${esc(id)}">Last 24 hours</small></p>
-      ${numeric ? chart(id, st, 200) : `${timeline(id, st)}<div class="mi-axis"><span>24 h ago</span><span>12 h</span><span>Now</span></div>`}
-      <p class="mi-h">Logbook</p>${pts ? (log ? `<ul class="mi-log">${log}</ul>` : `<p class="mi-empty">No changes in the last 24 hours</p>`) : `<div class="mi-wait" style="height:120px"></div>`}`;
+    const more = changes.length > 8 ? `<small>${changes.length} changes</small>` : "";
+    return `${seg}${top}<div class="mi-hfoot">${link("/history" + q, "Full history")}</div>
+      <p class="mi-h">Logbook ${more}</p>${pts ? (log ? `<ul class="mi-log">${log}</ul>` : `<p class="mi-empty">No changes in the last ${sp[3]}</p>`) : `<div class="mi-wait" style="height:120px"></div>`}
+      <div class="mi-hfoot">${link("/logbook" + q, "Full logbook")}</div>`;
   }
   // What the device page has, in the sheet: the device's own settings (name, area, labels, enabled), its entities by what they
   // are with each one's settings behind a cog, where it is used, what it is, and the way to the full device page.
@@ -703,7 +742,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, hist.has(sel) && !!hist.get(sel), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -794,6 +833,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     if (name.startsWith("go:")) { close(); return history_push(name.slice(3)); }
     if (name === "hdr-menu") { hdrMenu = !hdrMenu; lastSig = ""; return render(); }
     if (name.startsWith("hdr-layout:")) { pickLayout = name.slice(11); try { localStorage.setItem("hsc-picker", pickLayout); } catch (e) {} pickOpen = browse = hdrMenu = false; lastSig = ""; return render(); }
+    if (name.startsWith("span:")) { span = Number(name.slice(5)); lastSig = ""; return render(); }
     if (name === "pick-open") { pickOpen = !pickOpen; lastSig = ""; return render(); }
     if (name === "pick-browse") { browse = !browse; lastSig = ""; return render(true); }
     if (name.startsWith("pick-step:")) { const l = ents(), i = l.indexOf(sel); sel = l[(i + Number(name.slice(10)) + l.length) % l.length]; lastSig = ""; return render(true); }
