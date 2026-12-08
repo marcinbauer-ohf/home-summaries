@@ -319,6 +319,8 @@ const MI_CSS = `
   .mi-mainb svg { color: color-mix(in srgb, var(--primary-color, #03a9f4) 70%, transparent); transition: transform .2s; }
   .mi-mainb:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 8%, transparent); } .mi-mainb:hover svg { transform: translateY(1px); }
   .mi-mainb[hidden], .mi-backbar[hidden], .mi-backchip[hidden] { display:none !important; }
+  .mi-ghost { position:absolute; left:16px; z-index:2; pointer-events:none; background: var(--card); }
+  .mi-body { position:relative; }
   .mi-hm-hr { border:0; height:1px; margin:4px 8px; background: var(--edge); }
   /* back, across the sheet: the bent handle, the words, the main one's value */
   .mi-backbar { flex:none; align-self:stretch; display:flex !important; align-items:center; gap:12px; min-height:48px; padding:0 16px 0 14px; border-radius:16px; font-size:14px;
@@ -453,7 +455,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const PICKERS = [["bar", "Features button", "One full-width button; it opens the list of every feature"],
     ["peek", "Peek row", "The other features as chips, one tap each; the arrow opens them all"],
     ["inbody", "Below the fold", "No bar: the features peek in under the control; scroll to see them all"]];
-  let pickLayout = (() => { let v = "inbody"; try { v = localStorage.getItem("hsc-picker") || "inbody"; } catch (e) {} return PICKERS.some(([k]) => k === v) ? v : "inbody"; })(), pickOpen = false, browse = false, hdrMenu = false;
+  let pickLayout = "inbody", pickOpen = false, browse = false, hdrMenu = false;  // the other layouts were tried and set aside
   // prototype: ways back to the main feature, and how the switch is shown (header ⋮, kept per browser)
   const BACKS = [["bar", "Full-width bar", "The handle, Back to the main one and its value, across the sheet"], ["handle", "Handle", "The bent handle over a word, centred"],
     ["sticky", "Sticky chip", "The main one's value stays at the top while you scroll"], ["tile", "First tile", "The main one leads the tiles; no separate control"]];
@@ -894,6 +896,12 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   function render(swap) {
     if (dragging) return;
     if (swap === "soft" && (!$(".mi-body .mi-fold") || tab !== "control" || pickLayout !== "inbody")) swap = true;
+    // back to the main feature: the feature you were on slides down and away, from where it stands
+    let ghost = null;
+    if (swap === "soft" && sel === primaryId && prevSel && prevSel !== primaryId && !still()) {
+      const b0 = $(".mi-body"), f0 = b0.querySelector(".mi-fold");
+      if (f0) { ghost = f0.cloneNode(true); ghost.classList.add("mi-ghost"); Object.assign(ghost.style, { top: (f0.offsetTop - b0.scrollTop) + "px", width: f0.offsetWidth + "px", height: f0.offsetHeight + "px" }); }
+    }
     const f = sh.activeElement;
     if (!swap && f && f.matches && f.matches(".mi-form input, .mi-form select")) return;  // a field being edited stays as typed
     const h = hass(), list = ents(), p = h.states[primaryId];
@@ -916,12 +924,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     { const hp = $(".mi-hpeek"), txt = fstate(h, st); if (hp.dataset.v !== txt) { hp.dataset.v = txt; hp.innerHTML = `<span>${esc(txt)}</span>${miIcon("chevron-up")}`; }
       hp.setAttribute("aria-label", `${shortName(h, sel, dname)}: ${txt}. Back to the top`); peek(); }
     const hm = $(".mi-hmenu"); hm.hidden = !hdrMenu; $("[data-act=hdr-menu]").setAttribute("aria-expanded", String(hdrMenu));
-    hm.innerHTML = `<small class="mi-hm-t">Entity picker · prototype</small>` + PICKERS.map(([k, l, d]) =>
-      `<button role="menuitemradio" aria-checked="${k === pickLayout}" data-act="hdr-layout:${k}"><span class="mi-hm-c">${k === pickLayout ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")
-      + (pickLayout === "inbody" ? `<hr class="mi-hm-hr"><small class="mi-hm-t">Back to the main one · prototype</small>` + BACKS.map(([k, l, d]) =>
-        `<button role="menuitemradio" aria-checked="${k === backStyle}" data-act="hdr-back:${k}"><span class="mi-hm-c">${k === backStyle ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")
-        + `<hr class="mi-hm-hr"><small class="mi-hm-t">When the feature changes · prototype</small>` + MOTIONS.map(([k, l, d]) =>
-        `<button role="menuitemradio" aria-checked="${k === motion}" data-act="hdr-motion:${k}"><span class="mi-hm-c">${k === motion ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("") : "");
+    hm.innerHTML = `<small class="mi-hm-t">Back to the main one · prototype</small>` + BACKS.map(([k, l, d]) =>
+        `<button role="menuitemradio" aria-checked="${k === backStyle}" data-act="hdr-back:${k}"><span class="mi-hm-c">${k === backStyle ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("");
     $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
     // body
     const body = $(".mi-body"), top = body.scrollTop;
@@ -932,6 +936,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       html = `<div class="mi-upd">${miIcon("arrow-up-bold")}<span><b>${busy ? "Installing update" : "Update available"}</b><small>${esc([ua.title, ua.latest_version ? `${ua.installed_version || "?"} → ${ua.latest_version}` : ""].filter(Boolean).join(" · "))}${ups.length > 1 ? ` · and ${ups.length - 1} more` : ""}</small></span>
         ${ua.release_url ? `<a class="mi-ib" href="${esc(ua.release_url)}" target="_blank" rel="noreferrer" aria-label="Release notes" title="Release notes">${miIcon("open-in-new")}</a>` : ""}
         ${admin ? `<button class="mi-btn t" data-act="upd-install:${esc(u.entity_id)}"${busy ? " disabled" : ""}>${busy ? "Installing…" : "Install"}</button>` : ""}</div>${html}`; }
+    // what the device is, in a word, from its main feature: "Other switch features"
+    const kindWord = { light: "light", switch: "switch", media_player: "media player", climate: "thermostat", cover: "cover", fan: "fan", lock: "lock", vacuum: "vacuum", camera: "camera",
+      humidifier: "humidifier", water_heater: "water heater", valve: "valve", siren: "siren", lawn_mower: "mower", sensor: "sensor", binary_sensor: "sensor", assist_satellite: "voice assistant" }[domainOf(primaryId)] || "device";
     const away = sel !== primaryId, mainName = shortName(h, primaryId, dname), mainVal = fstate(h, h.states[primaryId]);
     const bend = `<svg viewBox="0 0 40 10" width="40" height="10" aria-hidden="true"><path d="M3 2.5 20 7.5 37 2.5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const backEl = backStyle === "handle" ? `<button class="mi-mainb" data-act="pick-main"${away ? "" : " hidden"} title="Back to ${esc(mainName)}" aria-label="Back to ${esc(mainName)}">${bend}<span>Back</span></button>`
@@ -939,7 +946,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const sticky = backStyle === "sticky" ? `<button class="mi-backchip" data-act="pick-main"${away ? "" : " hidden"} aria-label="Back to ${esc(mainName)}">${miIcon("arrow-up")}<span>${esc(mainName)}</span><b>${esc(mainVal)}</b></button>` : "";
     const tiles0 = list.filter((id) => backStyle === "tile" ? (away ? id !== sel : id !== primaryId) : id !== primaryId);
     const tiles = backStyle === "tile" && away ? [primaryId, ...tiles0.filter((x) => x !== primaryId)] : tiles0;
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? "Device features" : "Other features"}</p>${featureList(tiles, dname, true)}${editBtn(h)}` : "";
+    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}${editBtn(h)}` : "";
     const all = feats ? `${sticky}<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
@@ -953,14 +960,13 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (swap === "soft") {
       body.scrollTop = top;
       const calm = still(), fd = body.querySelector(".mi-fold");
+      if (ghost) { body.appendChild(ghost); ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(72px)" }], { duration: 280, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }); setTimeout(() => ghost.remove(), 320); }
       if (body.scrollTo) body.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); else body.scrollTop = 0;
       if (fd && fd.animate && !calm) {
-        // how the change shows: from the side it comes from (back to the main one from the left), turned over, or a quiet rise
-        const dir = sel === primaryId ? -1 : 1, kids = [...fd.children].filter((el) => !el.classList.contains("mi-upd"));
-        const k = motion === "slide" ? [{ opacity: 0, transform: `translateX(${dir * 36}px)` }, { opacity: 1, transform: "none" }]
-          : motion === "flip" ? [{ opacity: 0, transform: `perspective(700px) rotateY(${dir * -70}deg)` }, { opacity: 1, transform: "perspective(700px) rotateY(0)" }]
-          : [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }];
-        kids.forEach((el, n) => el.animate(k, { duration: motion === "flip" ? 380 : 300, delay: motion === "slide" ? n * 30 : 0, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
+        // a feature tapped below rises from below into the view; the main one, coming back, settles in from just above
+        const up = sel !== primaryId, kids = [...fd.children].filter((el) => !el.classList.contains("mi-upd"));
+        kids.forEach((el, n) => el.animate(up ? [{ opacity: 0, transform: "translateY(56px)" }, { opacity: 1, transform: "none" }] : [{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }],
+          { duration: up ? 360 : 300, delay: (up ? n * 35 : 120 + n * 20), easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
         // and the tile you came from, or went to, answers
         const t = body.querySelector(`.mi-ftile[data-ent="${CSS.escape(prevSel && prevSel !== sel ? (sel === primaryId ? prevSel : sel) : sel)}"]`);
         if (t) t.animate([{ transform: "scale(.96)" }, { transform: "scale(1.02)" }, { transform: "none" }], { duration: 360, easing: "ease-out" });
