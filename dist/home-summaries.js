@@ -1,5 +1,5 @@
-// Home Summaries 0.7.45 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.45";
+// Home Summaries 0.7.46 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.46";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3417,7 +3417,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     else if (to === "disabled") upd({ disabled_by: "user" });
     regVer++; lastSig = ""; render();
   }
-  let confirmOff = false, editName = false, labOpen = false;
+  let confirmOff = false, confirmDel = false, delErr = "", editName = false, labOpen = false;
   async function loadDinfo() {
     if (dinfo.loaded) return; dinfo.loaded = true;
     const h = hass(), dev = h.devices[key], ws = (m) => h.callWS(m).catch(() => null);
@@ -3425,6 +3425,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const [labels, entry, related] = await Promise.all([ws({ type: "config/label_registry/list" }), entryId ? ws({ type: "config_entries/get_single", entry_id: entryId }) : null,
       ws({ type: "search/related", item_type: "device", item_id: key })]);
     dinfo.labels = labels || []; dinfo.entry = entry && (entry.config_entry || entry); dinfo.related = related || {};
+    // the integrations that let this device go (Home Assistant shows Delete only for those)
+    const all = await Promise.all((dev.config_entries || []).map((id) => (id === entryId && entry ? Promise.resolve(entry) : ws({ type: "config_entries/get_single", entry_id: id }))));
+    dinfo.removable = all.map((e) => e && (e.config_entry || e)).filter((e) => e && e.supports_remove_device);
     if (dinfo.entry && dinfo.entry.domain) { const d = await ws({ type: "diagnostics/get", domain: dinfo.entry.domain }); dinfo.diag = d && d.handlers && d.handlers.device ? entryId : null; }
     lastSig = ""; render();
   }
@@ -3527,6 +3530,10 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     out += `${!admin ? "" : confirmOff ? `<div class="ds-confirm" role="alertdialog" aria-label="Disable this device?"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
         <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
       : `<button class="ds-danger" data-act="ddisable">${miIcon("power")}Disable device</button>`}
+    ${!admin || !(dinfo.removable && dinfo.removable.length) ? "" : confirmDel ? `<div class="ds-confirm" role="alertdialog" aria-label="Delete this device?"><span><b>Delete this device?</b> ${esc(dinfo.removable.map((e) => e.title || e.domain).join(" and "))} forgets it, with its entities, their history settings and its place in your rooms. If it is still around, it may come back as a new device.</span>
+        <div><button class="mi-btn t" data-act="ddel-no">Cancel</button><button class="mi-btn t warn" data-act="ddel-yes">Delete</button></div></div>`
+      : `<button class="ds-danger" data-act="ddel">${miIcon("delete-outline")}Delete device</button>`}
+    ${delErr ? `<small class="es-hint" role="alert">${esc(delErr)}</small>` : ""}
     </div>`;
     return out;
   }
@@ -3643,7 +3650,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -3779,6 +3786,14 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("dlabel-tog:")) { const dev = h.devices[key], id = name.slice(11), cur = dev.labels || []; return upd({ labels: cur.includes(id) ? cur.filter((l) => l !== id) : [...cur, id] }); }
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
     if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
+    if (name === "ddel") { confirmDel = true; delErr = ""; lastSig = ""; render(); const c = [...sh.querySelectorAll(".ds-confirm")].pop(); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
+    if (name === "ddel-no") { confirmDel = false; lastSig = ""; return render(); }
+    if (name === "ddel-yes") {
+      confirmDel = false;
+      (async () => { try { for (const e of dinfo.removable) await h.callWS({ type: "config/device_registry/remove_config_entry", device_id: key, config_entry_id: e.entry_id }); close(); }
+        catch (err) { delErr = `Couldn't delete: ${(err && err.message) || "the integration refused"}`; lastSig = ""; render(); } })();
+      return;
+    }
     if (name === "ddisable-no") { confirmOff = false; lastSig = ""; return render(); }
     if (name === "ddisable-yes") { confirmOff = false; return upd({ disabled_by: "user" }); }
     if (name.startsWith("dev:")) {
