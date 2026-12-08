@@ -1,5 +1,5 @@
-// Home Summaries 0.6.3 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.6.3";
+// Home Summaries 0.6.4 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.6.4";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1518,14 +1518,19 @@ const SHORTCUT_CSS = `
 `;
 // Device artwork from ha-icons (loaded as its own module, window.HAI_ART). Home Assistant devices have no type,
 // so the artwork comes from the device's entities ("entity signature"); no match keeps the main entity's icon.
-function devArtKey(hass, key, primaryId) {
+function devArtKey(hass, key, primaryId, onlyPicked) {
   if (!window.HAI_ART || !key) return null;
   // settings and diagnostics (a config switch, a chip temperature) say nothing about what the device is
-  const ents = devEntities(hass, key).filter((id) => hass.states[id] && !(hass.entities[id] && hass.entities[id].entity_category));
+  const all = devEntities(hass, key).filter((id) => hass.states[id] && !(hass.entities[id] && hass.entities[id].entity_category));
+  // a main entity the person picked decides the drawing: the device is drawn as what they made it be
+  const picked = typeof hscMain === "function" && hscMain(hass, key);
+  if (picked && !onlyPicked) { const k = devArtKey(hass, key, primaryId, true); if (k) return k; }
+  const ents = onlyPicked ? [picked] : all;
   const dc = (id) => hass.states[id].attributes.device_class;
   const has = (d, c) => ents.some((id) => domainOf(id) === d && (!c || (Array.isArray(c) ? c.includes(dc(id)) : dc(id) === c)));
   const dev = hass.devices && hass.devices[key];
-  const name = (devName(hass, key, primaryId) + " " + ((dev && dev.model) || "")).toLowerCase();
+  // a picked sensor is drawn by what it measures, not by the device's name ("Multisensor" says nothing about CO2)
+  const name = onlyPicked && ["sensor", "binary_sensor"].includes(domainOf(picked)) ? "" : (devName(hass, key, primaryId) + " " + ((dev && dev.model) || "")).toLowerCase();
   const ok = (k) => (window.HAI_ART.devices[k] ? k : null);  // a drawing the loaded ha-icons build has
   if (has("fan") && (has("sensor", "pm25") || /purifier/.test(name))) return "purifier";
   if (has("climate")) return /radiator|\btrv\b|valve/.test(name) || has("valve") ? ok("trv") || "thermostat" : "thermostat";
