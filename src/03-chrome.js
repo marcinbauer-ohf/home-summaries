@@ -103,26 +103,64 @@ const HSC_GRAB_CSS = `
   .hsc-grab { display:none; position:absolute; top:0; left:50%; transform:translateX(-50%); width:72px; height:22px; z-index:2; touch-action:none; cursor:grab; }
   .hsc-grab::before { content:""; position:absolute; top:8px; left:18px; width:36px; height:4px; border-radius:2px; background: var(--secondary-text-color, #727272); opacity:.45; }
   @media (max-width:600px) { .hsc-grab { display:block; } .hsc-dragzone { touch-action:none; } }`;
-function hscSheetDrag(sheet, handles, close) {
+function hscSheetDrag(sheet, handles, close, scrollers = []) {
   let y0 = null, dy = 0, t0 = 0;
   const phone = () => matchMedia("(max-width:600px)").matches;
+  const finish = () => {
+    const speed = dy / Math.max(1, Date.now() - t0);
+    sheet.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)";
+    if (dy > 120 || (dy > 30 && speed > 0.6)) { sheet.style.transform = "translateY(100%)"; setTimeout(() => close(true), 180); }
+    else sheet.style.transform = "";
+  };
   const down = (e) => {
     if (!phone() || (e.target.closest && e.target.closest("button, input, select, a"))) return;
     y0 = e.clientY; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
   };
   const move = (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
-  const up = () => {
-    if (y0 === null) return;
-    const speed = dy / Math.max(1, Date.now() - t0); y0 = null;
-    sheet.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)";
-    if (dy > 120 || (dy > 30 && speed > 0.6)) { sheet.style.transform = "translateY(100%)"; setTimeout(() => close(true), 180); }
-    else sheet.style.transform = "";
-  };
+  const up = () => { if (y0 === null) return; y0 = null; finish(); };
   for (const h of handles) {
     if (!h) continue;
     h.classList.add("hsc-dragzone");
     h.addEventListener("pointerdown", down); h.addEventListener("pointermove", move);
     h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
   }
+  // the content too: pulling down while it is scrolled to the top drags the sheet instead of scrolling
+  for (const s of scrollers) {
+    if (!s) continue;
+    let sy = null, pulling = false;
+    s.addEventListener("touchstart", (e) => {
+      const t = e.target;
+      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu")) ? e.touches[0].clientY : null; pulling = false;
+    }, { passive: true });
+    s.addEventListener("touchmove", (e) => {
+      if (sy === null) return;
+      const y = e.touches[0].clientY;
+      if (!pulling) {
+        if (s.scrollTop > 0 || y - sy < 0) { if (y - sy < -4) sy = null; return; }
+        if (y - sy < 8) return;
+        pulling = true; sy = y; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
+      }
+      e.preventDefault();
+      dy = Math.max(0, y - sy); sheet.style.transform = `translateY(${dy}px)`;
+    }, { passive: false });
+    const end = () => { if (pulling) { pulling = false; finish(); } sy = null; };
+    s.addEventListener("touchend", end); s.addEventListener("touchcancel", end);
+  }
+}
+// Bring an element's children in line with another's without rebuilding what didn't change, so icons, drawings and
+// graphs don't flash when one value updates
+function hscMorph(from, to) {
+  const a = [...from.childNodes], b = [...to.childNodes];
+  b.forEach((nw, i) => {
+    const old = a[i];
+    if (!old) return from.appendChild(nw);
+    if (old.nodeType !== nw.nodeType || old.nodeName !== nw.nodeName) return from.replaceChild(nw, old);
+    if (old.nodeType !== 1) { if (old.nodeValue !== nw.nodeValue) old.nodeValue = nw.nodeValue; return; }
+    for (const at of [...old.attributes]) if (!nw.hasAttribute(at.name)) old.removeAttribute(at.name);
+    for (const at of [...nw.attributes]) if (old.getAttribute(at.name) !== at.value) old.setAttribute(at.name, at.value);
+    if (!old.localName.includes("-")) hscMorph(old, nw);  // a custom element (ha-icon…) draws its own insides
+    if ((old.nodeName === "INPUT" || old.nodeName === "SELECT") && old !== (old.getRootNode().activeElement) && old.value !== nw.value) old.value = nw.value;
+  });
+  for (let i = b.length; i < a.length; i++) a[i].remove();
 }
