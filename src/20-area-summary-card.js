@@ -37,7 +37,7 @@ class AreaSummaryCard extends HTMLElement {
       } else { this._lastSums = null; this._lingerUntil = 0; }
     }
     this._bigIds = [c.temperature_entity || area.temperature_entity_id, c.humidity_entity || area.humidity_entity_id].filter(Boolean);
-    const status = [t !== null ? `${fmt(t)} °` : null, hu !== null ? `${Math.round(hu)} %` : null].filter(Boolean).join(" · ");
+    const status = t !== null || hu !== null ? climText(t, hu) : "";
     let big, sub;
     if (t !== null) { big = `${fmt(t)}°`; sub = hu !== null ? `Humidity ${Math.round(hu)} %` : "Temperature"; }
     else if (hu !== null) { big = `${Math.round(hu)} %`; sub = "Humidity"; }

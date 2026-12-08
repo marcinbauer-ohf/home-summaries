@@ -27,10 +27,10 @@ class HomeSummaryCard extends HTMLElement {
     if (this._config.area) return this._areaModel(hass);
     const { home } = tally(hass);
     const c = this._config;
-    // Climate: the range across the areas' own temperature sensors
-    const temps = [...new Set(Object.values(hass.areas || {}).map((a) => a.temperature_entity_id).filter(Boolean))]
-      .map((id) => num(hass, id)).filter((v) => v !== null);
-    const climate = temps.length ? (temps.length === 1 ? `${fmt(Math.min(...temps))} °` : `${fmt(Math.min(...temps))} – ${fmt(Math.max(...temps))} °`) : "No sensors";
+    // Climate: temperature and humidity, as an area card shows them, averaged over the areas' own sensors: 20.1° · 48%
+    const avgOf = (key) => { const v = [...new Set(Object.values(hass.areas || {}).map((a) => a[key]).filter(Boolean))].map((id) => num(hass, id)).filter((x) => x !== null);
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const climate = climText(avgOf("temperature_entity_id"), avgOf("humidity_entity_id"));
     const sec = [];
     if (home.open) sec.push(`${home.open} open`);
     if (home.unlocked) sec.push(`${home.unlocked} unlocked`);
@@ -65,7 +65,7 @@ class HomeSummaryCard extends HTMLElement {
     const n = tl.areas[c.area] || {}, ids = tl.areaIds[c.area] || {};
     const tId = c.temperature_entity || area.temperature_entity_id, hId = c.humidity_entity || area.humidity_entity_id;
     const t = num(hass, tId), hu = num(hass, hId);
-    const clim = [t !== null ? `${fmt(t)} °` : null, hu !== null ? `${Math.round(hu)} %` : null].filter(Boolean).join(" · ") || "No sensors";
+    const clim = climText(t, hu);
     const sec = [];
     if (n.open) sec.push(`${n.open} open`);
     if (n.unlocked) sec.push(`${n.unlocked} unlocked`);

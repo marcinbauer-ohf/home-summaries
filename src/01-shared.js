@@ -128,3 +128,6 @@ function hscPickFirst(hass, key, sts) {
 
 // how long an area card keeps its last summary after the room goes quiet
 const AREA_LINGER_MS = 1800;
+
+// temperature and humidity as compactly as they read: 21.4° · 48%
+const climText = (t, hu) => [t !== null && t !== undefined ? `${fmt(t)}°` : null, hu !== null && hu !== undefined ? `${Math.round(hu)}%` : null].filter(Boolean).join(" · ") || "No sensors";
