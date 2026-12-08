@@ -1,5 +1,5 @@
-// Home Summaries 0.6.7 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.6.7";
+// Home Summaries 0.6.8 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.6.8";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -840,7 +840,8 @@ class AreaSummaryCard extends HTMLElement {
           .big { align-self:stretch; display:flex; flex-direction:column; justify-content:center; box-sizing:border-box;
                  padding:0 4px; margin:0; height:var(--body-h); overflow:hidden; }
           .sum { cursor:pointer; } .sum:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.06); }
-          .bigv { font-size:30px; font-weight:400; line-height:36px; letter-spacing:-.5px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          /* a quiet room's reading: secondary, like the status line of an active room, so the area name stays the strongest text */
+          .bigv { font-size:30px; font-weight:400; line-height:36px; letter-spacing:-.5px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           .bigs { font-size:14px; line-height:18px; color: var(--secondary-text-color); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           ha-card { border-radius:40px; }
           /* The well keeps its rounded shape; the summaries scroll inside it on their own track */

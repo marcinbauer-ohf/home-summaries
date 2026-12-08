@@ -102,7 +102,8 @@ class AreaSummaryCard extends HTMLElement {
           .big { align-self:stretch; display:flex; flex-direction:column; justify-content:center; box-sizing:border-box;
                  padding:0 4px; margin:0; height:var(--body-h); overflow:hidden; }
           .sum { cursor:pointer; } .sum:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.06); }
-          .bigv { font-size:30px; font-weight:400; line-height:36px; letter-spacing:-.5px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+          /* a quiet room's reading: secondary, like the status line of an active room, so the area name stays the strongest text */
+          .bigv { font-size:30px; font-weight:400; line-height:36px; letter-spacing:-.5px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           .bigs { font-size:14px; line-height:18px; color: var(--secondary-text-color); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           ha-card { border-radius:40px; }
           /* The well keeps its rounded shape; the summaries scroll inside it on their own track */
