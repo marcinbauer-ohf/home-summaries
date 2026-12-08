@@ -812,7 +812,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     s.style.top = (bottom - top) / 2 + "px";
   }
   // "Main + list": every feature as a row with its value; a row opens it
-  const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit features</span></button>` : "");
+  const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
   const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb") ? 258 : 190)) + "px";
@@ -899,7 +899,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         r.querySelector("small").textContent = fstate(h, h.states[id]);
         pop.appendChild(r);
       });
-      if (h.user && h.user.is_admin) pop.appendChild(btnEl(`<button class="mi-dedit" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit features</span></button>`));
+      if (h.user && h.user.is_admin) pop.appendChild(btnEl(`<button class="mi-dedit" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>`));
       return pop;
     };
     // away from the main feature, the way back to it comes first
