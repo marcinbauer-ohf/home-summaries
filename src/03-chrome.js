@@ -40,8 +40,9 @@ function hscHeader(el, hide) {
 
 // ---------------------------------------------------------------------------
 // The bottom bar on a phone, in place of Home Assistant's top bar: a floating glass capsule with the dashboard's places
-// (its views, and All devices when there is one) and More, and a round Add button beside it, as on iOS. More grows the
-// capsule upward into a sheet (search or ask, notifications, edit, the menu) with the places still along its foot.
+// (its views, and All devices when there is one) and a round Add button beside it, as on iOS. The rest is tucked away:
+// swiping the bar up, pressing a place a little longer, or tapping the small lip on its top edge grows the capsule upward
+// into a sheet (search or ask, notifications, edit, the menu) with the places still along its foot.
 // Scrolling down shrinks the bar to the place you are on; scrolling up brings it back. Search, Assist, Add and Edit
 // press the hidden top bar's own buttons; notifications and the menu ask Home Assistant's shell.
 let hscBar = null;
@@ -63,7 +64,14 @@ const HSC_BAR_CSS = `
   .dock { flex:1 1 auto; min-width:0; display:grid; grid-template-rows:0fr auto; border-radius:31px; overflow:hidden;
           transition: grid-template-rows .34s cubic-bezier(.2,.8,.2,1), border-radius .34s, background-color .34s; }
   :host([open]) .dock { grid-template-rows:1fr auto; border-radius:30px; background: color-mix(in srgb, var(--card-background-color, #fff) 80%, transparent); }
+  .dock { position:relative; }
   .sheet { min-height:0; overflow:hidden; }
+  /* the way to the rest: a faint lip on the capsule's top edge (and a swipe up, or a longer press) */
+  .lip { position:absolute; left:50%; top:0; width:64px; height:16px; margin-left:-32px; display:grid; place-items:center; }
+  .lip::before { content:""; width:28px; height:4px; border-radius:2px; background: color-mix(in srgb, var(--primary-text-color, #000) 18%, transparent); transition: width .2s, background-color .2s; }
+  .lip:hover::before, .lip:focus-visible::before { width:36px; background: color-mix(in srgb, var(--primary-text-color, #000) 32%, transparent); }
+  :host([open]) .lip, .compact .lip { display:none; }
+  .tabs { touch-action:none; }
   .sheet .in { padding:8px 8px 4px; opacity:0; transform: translateY(12px); transition: opacity .2s, transform .34s cubic-bezier(.2,.8,.2,1); }
   :host([open]) .sheet .in { opacity:1; transform:none; transition-delay:.06s; }
   .grab { width:36px; height:5px; margin:2px auto 8px; border-radius:3px; background: color-mix(in srgb, var(--primary-text-color, #000) 22%, transparent); touch-action:none; }
@@ -100,7 +108,7 @@ function hscTabbar(root) {
   const el = document.createElement("hsc-tabbar"), sh = el.attachShadow({ mode: "open" });
   sh.innerHTML = `<style>${HSC_BAR_CSS}</style><div class="scrim" data-act="close"></div>
     <nav class="bar" aria-label="Dashboard"><div class="dock glass"><div class="sheet"><div class="in" role="menu"><div class="grab" aria-hidden="true"></div><div class="items"></div></div></div>
-      <div class="tabs" role="tablist"></div></div>
+      <div class="tabs" role="tablist"></div><button class="lip" data-act="more" aria-label="More: search, notifications, menu" aria-haspopup="menu"></button></div>
     <button class="round glass" data-act="add" aria-label="Add" title="Add device or service"><ha-icon icon="mdi:plus"></ha-icon></button></nav>`;
   document.body.appendChild(el);
   const $ = (q) => sh.querySelector(q);
@@ -129,10 +137,10 @@ function hscTabbar(root) {
   const fire = (name) => root.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
   const draw = () => {
     el.toggleAttribute("editing", !!(root.lovelace && root.lovelace.editMode));
-    el.toggleAttribute("open", open);
+    el.toggleAttribute("open", open); $(".lip").setAttribute("aria-expanded", String(open));
     const ps = places(), cur = here(ps);
     const tabs = ps.map((p) => `<button class="tab" role="tab" data-go="${p.path}" aria-current="${p.path === cur && !open ? "page" : "false"}" aria-label="${p.title}"><ha-icon icon="${p.icon}"></ha-icon><span>${p.title}</span></button>`).join("")
-      + `<button class="tab" data-act="more" aria-haspopup="menu" aria-expanded="${open}" aria-label="${open ? "Close" : "More"}"><ha-icon icon="${open ? "mdi:close" : "mdi:dots-horizontal"}"></ha-icon><span>${open ? "Close" : "More"}</span></button>`;
+;
     if ($(".tabs").innerHTML !== tabs) $(".tabs").innerHTML = tabs;
     const n = open ? unread() : 0, canEdit = !!headerBtn(/edit dashboard/i), canAssist = !!headerBtn(/assist/i);
     const items = `<button class="row" role="menuitem" data-act="search"><span class="ic"><ha-icon icon="mdi:magnify"></ha-icon></span><span class="lb">Search or ask<small>Entities, devices, settings</small></span>
@@ -158,6 +166,18 @@ function hscTabbar(root) {
     if (a === "edit") { press(/edit dashboard/i); setTimeout(draw, 300); }
     if (a === "sidebar") fire("hass-toggle-menu");
   });
+  // swipe the bar up, or hold a place a little longer: the sheet
+  let gy = null, gx = 0, held = null, swallow = false;
+  const tabsEl = $(".tabs");
+  tabsEl.addEventListener("pointerdown", (e) => { if (open) return; gy = e.clientY; gx = e.clientX; clearTimeout(held);
+    held = setTimeout(() => { if (gy !== null) { swallow = true; gy = null; if (navigator.vibrate) navigator.vibrate(8); setOpen(true); } }, 480); });
+  tabsEl.addEventListener("pointermove", (e) => { if (gy === null) return; const dy = e.clientY - gy, dx = e.clientX - gx;
+    if (Math.abs(dx) > 12 || dy > 12) { clearTimeout(held); }
+    if (dy < -22 && Math.abs(dy) > Math.abs(dx)) { clearTimeout(held); gy = null; swallow = true; setOpen(true); } });
+  const endG = () => { clearTimeout(held); gy = null; };
+  tabsEl.addEventListener("pointerup", endG); tabsEl.addEventListener("pointercancel", endG); tabsEl.addEventListener("pointerleave", endG);
+  tabsEl.addEventListener("click", (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  tabsEl.addEventListener("contextmenu", (e) => e.preventDefault());
   // the sheet closes by dragging its handle down, as the other sheets do
   if (typeof hscSheetDrag === "function") hscSheetDrag($(".dock"), [$(".grab")], () => { $(".dock").style.transform = ""; $(".dock").style.transition = ""; setOpen(false); });
   const onKey = (e) => { if (open && e.key === "Escape") setOpen(false); };
