@@ -1,5 +1,5 @@
-// Home Summaries 0.7.28 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.28";
+// Home Summaries 0.7.29 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.29";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2317,6 +2317,7 @@ const MI_CSS = `
   .mi-chips[data-layout=summary] .mi-dedit { flex:1 0 100%; margin:0; border-top:0; border-radius:12px; }
   .mi-dock { gap:6px; } .mi-dk { flex:none; width:44px; height:44px; padding:0; justify-content:center; border-radius:50%; } .mi-dk > span { display:none; }
   .mi-dk[aria-selected=true] { width:auto; padding:0 14px 0 10px; border-radius:999px; } .mi-dk[aria-selected=true] > span { display:block; }
+  @media (prefers-reduced-motion: no-preference) { .mi-fold { transition: min-height .26s cubic-bezier(.2,.8,.2,1); } .mi-ftile { transition: border-color .2s, background-color .2s; } .mi-mainb { animation: mi-fade .2s ease-out; } }
   .mi-fold { align-self:stretch; flex:none; display:flex; flex-direction:column; align-items:center; gap:20px; position:relative; }
   /* the features run on under the edge: the body fades out at the bottom */
   .mi-body[data-fold] { padding-bottom:56px; -webkit-mask-image:linear-gradient(#000 calc(100% - 64px), transparent); mask-image:linear-gradient(#000 calc(100% - 64px), transparent); }
@@ -2326,6 +2327,7 @@ const MI_CSS = `
               background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); --mdc-icon-size:20px; }
   .mi-mainb span { flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mi-mainb b { font-weight:600; }
   .mi-mainb small { font-size:13px; opacity:.85; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .mi-mainb[hidden] { display:none !important; }
   .mi-mainb:hover { filter:brightness(1.06); }
   .mi-backp { background: var(--primary-color, #03a9f4) !important; border-color:transparent !important; } .mi-backp b, .mi-backp > ha-icon { color: var(--text-primary-color, #fff) !important; }
   .mi-upd { flex:none; align-self:stretch; display:flex; align-items:center; gap:10px; min-height:56px; padding:6px 8px 6px 14px; border-radius:16px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 12%, transparent); --mdc-icon-size:20px; }
@@ -2843,7 +2845,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
-  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb") ? 258 : 190)) + "px";
+  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb:not([hidden])") ? 258 : 190)) + "px";
   function featureList(list, dname, toggle) {
     const h = hass();
     // under the control: the features as tiles in the tile card's manner, which people know for entities: a round tinted
@@ -2858,8 +2860,11 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   }
   // the header's value shows once the control has scrolled out of sight
   function peek() { const b = $(".mi-body"), big = b.querySelector(".mi-fold, .mi-hero, .mi-state"); $(".mi-hpeek").hidden = !(tab === "control" && !sub && b.scrollTop > Math.min(160, (big ? big.offsetHeight : 160) * 0.5)); }
+  // swap: true rebuilds the view (another tab, another view); "soft" is another feature of the same device, where the tiles
+  // stay put, the control fades over and the view glides back up
   function render(swap) {
     if (dragging) return;
+    if (swap === "soft" && (!$(".mi-body .mi-fold") || tab !== "control" || pickLayout !== "inbody")) swap = true;
     const f = sh.activeElement;
     if (!swap && f && f.matches && f.matches(".mi-form input, .mi-form select")) return;  // a field being edited stays as typed
     const h = hass(), list = ents(), p = h.states[primaryId];
@@ -2894,9 +2899,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       html = `<div class="mi-upd">${miIcon("arrow-up-bold")}<span><b>${busy ? "Installing update" : "Update available"}</b><small>${esc([ua.title, ua.latest_version ? `${ua.installed_version || "?"} → ${ua.latest_version}` : ""].filter(Boolean).join(" · "))}${ups.length > 1 ? ` · and ${ups.length - 1} more` : ""}</small></span>
         ${ua.release_url ? `<a class="mi-ib" href="${esc(ua.release_url)}" target="_blank" rel="noreferrer" aria-label="Release notes" title="Release notes">${miIcon("open-in-new")}</a>` : ""}
         ${admin ? `<button class="mi-btn t" data-act="upd-install:${esc(u.entity_id)}"${busy ? " disabled" : ""}>${busy ? "Installing…" : "Install"}</button>` : ""}</div>${html}`; }
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `${sel !== primaryId ? `<button class="mi-mainb" data-act="pick-main">${miIcon("arrow-left")}<span>Back to <b>${esc(shortName(h, primaryId, dname))}</b></span><small>${esc(fstate(h, p))}</small></button>` : ""}<p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
+    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `<button class="mi-mainb" data-act="pick-main"${sel !== primaryId ? "" : " hidden"}>${miIcon("arrow-left")}<span>Back to <b>${esc(shortName(h, primaryId, dname))}</b></span><small>${esc(fstate(h, p))}</small></button><p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : html;
-    if (swap) body.innerHTML = all;
+    if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
     const view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center", fold = body.querySelector(".mi-fold");
     body.dataset.view = fold ? "" : view; body.toggleAttribute("data-fold", !!fold);
@@ -2905,7 +2910,12 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     body.setAttribute("aria-label", shortName(h, sel, dname));
     body.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = h; si.stateObj = si.dataset.sid ? h.states[si.dataset.sid] : st; });
     placeStage();
-    if (swap) { body.scrollTop = 0; body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap"); } else body.scrollTop = top;
+    if (swap === "soft") {
+      body.scrollTop = top;
+      const calm = still(), fd = body.querySelector(".mi-fold");
+      if (body.scrollTo) body.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); else body.scrollTop = 0;
+      if (fd && fd.animate && !calm) for (const el of fd.children) if (!el.classList.contains("mi-upd")) el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+    } else if (swap) { body.scrollTop = 0; body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap"); } else body.scrollTop = top;
     // chips: the main entity pinned and filled, the others stroked
     let chips = $(".mi-chips"); const left = chips.scrollLeft;
     chips.hidden = list.length < 2 || pickLayout === "inbody";  // one entity: the device is the entity, nothing to pick
@@ -2979,7 +2989,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name === "pick-edit") { pickOpen = false; tab = "settings"; sub = "entities"; esInfo = esMenu = esArm = ""; loadRegs(true); lastSig = ""; return render(true); }
     if (name.startsWith("upd-install:")) return h.callService("update", "install", { entity_id: name.slice(12) });
     if (name === "to-top") { const b = $(".mi-body"); return b.scrollTo ? b.scrollTo({ top: 0, behavior: still() ? "auto" : "smooth" }) : (b.scrollTop = 0); }
-    if (name === "pick-main") { sel = primaryId; pickOpen = false; lastSig = ""; return render(true); }
+    if (name === "pick-main") { sel = primaryId; pickOpen = false; lastSig = ""; return render("soft"); }
     if (name === "pick-open") { pickOpen = !pickOpen; lastSig = ""; return render(); }
     if (name === "pick-browse") { browse = !browse; lastSig = ""; return render(true); }
     if (name.startsWith("pick-step:")) { const l = ents(), i = l.indexOf(sel); sel = l[(i + Number(name.slice(10)) + l.length) % l.length]; lastSig = ""; return render(true); }
@@ -3054,7 +3064,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (!t) return;
     // an entity row in the settings opens that entity's control; a chip keeps the view
     if (t.dataset.ent) { const row = t.closest(".er, .mi-frow"), was = pickOpen; browse = false; pickOpen = false;
-      if (t.dataset.ent !== sel || row || was) { sel = t.matches(".mi-frow[aria-pressed=true]") ? primaryId : t.dataset.ent; if (row) tab = "control"; lastSig = ""; render(true); } return; }
+      if (t.dataset.ent !== sel || row || was) { const soft = t.matches(".mi-ftile"); sel = t.matches(".mi-frow[aria-pressed=true]") ? primaryId : t.dataset.ent; if (row) tab = "control"; lastSig = ""; render(soft ? "soft" : true); } return; }
     if (t.dataset.tab) { if (t.dataset.tab !== tab || sub) { tab = t.dataset.tab; sub = ""; lastSig = ""; render(true); } return; }
     act(t.dataset.act, t);
   });
