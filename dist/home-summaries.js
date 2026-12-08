@@ -1,5 +1,5 @@
-// Home Summaries 0.7.39 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.39";
+// Home Summaries 0.7.40 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.40";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1690,8 +1690,8 @@ if (!customElements.get("discovered-devices-card")) customElements.define("disco
 // ---- src/32-area-automations.js
 // ---------------------------------------------------------------------------
 // The automations of an area, at the foot of its devices: everything Home Assistant relates to the area (it targets the
-// area, its devices or their entities). A section of its own colour that folds; each automation as a small recipe:
-// When … Then …, with its switch and when it last ran. Tapping one opens it in the automation editor.
+// area, its devices or their entities). A section of its own colour that folds; each automation as a short card: its
+// name, its description, the devices it uses, and its switch. Tapping one opens it in the automation editor.
 
 const AU_CFG = new Map();   // entity id -> config, or null while loading
 const AU_REL = new Map();   // area id -> { at, ids }
@@ -1770,6 +1770,23 @@ function auSteps(hass, list, one) {
   return xs.length > 1 ? `${first}, ${one === auTrigger ? "or" : "then"} ${xs.length - 1} more` : first;
 }
 
+// The devices an automation uses (in its triggers, conditions and actions), and the entities that have no device
+function auDevices(hass, cfg) {
+  const devs = new Set(), loose = new Set();
+  const walk = (x, k) => {
+    if (Array.isArray(x)) return x.forEach((y) => walk(y, k));
+    if (x && typeof x === "object") return Object.entries(x).forEach(([kk, v]) => walk(v, kk));
+    if (typeof x !== "string") return;
+    if (k === "device_id" && hass.devices && hass.devices[x]) devs.add(x);
+    if (k === "entity_id" || k === "scene") for (const e of x.split(",").map((y) => y.trim())) {
+      const reg = hass.entities[e];
+      if (reg && reg.device_id && hass.devices[reg.device_id]) devs.add(reg.device_id); else if (hass.states[e] && !e.startsWith("automation.")) loose.add(e);
+    }
+  };
+  walk(cfg);
+  return [...[...devs].map((d) => ({ name: hass.devices[d].name_by_user || hass.devices[d].name, d })), ...[...loose].map((e) => ({ name: hass.states[e].attributes.friendly_name || e, e }))];
+}
+
 const AU_CSS = `
   .au { --au: var(--hsc-automation-color, #6b5bd2); margin-top:12px; padding:6px 12px 12px; border-radius:28px; background: color-mix(in srgb, var(--au) 9%, transparent); }
   .au-h { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:10px 6px; font-size:16px; font-weight:500; color: var(--primary-text-color); --mdc-icon-size:20px; }
@@ -1782,7 +1799,7 @@ const AU_CSS = `
   .au.folded .au-g { visibility:hidden; transition: visibility 0s .3s; }
   .au-x { font-size:14px; color: var(--secondary-text-color); padding:4px 8px 6px; }
   /* one automation: a recipe card, its two steps joined by a dashed rail */
-  .ac { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:10px; padding:14px 14px 12px 16px; min-width:0; border-radius:20px;
+  .ac { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:8px; padding:14px 14px 14px 16px; min-width:0; border-radius:20px;
         background: var(--ha-card-background, var(--card-background-color, #fff)); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   .ac:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--au) 40%, transparent), 0 1px 2px rgba(0,0,0,.06); }
   .ac:focus-visible { outline:2px solid var(--au); outline-offset:2px; }
@@ -1800,7 +1817,12 @@ const AU_CSS = `
   .st span { display:block; font-size:13px; line-height:18px; color: var(--primary-text-color); overflow-wrap:anywhere; }
   .ac-f { display:flex; gap:6px; flex-wrap:wrap; font-size:12px; color: var(--secondary-text-color); }
   .ac-f b { font-weight:500; padding:1px 8px; border-radius:999px; background: color-mix(in srgb, var(--au) 10%, transparent); color: var(--au); }
-  .ac.off .steps, .ac.off .ac-n { opacity:.5; }
+  .ac.off .ac-u, .ac.off .ac-d, .ac.off .ac-n { opacity:.5; }
+  .ac-d { margin:0; font-size:13px; line-height:18px; color: var(--secondary-text-color); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .ac-u { display:flex; flex-wrap:wrap; gap:6px; }
+  .du { display:inline-flex; align-items:center; gap:4px; max-width:100%; height:24px; padding:0 9px 0 7px; border-radius:12px; font-size:12px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+        color: var(--primary-text-color); background: color-mix(in srgb, var(--au) 10%, transparent); --mdc-icon-size:14px; }
+  .du ha-icon { flex:none; color: var(--au); } .du.more { padding:0 9px; color: var(--secondary-text-color); }
   .wait { height:12px; border-radius:6px; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }`;
 
 class HscAreaAutomations extends HTMLElement {
@@ -1835,18 +1857,14 @@ class HscAreaAutomations extends HTMLElement {
     const sorted = ids.slice().sort((a, b) => Number(h.states[b].state === "on") - Number(h.states[a].state === "on")
       || (h.states[a].attributes.friendly_name || a).localeCompare(h.states[b].attributes.friendly_name || b));
     const card = (id) => {
-      const st = h.states[id], cfg = AU_CFG.get(id), on = st.state === "on", last = st.attributes.last_triggered;
-      const when = cfg ? auSteps(h, cfg.triggers || cfg.trigger, auTrigger) : "", then = cfg ? auSteps(h, cfg.actions || cfg.action, auAction) : "";
-      const nCond = cfg ? auList(cfg.conditions || cfg.condition).length : 0;
-      const ran = last ? `Ran ${typeof miAgo === "function" ? miAgo(last) : new Date(last).toLocaleString()}` : "Never ran";
-      return `<div class="ac${on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(st.attributes.friendly_name || id)}">
-        <div class="ac-t"><div class="ac-n">${esc(st.attributes.friendly_name || id)}</div>
-          <button class="sw${on ? " on" : ""}" data-sw="${esc(id)}" role="switch" aria-checked="${on}" aria-label="${on ? "Turn off" : "Turn on"} ${esc(st.attributes.friendly_name || id)}"><i></i></button></div>
-        <div class="steps">
-          <div class="st when"><span class="d"><ha-icon icon="mdi:lightning-bolt"></ha-icon></span><div><small>When</small>${cfg ? `<span>${esc(when || "Started by hand")}</span>` : `<div class="wait"></div>`}</div></div>
-          <div class="st then"><span class="d"><ha-icon icon="mdi:play"></ha-icon></span><div><small>Then</small>${cfg ? `<span>${esc(then || "Nothing yet")}</span>` : `<div class="wait"></div>`}</div></div>
-        </div>
-        <div class="ac-f">${nCond ? `<b>Only if ${nCond} condition${nCond > 1 ? "s" : ""} ${nCond > 1 ? "are" : "is"} met</b>` : ""}<span>${on ? ran : "Turned off"}</span></div></div>`;
+      const st = h.states[id], cfg = AU_CFG.get(id), on = st.state === "on", name = st.attributes.friendly_name || id;
+      const desc = cfg && cfg.description ? String(cfg.description).trim() : "";
+      const used = cfg ? auDevices(h, cfg) : null;
+      const chips = used ? used.slice(0, 3).map((u) => `<span class="du"><ha-icon icon="${u.d ? "mdi:devices" : "mdi:shape-outline"}"></ha-icon>${esc(u.name)}</span>`).join("") + (used.length > 3 ? `<span class="du more">+${used.length - 3}</span>` : "") : `<div class="wait"></div>`;
+      return `<div class="ac${on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(name)}">
+        <div class="ac-t"><div class="ac-n">${esc(name)}</div>
+          <button class="sw${on ? " on" : ""}" data-sw="${esc(id)}" role="switch" aria-checked="${on}" aria-label="${on ? "Turn off" : "Turn on"} ${esc(name)}"><i></i></button></div>
+        ${desc ? `<p class="ac-d">${esc(desc)}</p>` : ""}${used && !used.length ? "" : `<div class="ac-u">${chips}</div>`}</div>`;
     };
     const active = ids.filter((id) => h.states[id].state === "on").length;
     this.shadowRoot.innerHTML = `<style>${AU_CSS}</style><section class="au${AU_FOLD ? " folded" : ""}">
