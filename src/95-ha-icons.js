@@ -29,7 +29,7 @@ window.customIcons.hais = {
   getIconList: async () => { const s = await haiStroked(); return Object.keys(s).map((name) => ({ name })); },
 };
 const HAI_SCOPE = new Set(["home-summary-card", "area-summary-card", "area-summary-grid", "area-device-grid",
-  "favorite-devices-card", "discovered-devices-card", "hsc-dialog-root", "hsc-kind-root", "kind-device-grid", "hsc-tabbar"]);
+  "favorite-devices-card", "discovered-devices-card", "hsc-dialog-root", "hsc-kind-root", "kind-device-grid", "hsc-tabbar", "control-gallery"]);
 function haiInScope(el) {
   let n = el;
   for (let i = 0; i < 8 && n; i++) {
