@@ -1,5 +1,5 @@
-// Home Summaries 0.7.61 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.61";
+// Home Summaries 0.7.62 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.62";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3210,7 +3210,7 @@ const MI_CSS = `
   .mi-mainb.wide:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 15%, transparent); }
   .mi-mainb[hidden], .mi-backbar[hidden], .mi-backchip[hidden] { display:none !important; }
   .mi-ghost { position:absolute; left:16px; z-index:2; pointer-events:none; background: var(--card); }
-  .mi-body { position:relative; }
+  .mi-body { position:relative; overflow-anchor:none; }  /* patching the content must not move the scroll (the browser's anchoring did) */
   .mi-hm-hr { border:0; height:1px; margin:4px 8px; background: var(--edge); }
   /* back, across the sheet: the bent handle, the words, the main one's value */
   .mi-backbar { flex:none; align-self:stretch; display:flex !important; align-items:center; gap:12px; min-height:48px; padding:0 16px 0 14px; border-radius:16px; font-size:14px;
@@ -3239,8 +3239,10 @@ const MI_CSS = `
   .mi-ftile > ha-icon { flex:none; color: var(--sub); --mdc-icon-size:18px; }
   /* the ring: the selected feature, the keyboard's focus, and (later) what an assistant is working on all look the same */
   .hsc-ringable { outline: 2px solid transparent; outline-offset:-1px; }
-  .hsc-ringable[aria-pressed=true], .hsc-ringable:focus-visible, .hsc-ringable[data-ai] { outline-color: var(--primary-text-color, #212121); }
-  .mi-ftile { cursor:pointer; } .mi-frow.mi-ftile.on { background: var(--card); }
+  .hsc-ringable:focus-visible, .hsc-ringable[data-ai] { outline-color: var(--primary-text-color, #212121); }
+  /* the feature on show: tinted in the accent, its own border in the accent too (the border is always there, so nothing moves) */
+  .mi-frow.mi-ftile[aria-pressed=true] { border-color: color-mix(in srgb, var(--primary-color, #03a9f4) 55%, transparent); background: color-mix(in srgb, var(--primary-color, #03a9f4) 8%, var(--card)); }
+  .mi-ftile { cursor:pointer; }
   .mi-ftile .fi.tg { all:unset; box-sizing:border-box; cursor:pointer; flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%;
                      background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; transition: background-color .2s, transform .1s; }
   .mi-ftile .fi.tg:hover { background: color-mix(in srgb, var(--fc) 28%, transparent); } .mi-ftile .fi.tg:active { transform: scale(.92); }
@@ -3860,7 +3862,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
     const heading = `<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>`;
     const slot = backStyle === "handle" ? `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" title="Back to ${esc(mainName)}" aria-label="Back to ${esc(mainName)}">${bend}<span>Back</span></button>` : heading}</div>` : "";
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? (slot ? `${slot}${featureList(tiles, dname, true)}${editBtn(h)}` : `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}${editBtn(h)}`) : "";
+    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? (slot ? `${slot}${featureList(tiles, dname, true)}` : `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}`) : "";
     const all = feats ? `${sticky}<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
@@ -3879,8 +3881,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       if (body.scrollTo) body.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); else body.scrollTop = 0;
       if (fd && fd.animate && !calm) {
         // a feature tapped below rises from below into the view; the main one, coming back, settles in from just above
-        const up = sel !== primaryId, kids = [...fd.children].filter((el) => !el.classList.contains("mi-upd"));
-        if (swipeDir) { const d = swipeDir; kids.forEach((el) => el.animate([{ opacity: 0, transform: `translateX(${d * 64}px)` }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" })); }
+        const up = sel !== primaryId, across = up && prevSel && prevSel !== primaryId, kids = [...fd.children].filter((el) => !el.classList.contains("mi-upd"));
+        if (across && !swipeDir) kids.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" }));  // from one other feature to the next: a fade
+        else if (swipeDir) { const d = swipeDir; kids.forEach((el) => el.animate([{ opacity: 0, transform: `translateX(${d * 64}px)` }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" })); }
         else kids.forEach((el, n) => el.animate(up ? [{ opacity: 0, transform: "translateY(56px)" }, { opacity: 1, transform: "none" }] : [{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }],
           { duration: up ? 360 : 300, delay: (up ? n * 35 : 120 + n * 20), easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
         // and the tile you came from, or went to, answers
@@ -3918,7 +3921,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         r.querySelector("small").textContent = fstate(h, h.states[id]);
         pop.appendChild(r);
       });
-      if (h.user && h.user.is_admin) pop.appendChild(btnEl(`<button class="mi-dedit" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>`));
+
       return pop;
     };
     // away from the main feature, the way back to it comes first
