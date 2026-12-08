@@ -1,5 +1,5 @@
-// Home Summaries 0.7.57 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.57";
+// Home Summaries 0.7.58 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.58";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2083,12 +2083,23 @@ function devCorner(hass, key, mainId) {
 function devPanelSig(hass, key, mainId) {
   const p = devPanel(hass, key, mainId); if (!p) return "";
   const a = p.st.attributes;
-  return [p.kind, p.st.entity_id, p.st.state, a.entity_picture, a.media_title, a.media_artist, a.media_position, p.robot && p.robot.state].join("|");
+  return [p.kind, p.st.entity_id, p.st.state, p.kind === "camera" ? !!a.entity_picture : a.entity_picture, a.media_title, a.media_artist, a.media_position].join("|");
 }
 const HSC_CAMS = new Set();
-setInterval(() => {  // camera pictures on cards refresh every ten seconds while the page is in view
+// Camera pictures on cards refresh every ten seconds while the page is in view. The next picture is fetched first and
+// swapped in only once it is there, so the card never shows a gap (that was the flicker); the address comes fresh from
+// Home Assistant each time, since its access token rotates.
+setInterval(() => {
   if (document.hidden) return;
-  for (const img of HSC_CAMS) { if (!img.isConnected) { HSC_CAMS.delete(img); continue; } const u = img.dataset.src; if (u) img.src = u + (u.includes("?") ? "&" : "?") + "_=" + Math.floor(Date.now() / 10000); }
+  const byEnt = new Map();
+  for (const img of HSC_CAMS) { if (!img.isConnected) { HSC_CAMS.delete(img); continue; } const k = img.dataset.eid || img.dataset.src; if (!byEnt.has(k)) byEnt.set(k, []); byEnt.get(k).push(img); }
+  const h = window.__hscHass;
+  for (const [k, imgs] of byEnt) {
+    const st = h && h.states[k], u = (st && st.attributes.entity_picture) || imgs[0].dataset.src; if (!u) continue;
+    const next = u + (u.includes("?") ? "&" : "?") + "_=" + Math.floor(Date.now() / 10000), pre = new Image();
+    pre.onload = () => { for (const img of imgs) img.src = next; };
+    pre.src = next;
+  }
 }, 10000);
 function devPanelEl(host, hass, m, p) {
   const el = document.createElement("div"), st = p.st, a = st.attributes, off = ["unavailable", "unknown"].includes(st.state);
@@ -2302,6 +2313,18 @@ const SHORTCUT_CSS = `
   .dcard2.hasfeed > .dbg { position:absolute; inset:0; z-index:0; }
   .dbg img { width:100%; height:100%; object-fit:cover; display:block; opacity:1; transition: opacity .45s ease; }
   .dbg.loading img { opacity:0; }
+  /* a camera coming on: a soft grain on the card's own surface, and the picture then focuses in, as a lens would */
+  .dcard2.hasfeed.feedwait { background: var(--ha-card-background, var(--card-background-color, #fff)) !important; border-color: var(--divider-color, #e0e0e0) !important; color: inherit !important; }
+  .hasfeed.feedwait .dn, .hasfeed.feedwait .ds, .hasfeed.feedwait .darea { color: inherit !important; text-shadow:none !important; }
+  .hasfeed.feedwait .ds { color: var(--secondary-text-color) !important; }
+  .dbg.camera.loading::before { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, transparent); animation:none; }
+  .dbg.camera.loading::after { content:""; position:absolute; inset:-50%; display:block; opacity:.16; mix-blend-mode:multiply; animation: hsc-grain .5s steps(4) infinite;
+     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  @keyframes hsc-grain { 0% { transform: translate(0,0); } 25% { transform: translate(-6%,4%); } 50% { transform: translate(4%,-6%); } 75% { transform: translate(-3%,-3%); } 100% { transform: translate(5%,5%); } }
+  .dbg.camera img:not(.blur) { transition: opacity .3s ease, filter .7s cubic-bezier(.2,.8,.2,1), transform .7s cubic-bezier(.2,.8,.2,1); }
+  .dbg.camera.loading img:not(.blur) { filter: blur(14px) brightness(1.15); transform: scale(1.06); }
+  .hasfeed.feedwait .dlive { background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, transparent); color: var(--secondary-text-color); }
+  .hasfeed.feedwait .dlive i { background: var(--secondary-text-color); }
   /* the shimmer while the picture loads */
   .dbg.loading::before { content:""; position:absolute; inset:0; z-index:1;
      background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, #fff 22%, transparent) 50%, transparent 80%) 0 0 / 200% 100%, color-mix(in srgb, var(--primary-text-color, #212121) 10%, var(--ha-card-background, var(--card-background-color, #fff)));
@@ -2310,7 +2333,7 @@ const SHORTCUT_CSS = `
   /* fills the card: dark, shaded from the foot, white text */
   .dcard2.hasfeed:not(.fit) { border-color:transparent; color:#fff; background:#2a2d31; }
   .dbg:not(.fit)::after { content:""; position:absolute; inset:0; background: linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 45%, rgba(0,0,0,0) 70%), linear-gradient(to bottom, rgba(0,0,0,.28), transparent 32%); }
-  .dbg.loading:not(.fit)::after { display:none; }
+  .dbg.loading:not(.fit):not(.camera)::after { display:none; }
   .dcard2.hasfeed:not(.fit):hover .dbg img { filter: brightness(1.06); }
   .hasfeed:not(.fit) .dn, .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea, .hasfeed:not(.fit) .ds * { color:#fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
   .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea { color: rgba(255,255,255,.85) !important; }
@@ -2573,6 +2596,7 @@ function buildDeviceCard(host, m, opts = {}) {
   }
   // a camera's picture, or what a player plays, takes the drawing's place; the voice window sits on the right instead of
   // the button and the reading
+  window.__hscHass = hass;  // the camera refresh reads fresh picture addresses from here
   const pnl = !lead && devPanel(hass, m.key, m.id);
   const pic = pnl && pnl.st.attributes.entity_picture && !["unavailable", "unknown"].includes(pnl.st.state) && (pnl.kind === "camera" || pnl.kind === "media") ? pnl : null;
   if (pic) {
@@ -2589,15 +2613,15 @@ function buildDeviceCard(host, m, opts = {}) {
     img.onload = () => {
       const fit = pic.kind === "media" && !narrow && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
       if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132)) + "px");
-      bg.classList.remove("loading");
+      bg.classList.remove("loading"); c.classList.remove("feedwait");
     };
     img.onerror = () => { bg.remove(); c.classList.remove("hasfeed", "fit"); };
     img.src = a.entity_picture;
-    c.classList.add("hasfeed"); c.classList.remove("off"); c.prepend(bg);
+    c.classList.add("hasfeed", "feedwait"); c.classList.remove("off"); c.prepend(bg);
     if (pic.kind === "camera") {
       // the whole picture, never cropped: over a blurred copy of itself that fills what it leaves of the card
       const blur = document.createElement("img"); blur.className = "blur"; blur.alt = ""; blur.src = a.entity_picture; bg.prepend(blur);
-      img.dataset.src = a.entity_picture; HSC_CAMS.add(img); blur.dataset.src = a.entity_picture; HSC_CAMS.add(blur);
+      img.dataset.src = a.entity_picture; img.dataset.eid = pic.st.entity_id; HSC_CAMS.add(img); blur.dataset.src = a.entity_picture; blur.dataset.eid = pic.st.entity_id; HSC_CAMS.add(blur);
       const art = c.querySelector(".dart, .dglyph"), live = document.createElement("span");
       live.className = "dlive"; live.innerHTML = `<i></i>${pic.st.state === "recording" ? "Recording" : "Live"}`;
       if (art) art.replaceWith(live);
@@ -4456,7 +4480,7 @@ function openKindDialog(host, kind, areaId, ids) {
 
   function render() {
     const hs = h(), list = kindAreas(hs, kind, areaId, ids), devs = list.flatMap(([, d]) => d);
-    const sig = JSON.stringify(devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])));
+    const sig = JSON.stringify(devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])));
     if (sig === lastSig) return;
     lastSig = sig;
     const body = $(".kd-body"), top = body.scrollTop;
@@ -4545,7 +4569,7 @@ class KindDeviceGrid extends HTMLElement {
     // all: true lists every device, whatever its kind (a test page for the cards)
     const devs = this._config.all ? hscDevices(hass).filter((v) => !only || v.area === only) : hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
-    const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])]);
+    const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])]);
     const sig = JSON.stringify([kind, from, only, devs.map(cardSig)]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
