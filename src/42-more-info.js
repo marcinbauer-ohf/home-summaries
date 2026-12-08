@@ -375,7 +375,7 @@ const MI_CSS = `
   }
 `;
 
-function openDeviceDialog(host, key, primaryId, pickId) {
+function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
   const sh = root.attachShadow({ mode: "open" });
@@ -1027,19 +1027,41 @@ function openDeviceDialog(host, key, primaryId, pickId) {
 
   const timer = setInterval(() => render(), 1000);
   let closing = false;
-  function close() {
+  // The sheet comes out of the card that opened it and goes back into it. On a wide screen it also opens near that card:
+  // centred on it as far as the window allows.
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fromCard = () => {
+    if (!origin || !origin.isConnected) return null;
+    const c = origin.getBoundingClientRect(), r = sheet.getBoundingClientRect();
+    if (!c.width || !r.width) return null;
+    return { transformOrigin: "0 0", transform: `translate(${c.left - r.left}px, ${c.top - r.top}px) scale(${c.width / r.width}, ${c.height / r.height})`, opacity: 0 };
+  };
+  function place() {
+    if (!origin || !origin.isConnected || matchMedia("(max-width:600px)").matches) return;
+    const c = origin.getBoundingClientRect(), W = sheet.offsetWidth, H = sheet.offsetHeight, m = 16;
+    const left = Math.max(m, Math.min(innerWidth - W - m, c.left + c.width / 2 - W / 2)), top = Math.max(m, Math.min(innerHeight - H - m, c.top + c.height / 2 - H / 2));
+    Object.assign(sheet.style, { position: "fixed", left: left + "px", top: top + "px", margin: "0" });
+  }
+  function close(now) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
     document.removeEventListener("keydown", onKey);
     const done = () => root.remove();
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+    if (now === true || still()) return done();
+    const to = fromCard();
+    if (to && sheet.animate) {
+      $(".mi").classList.remove("in"); $(".mi").classList.add("out");
+      sheet.style.animation = "none";
+      sheet.animate([{ transformOrigin: "0 0", transform: "none", opacity: 1 }, to], { duration: 220, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" });
+      return setTimeout(done, 210);
+    }
     $(".mi").classList.remove("in"); $(".mi").classList.add("out");
     setTimeout(done, 180);
   }
-  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], () => close(), [sh.querySelector(".mi-body")]);
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
   // the fold follows the body's height (the sheet opening, the keyboard, a turned phone)
-  if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = Math.max(240, b.clientHeight - 16 - 104) + "px"; }).observe(sh.querySelector(".mi-body"));
+  if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = Math.max(240, b.clientHeight - 16 - 190) + "px"; }).observe(sh.querySelector(".mi-body"));
   const onKey = (e) => {
     if (e.key === "Enter" && e.target === root && sh.activeElement && sh.activeElement.matches("[data-dname]")) sh.activeElement.blur();
     if (e.key === "Escape") close();
@@ -1048,5 +1070,8 @@ function openDeviceDialog(host, key, primaryId, pickId) {
   $(".mi").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
   document.body.appendChild(root);
   render();
+  place();
+  { const from = !still() && fromCard();
+    if (from && sheet.animate) { sheet.style.animation = "none"; sheet.animate([from, { transformOrigin: "0 0", transform: "none", opacity: 1 }], { duration: 340, easing: "cubic-bezier(.2,.8,.2,1)" }); } }
   sheet.focus();
 }

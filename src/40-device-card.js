@@ -409,8 +409,8 @@ function buildDeviceCard(host, m, opts = {}) {
   if (wasOn !== undefined && wasOn !== nowOn) c.classList.add("settle");
   host._dcOn.set(m.key, nowOn);
   // the sheet opens on the device with its main entity pinned; a card shown for another entity opens with that one picked
-  c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id, lead));
-  c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id, lead); } });
+  c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id, lead, c));
+  c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id, lead, c); } });
   return c;
 }
 // Collapsible section header, remembered per browser
