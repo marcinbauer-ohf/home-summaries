@@ -1,5 +1,5 @@
-// Home Summaries 0.7.5 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.5";
+// Home Summaries 0.7.6 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.6";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1552,10 +1552,11 @@ const SHORTCUT_CSS = `
   .dlead ha-state-icon { flex:none; color: var(--lc, var(--secondary-text-color)); }
   .dlead span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* the reading of a read-only main entity, in the button's corner but not shaped like one: plain text, nothing to press */
-  .rv { flex:none; display:flex; align-items:baseline; justify-content:flex-end; gap:3px; max-width:62%; padding:0 2px 1px; align-self:flex-end;
+  /* the unit sits under the value, so the reading stays narrow on a phone's two-column cards */
+  .rv { flex:none; display:flex; flex-direction:column; align-items:flex-end; justify-content:flex-end; gap:0; max-width:50%; padding:0 2px 1px; align-self:flex-end;
         color: var(--primary-text-color); overflow:hidden; pointer-events:none; }
-  .rv b { font-size:22px; font-weight:600; line-height:26px; letter-spacing:-.4px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .rv small { font-size:12px; line-height:14px; color: var(--secondary-text-color); white-space:nowrap; }
+  .rv b { max-width:100%; font-size:22px; font-weight:600; line-height:26px; letter-spacing:-.4px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rv small { font-size:12px; line-height:14px; color: var(--secondary-text-color); white-space:nowrap; margin-top:-2px; }
   .rv.txt b { font-size:15px; line-height:20px; letter-spacing:0; color: var(--rvc, var(--secondary-text-color)); }
   .sc.one::before { opacity:.2; }
   .sc.one ha-state-icon { color: var(--sc); }
