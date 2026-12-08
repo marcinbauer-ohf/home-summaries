@@ -1,5 +1,5 @@
-// Home Summaries 0.7.47 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.47";
+// Home Summaries 0.7.48 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.48";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2281,25 +2281,38 @@ const SHORTCUT_CSS = `
   .dcard2.haspanel { --pw:44%; }
   /* the picture in the drawing's place: a camera's in 16:9 with a live dot, a player's art square with its progress */
   /* a card with a picture behind: legible over any picture */
-  .dcard2.hasfeed { overflow:hidden; border-color:transparent; color:#fff; background:#222; }
+  .dcard2.hasfeed { overflow:hidden; }
   .dcard2.hasfeed > * { position:relative; z-index:1; }
   .dcard2.hasfeed > .dbg { position:absolute; inset:0; z-index:0; }
-  .dbg img { width:100%; height:100%; object-fit:cover; display:block; }
-  .dbg.media img { filter: blur(18px) saturate(1.4); transform: scale(1.3); }
-  .dbg::after { content:""; position:absolute; inset:0; background: linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 45%, rgba(0,0,0,0) 70%), linear-gradient(to bottom, rgba(0,0,0,.28), transparent 32%); }
-  .dbg.media::after { background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,.25)); }
-  .dcard2.hasfeed:hover .dbg img { filter: brightness(1.06); } .dcard2.hasfeed:hover .dbg.media img { filter: blur(18px) saturate(1.4) brightness(1.06); }
-  .hasfeed .dn, .hasfeed .ds, .hasfeed .darea, .hasfeed .ds * { color:#fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
-  .hasfeed .ds, .hasfeed .darea { color: rgba(255,255,255,.85) !important; }
-  .hasfeed .sc.one { --sc:#fff; color:#fff !important; background: rgba(255,255,255,.2) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+  .dbg img { width:100%; height:100%; object-fit:cover; display:block; opacity:1; transition: opacity .45s ease; }
+  .dbg.loading img { opacity:0; }
+  /* the shimmer while the picture loads */
+  .dbg.loading::before { content:""; position:absolute; inset:0; z-index:1;
+     background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, #fff 22%, transparent) 50%, transparent 80%) 0 0 / 200% 100%, color-mix(in srgb, var(--primary-text-color, #212121) 10%, var(--ha-card-background, var(--card-background-color, #fff)));
+     animation: hsc-shimmer 1.4s ease-in-out infinite; }
+  @keyframes hsc-shimmer { from { background-position: 150% 0, 0 0; } to { background-position: -50% 0, 0 0; } }
+  /* fills the card: dark, shaded from the foot, white text */
+  .dcard2.hasfeed:not(.fit) { border-color:transparent; color:#fff; background:#2a2d31; }
+  .dbg:not(.fit)::after { content:""; position:absolute; inset:0; background: linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 45%, rgba(0,0,0,0) 70%), linear-gradient(to bottom, rgba(0,0,0,.28), transparent 32%); }
+  .dbg.loading:not(.fit)::after { display:none; }
+  .dcard2.hasfeed:not(.fit):hover .dbg img { filter: brightness(1.06); }
+  .hasfeed:not(.fit) .dn, .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea, .hasfeed:not(.fit) .ds * { color:#fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+  .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea { color: rgba(255,255,255,.85) !important; }
+  .hasfeed:not(.fit) .cm { color:#fff; background: rgba(0,0,0,.35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } .hasfeed:not(.fit) .cm b { color:#fff; }
+  /* another shape: whole, on the right, fading into the card */
+  .dbg.fit { left:auto !important; width: var(--fw, 132px); max-width:56%; }
+  .dbg.fit img { object-fit:cover; -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%); mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%); }
+  .dbg.fit.loading::before { -webkit-mask-image: linear-gradient(to right, transparent, #000 55%); mask-image: linear-gradient(to right, transparent, #000 55%); }
+  .dcard2.hasfeed.fit .dbot .dt, .dcard2.hasfeed.fit .dtop2 { max-width:60%; }
+  /* the button over a picture: frosted, white */
+  .hasfeed .sc.one { --sc:#fff; color:#fff !important; background: rgba(0,0,0,.28) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
   .hasfeed .sc.one ha-state-icon { color:#fff !important; }
-  .hasfeed .cm { color:#fff; background: rgba(0,0,0,.35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } .hasfeed .cm b { color:#fff; }
   .dlive { display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 9px 0 8px; border-radius:12px; font-size:12px; font-weight:600; color:#fff;
            background: rgba(0,0,0,.4); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .dlive i { width:7px; height:7px; border-radius:50%; background:#ff453a; animation: hsc-blink 2s ease-in-out infinite; }
-  .hasfeed .dthumb.media { box-shadow: 0 4px 14px rgba(0,0,0,.35); }
   .dprog { position:absolute !important; left:16px; right:16px; bottom:6px; z-index:1; height:3px; border-radius:2px; background: rgba(255,255,255,.3); overflow:hidden; }
   .dprog i { display:block; height:100%; background:#fff; transform-origin:left; transform: scaleX(0); }
+  .fit .dprog { background: color-mix(in srgb, var(--primary-text-color, #212121) 12%, transparent); } .fit .dprog i { background: var(--state-media_player-active-color, var(--primary-color, #03a9f4)); }
   .dthumb { position:relative; flex:none; height:48px; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, transparent); }
   .dthumb.media { aspect-ratio:1; }
   .dthumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
@@ -2542,21 +2555,29 @@ function buildDeviceCard(host, m, opts = {}) {
   const pnl = !lead && devPanel(hass, m.key, m.id);
   const pic = pnl && pnl.st.attributes.entity_picture && !["unavailable", "unknown"].includes(pnl.st.state) && (pnl.kind === "camera" || pnl.kind === "media") ? pnl : null;
   if (pic) {
-    // the picture fills the card: a camera's live picture as it is, a player's art blurred behind and sharp in the
-    // drawing's place; a shade from the foot keeps the name, the state and the button readable, all in white
+    // The picture fills the card when it has the card's shape (a camera, mostly): shaded from the foot so the name, the
+    // state and the button read in white. A picture of another shape (a square cover, a poster) is shown whole on the
+    // right and fades into the card on its left, so the text stays on the card as usual. While it loads, a shimmer.
     const a = pic.st.attributes, bg = document.createElement("div");
-    bg.className = "dbg " + pic.kind; bg.innerHTML = `<img alt="">`;
-    const img = bg.querySelector("img"); img.src = a.entity_picture; img.decoding = "async";
-    img.onerror = () => { bg.remove(); c.classList.remove("hasfeed"); };
+    bg.className = "dbg loading " + pic.kind; bg.innerHTML = `<img alt="">`;
+    const img = bg.querySelector("img"); img.decoding = "async";
+    const fitFor = (w, h) => { const r = w / h, cr = (c.offsetWidth || 240) / (c.offsetHeight || 132); return Math.abs(r - cr) / cr > 0.22; };
+    const mode = (fit) => { c.classList.toggle("fit", fit); bg.classList.toggle("fit", fit); };
+    mode(pic.kind === "media");  // a guess until the picture is in: covers are square
+    img.onload = () => {
+      const fit = pic.kind === "media" && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
+      if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132) * 1.15) + "px");
+      bg.classList.remove("loading");
+    };
+    img.onerror = () => { bg.remove(); c.classList.remove("hasfeed", "fit"); };
+    img.src = a.entity_picture;
     c.classList.add("hasfeed"); c.classList.remove("off"); c.prepend(bg);
-    const art = c.querySelector(".dart, .dglyph");
     if (pic.kind === "camera") {
       img.dataset.src = a.entity_picture; HSC_CAMS.add(img);
-      const live = document.createElement("span"); live.className = "dlive"; live.innerHTML = `<i></i>${pic.st.state === "recording" ? "Recording" : "Live"}`;
+      const art = c.querySelector(".dart, .dglyph"), live = document.createElement("span");
+      live.className = "dlive"; live.innerHTML = `<i></i>${pic.st.state === "recording" ? "Recording" : "Live"}`;
       if (art) art.replaceWith(live);
     } else {
-      const t = document.createElement("div"); t.className = "dthumb media"; t.innerHTML = `<img alt="">`; t.querySelector("img").src = a.entity_picture;
-      if (art) art.replaceWith(t);
       const play = pic.st.state === "playing", dur = +a.media_duration || 0;
       let pos = +a.media_position || 0; if (play && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
       if (dur) { const pr = document.createElement("span"); pr.className = "dprog"; pr.innerHTML = "<i></i>"; c.appendChild(pr); const bar = pr.firstChild;
