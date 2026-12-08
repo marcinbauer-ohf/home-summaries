@@ -1,5 +1,5 @@
-// Home Summaries 0.7.33 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.33";
+// Home Summaries 0.7.34 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.34";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -464,6 +464,11 @@ const HSC_BAR_CSS = `
   .dock { flex:1 1 auto; min-width:0; display:grid; grid-template-rows:0fr auto; border-radius:31px; overflow:hidden;
           transition: grid-template-rows .34s cubic-bezier(.2,.8,.2,1), border-radius .34s, background-color .34s; }
   :host([open]) .dock { grid-template-rows:1fr auto; border-radius:30px; background: color-mix(in srgb, var(--card-background-color, #fff) 80%, transparent); }
+  /* you, in the top right corner, always there */
+  .me { position:fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); right:14px; width:40px; height:40px; border-radius:50%; overflow:hidden; display:grid; place-items:center;
+        font-size:15px; font-weight:600; background-size:cover; background-position:center; }
+  .me.pic { border-color: color-mix(in srgb, #fff 80%, transparent); }
+  .me:active { transform: scale(.94); }
   .dock { position:relative; }
   .sheet { min-height:0; overflow:hidden; }
   /* the way to the rest: a faint lip on the capsule's top edge (and a swipe up, or a longer press) */
@@ -509,6 +514,7 @@ function hscTabbar(root) {
   sh.innerHTML = `<style>${HSC_BAR_CSS}</style><div class="scrim" data-act="close"></div>
     <nav class="bar" aria-label="Dashboard"><div class="dock glass"><div class="sheet"><div class="in" role="menu"><div class="grab" aria-hidden="true"></div><div class="items"></div></div></div>
       <div class="tabs" role="tablist"></div><button class="lip" data-act="more" aria-label="More: search, notifications, menu" aria-haspopup="menu"></button></div>
+    <button class="me glass" data-act="profile" aria-label="Your profile" title="Your profile"></button>
     <button class="round glass" data-act="add" aria-label="Add" title="Add device or service"><ha-icon icon="mdi:plus"></ha-icon></button></nav>`;
   document.body.appendChild(el);
   const $ = (q) => sh.querySelector(q);
@@ -542,6 +548,11 @@ function hscTabbar(root) {
     const tabs = ps.map((p) => `<button class="tab" role="tab" data-go="${p.path}" aria-current="${p.path === cur && !open ? "page" : "false"}" aria-label="${p.title}"><ha-icon icon="${p.icon}"></ha-icon><span>${p.title}</span></button>`).join("")
 ;
     if ($(".tabs").innerHTML !== tabs) $(".tabs").innerHTML = tabs;
+    { const h = root.hass, u = h && h.user, me = $(".me");
+      if (u) { const p = Object.values(h.states).find((x) => x.entity_id.startsWith("person.") && x.attributes.user_id === u.id), pic = p && p.attributes.entity_picture;
+        const ini = (u.name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase(), key = pic || ini;
+        if (me.dataset.k !== key) { me.dataset.k = key; me.classList.toggle("pic", !!pic); me.style.backgroundImage = pic ? `url("${pic}")` : ""; me.textContent = pic ? "" : ini; }
+        me.title = u.name || "Your profile"; } }
     const n = open ? unread() : 0, canEdit = !!headerBtn(/edit dashboard/i), canAssist = !!headerBtn(/assist/i);
     const items = `<button class="row" role="menuitem" data-act="search"><span class="ic"><ha-icon icon="mdi:magnify"></ha-icon></span><span class="lb">Search or ask<small>Entities, devices, settings</small></span>
         ${canAssist ? `<span class="end" data-act="assist" role="button" aria-label="Ask Assist" title="Ask Assist"><ha-icon icon="mdi:microphone-outline"></ha-icon></span>` : ""}</button>
@@ -565,6 +576,7 @@ function hscTabbar(root) {
     if (a === "notifications") fire("hass-show-notifications");
     if (a === "edit") { press(/edit dashboard/i); setTimeout(draw, 300); }
     if (a === "sidebar") fire("hass-toggle-menu");
+    if (a === "profile") { history.pushState(null, "", "/profile/general"); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
   });
   // swipe the bar up, or hold a place a little longer: the sheet
   let gy = null, gx = 0, held = null, swallow = false;
