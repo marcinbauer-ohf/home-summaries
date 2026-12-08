@@ -234,8 +234,13 @@ const DEVICE_CSS = `
   .dgrid > * { grid-column: span 2; } .dgrid > .dcard2.wide { grid-column: span 4; } .dgrid > .dcard2.narrow { grid-column: span 1; }
   .rows2 > .dcard2, .rows2 > .dcard2.wide, .rows2 > .dcard2.narrow { grid-column:auto; }
   /* narrow: the drawing and the name; the rest is in its sheet */
-  .dcard2.narrow { padding:14px 12px; } .dcard2.narrow .ds, .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
-  .dcard2.narrow .dn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dcard2.narrow { padding:14px 12px; } .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
+  /* narrow keeps a word of state under the name: "Open", "Dry", coloured when it wants a look */
+  .dcard2.narrow .ds { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dcard2.narrow .ds .dlead { display:none; }
+  .dcard2.narrow.alert .ds { color: var(--nc, var(--warning-color, #ffa600)); font-weight:600; }
+  .dcard2.narrow .dn { font-size:13px; line-height:17px; white-space:normal; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word; }
+  .dcard2.narrow { gap:4px; } .dcard2.narrow .dart svg { width:40px; height:40px; }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
@@ -669,6 +674,13 @@ function buildDeviceCard(host, m, opts = {}) {
     c.querySelector(".darea").title = m.area || "Not in an area";
   }
   c.querySelector(".dn").textContent = m.name;
+  if (c.classList.contains("narrow")) {
+    // just the state, in a word; the colour when it wants attention (open, wet, moving)
+    const ns = hass.states[m.id];
+    if (ns) { c.querySelector(".ds").textContent = fstate(hass, ns);
+      const col = activeColor(ns), dc = ns.attributes.device_class, wet = ["moisture", "smoke", "gas", "carbon_monoxide", "safety", "problem", "tamper"].includes(dc);
+      if (domainOf(m.id) === "binary_sensor" && ns.state === "on") { c.classList.add("alert"); c.style.setProperty("--nc", wet ? "var(--error-color, #db4437)" : col || "var(--warning-color, #ffa600)"); } }
+  }
   const scIds = SHOW_SHORTCUT_ROW ? deviceShortcuts(hass, m.key, m.id) : [];
   if (scIds.length) {
     const on = scIds.filter((id) => activeColor(hass.states[id])).length;

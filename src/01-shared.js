@@ -126,7 +126,23 @@ function hscWide(hass, key, mainId) {
   if (!hass.devices || !hass.devices[key]) return false;
   return Object.values(hass.entities).some((e) => e.device_id === key && !e.hidden && e.entity_id.startsWith("camera.") && hass.states[e.entity_id] && hass.states[e.entity_id].state !== "unavailable");
 }
-function hscSize(hass, key) { const v = HSC_PREFS.size[key]; return v === "narrow" ? "narrow" : hscWide(hass, key) ? "wide" : "normal"; }
+// The automatic size, from what the card has to show; it never changes with the device's state:
+//  wide   a live picture: a camera
+//  narrow one read-only feature with two states (a window, a leak, a contact, a vibration) or a wall button
+//  normal everything else
+const HSC_NARROW_DOMAINS = new Set(["binary_sensor", "event"]);
+function hscAutoSize(hass, key) {
+  if (hscWide(hass, key)) return "wide";
+  if (!hass.devices || !hass.devices[key]) return "normal";
+  const ents = Object.values(hass.entities).filter((e) => e.device_id === key && !e.hidden && !e.entity_category && hass.states[e.entity_id]);
+  if (ents.length === 1 && HSC_NARROW_DOMAINS.has(ents[0].entity_id.split(".")[0])) return "narrow";
+  return "normal";
+}
+function hscSize(hass, key) {
+  hscPrefsLoad(hass);
+  const v = HSC_PREFS.size[key];
+  return v === "narrow" || v === "normal" || v === "wide" ? v : hscAutoSize(hass, key);
+}
 // sts sorted by rank: the picked main entity moves to the front
 function hscPickFirst(hass, key, sts) {
   const m = hscMain(hass, key); if (!m) return;
