@@ -145,13 +145,13 @@ function openKindDialog(host, kind, areaId, ids) {
   const area = areaId && h().areas[areaId];
   sh.innerHTML = `<style>${MI_CSS}${DEVICE_CSS}${SHORTCUT_CSS}${KD_CSS}</style>
     <div class="mi in"><div class="kd-sheet" role="dialog" aria-modal="true" aria-labelledby="kd-t" tabindex="-1">
-      <header class="mi-head"><div style="min-width:0"><small></small><h2 id="kd-t"></h2></div><span></span>
+      <header class="mi-head" style="padding-top:20px"><div style="min-width:0"><h2 id="kd-t"></h2></div><span></span>
         <button class="mi-ib" data-close aria-label="Close" title="Close">${miIcon("close")}</button></header>
       <div class="kd-body"></div><footer class="kd-foot" hidden></footer>
     </div></div>`;
   const $ = (s) => sh.querySelector(s);
   $("#kd-t").textContent = K.title;
-  $(".mi-head small").textContent = area ? area.name : "All areas";
+  // the title only: the area headings below already say where (and one area's dialog shows just that heading)
   const base = hscNavBase(host);
   let lastSig = "";
 
