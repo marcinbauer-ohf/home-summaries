@@ -1,5 +1,5 @@
-// Home Summaries 0.7.43 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.43";
+// Home Summaries 0.7.44 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.44";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1695,6 +1695,10 @@ if (!customElements.get("discovered-devices-card")) customElements.define("disco
 
 const AU_CFG = new Map();   // entity id -> config, or null while loading
 const AU_REL = new Map();   // area id -> { at, ids }
+// prototype: four ways to show them, picked from the section's ⋮ (kept per browser)
+const AU_VIEWS = [["tiles", "Tiles", "Like the tile card: the icon turns it on or off"], ["list", "List", "One compact list, devices in a line"],
+  ["faces", "Device faces", "The devices it uses, drawn, above its name"], ["timeline", "Last run", "In the order they last ran"]];
+let AU_VIEW = (() => { try { const v = localStorage.getItem("hsc-autos-view"); return AU_VIEWS.some(([k]) => k === v) ? v : "tiles"; } catch (e) { return "tiles"; } })();
 let AU_FOLD = (() => { try { return localStorage.getItem("hsc-autos-folded") === "1"; } catch (e) { return false; } })();
 
 const auList = (xs) => (Array.isArray(xs) ? xs : xs == null ? [] : [xs]);
@@ -1789,7 +1793,47 @@ function auDevices(hass, cfg) {
 
 const AU_CSS = `
   .au { --au: var(--hsc-automation-color, #6b5bd2); margin-top:12px; padding:6px 12px 12px; border-radius:28px; background: color-mix(in srgb, var(--au) 9%, transparent); }
-  .au-h { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:10px 6px; font-size:16px; font-weight:500; color: var(--primary-text-color); --mdc-icon-size:20px; }
+  .au-hr { position:relative; display:flex; align-items:center; gap:4px; }
+  .au-m { all:unset; box-sizing:border-box; cursor:pointer; flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; color: var(--secondary-text-color); --mdc-icon-size:20px; }
+  .au-m:hover, .au-m[aria-expanded=true] { background: color-mix(in srgb, var(--au) 14%, transparent); color: var(--primary-text-color); }
+  .au-pop { position:absolute; right:0; top:42px; z-index:3; display:grid; min-width:270px; padding:6px; border-radius:18px; background: var(--ha-card-background, var(--card-background-color, #fff));
+            box-shadow: 0 12px 36px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.08); }
+  .au-pop > small { padding:6px 10px 4px; font-size:12px; color: var(--secondary-text-color); }
+  .au-pop button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:flex-start; gap:10px; padding:9px 10px; border-radius:12px; --mdc-icon-size:18px; color: var(--primary-text-color); }
+  .au-pop button:hover { background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); }
+  .au-pop .ck { flex:none; width:18px; color: var(--au); } .au-pop b { display:block; font-size:14px; font-weight:500; } .au-pop button small { display:block; font-size:12px; color: var(--secondary-text-color); }
+  .au-w { min-height:0; overflow:hidden; } .au.folded .au-w { visibility:hidden; transition: visibility 0s .3s; }
+  .tt { flex:1; min-width:0; } .tt b { display:block; font-size:14px; font-weight:600; line-height:20px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tt small { display:block; font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:6px; font-size:11px; font-weight:600; vertical-align:1px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .off .tt b, .off .tt small, .off .fc { opacity:.6; }
+  /* tiles */
+  .au-g.tiles .ac.tile { flex-direction:row; align-items:center; gap:12px; padding:10px 12px 10px 10px; min-height:60px; border-radius:16px; }
+  .ti { all:unset; box-sizing:border-box; cursor:pointer; flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; --mdc-icon-size:22px;
+        color: var(--au); background: color-mix(in srgb, var(--au) 18%, transparent); transition: background-color .2s, color .2s; }
+  .ti:hover { background: color-mix(in srgb, var(--au) 28%, transparent); } .ti:focus-visible { outline:2px solid var(--au); }
+  .off .ti { color: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+  /* list */
+  .al { display:grid; border-radius:20px; overflow:hidden; background: var(--ha-card-background, var(--card-background-color, #fff)); }
+  .ar { display:flex; align-items:center; gap:10px; min-height:56px; padding:8px 10px 8px 16px; cursor:pointer; }
+  .ar + .ar { border-top:1px solid var(--divider-color, rgba(0,0,0,.08)); } .ar:hover { background: color-mix(in srgb, var(--au) 5%, transparent); }
+  .ar .u { display:flex; align-items:center; gap:4px; --mdc-icon-size:13px; } .ar .u ha-icon { color: var(--au); flex:none; } .ar .chev { flex:none; color: var(--secondary-text-color); --mdc-icon-size:18px; }
+  /* faces */
+  .au-g.faces .ac.face { gap:10px; padding:12px 14px 14px; }
+  .fs { display:flex; align-items:center; min-height:34px; } .fc { display:grid; place-items:center; width:34px; height:34px; margin-right:-8px; border-radius:50%; line-height:0;
+        background: var(--ha-card-background, var(--card-background-color, #fff)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--au) 9%, var(--ha-card-background, var(--card-background-color, #fff))), inset 0 0 0 1px var(--divider-color, rgba(0,0,0,.08));
+        color: var(--secondary-text-color); --mdc-icon-size:18px; overflow:hidden; }
+  .fc svg { width:24px; height:24px; } .fc.n { font-size:11px; font-weight:600; line-height:1; color: var(--au); }
+  .fs .tag { margin-left:16px; }
+  /* timeline */
+  .atl { display:grid; padding:4px 4px 0; }
+  .tl { position:relative; display:grid; grid-template-columns:76px 12px minmax(0,1fr); gap:10px; align-items:start; padding:6px 0 14px; cursor:pointer; }
+  .tl time { font-size:12px; line-height:20px; color: var(--secondary-text-color); text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tl i { position:relative; width:12px; height:12px; margin-top:4px; border-radius:50%; background: var(--au); box-shadow: 0 0 0 3px color-mix(in srgb, var(--au) 9%, var(--card-background-color, #fff)); }
+  .tl:not(:last-child) i::after { content:""; position:absolute; left:5px; top:14px; width:2px; height:calc(100% + 26px); background: color-mix(in srgb, var(--au) 30%, transparent); }
+  .tl.off i { background: color-mix(in srgb, var(--primary-text-color) 25%, transparent); }
+  .tl:hover b { text-decoration:underline; text-decoration-color: color-mix(in srgb, var(--au) 50%, transparent); }
+  .au-h { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; flex:1; min-width:0; padding:10px 6px; font-size:16px; font-weight:500; color: var(--primary-text-color); --mdc-icon-size:20px; }
   .au-h .ic { display:grid; place-items:center; width:32px; height:32px; border-radius:12px; background: color-mix(in srgb, var(--au) 18%, transparent); color: var(--au); }
   .au-h .c { color: var(--secondary-text-color); font-weight:400; }
   .au-h .ch { margin-left:auto; color: var(--secondary-text-color); transition: transform .25s; }
@@ -1844,7 +1888,7 @@ class HscAreaAutomations extends HTMLElement {
       h.callWS({ type: "automation/config", entity_id: id }).then((r) => AU_CFG.set(id, (r && r.config) || {})).catch(() => AU_CFG.set(id, {}))
         .finally(() => { this._sig = null; clearTimeout(this._t); this._t = setTimeout(() => this._h && (this.hass = this._h), 50); });
     }
-    const sig = JSON.stringify([ids.map((id) => [id, h.states[id].state, h.states[id].attributes.last_triggered, !!AU_CFG.get(id)]), AU_FOLD, !!(AU_REL.get(this._area) || {}).ids]);
+    const sig = JSON.stringify([ids.map((id) => [id, h.states[id].state, h.states[id].attributes.last_triggered, !!AU_CFG.get(id)]), AU_FOLD, AU_VIEW, !!this._menu, !!(AU_REL.get(this._area) || {}).ids]);
     if (sig === this._sig) return;
     this._sig = sig;
     this._draw(ids);
@@ -1856,35 +1900,62 @@ class HscAreaAutomations extends HTMLElement {
     this.style.display = loaded && !ids.length ? "none" : "";
     const sorted = ids.slice().sort((a, b) => Number(h.states[b].state === "on") - Number(h.states[a].state === "on")
       || (h.states[a].attributes.friendly_name || a).localeCompare(h.states[b].attributes.friendly_name || b));
-    const card = (id) => {
-      const st = h.states[id], cfg = AU_CFG.get(id), on = st.state === "on", name = st.attributes.friendly_name || id;
-      const desc = cfg && cfg.description ? String(cfg.description).trim() : "";
-      const used = cfg ? auDevices(h, cfg) : null;
-      const chips = used ? used.slice(0, 3).map((u) => `<span class="du"><ha-icon icon="${u.d ? "mdi:devices" : "mdi:shape-outline"}"></ha-icon>${esc(u.name)}</span>`).join("") + (used.length > 3 ? `<span class="du more">+${used.length - 3}</span>` : "") : `<div class="wait"></div>`;
-      return `<div class="ac${on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(name)}">
-        <div class="ac-t"><div class="ac-n">${esc(name)}</div>
-          <button class="sw${on ? " on" : ""}" data-sw="${esc(id)}" role="switch" aria-checked="${on}" aria-label="${on ? "Turn off" : "Turn on"} ${esc(name)}"><i></i></button></div>
-        ${desc ? `<p class="ac-d">${esc(desc)}</p>` : ""}${used && !used.length ? "" : `<div class="ac-u">${chips}</div>`}</div>`;
+    const info = (id) => {
+      const st = h.states[id], cfg = AU_CFG.get(id);
+      return { st, cfg, on: st.state === "on", name: st.attributes.friendly_name || id, desc: cfg && cfg.description ? String(cfg.description).trim() : "", used: cfg ? auDevices(h, cfg) : null, last: st.attributes.last_triggered };
     };
+    const usedLine = (u) => !u ? "" : !u.length ? "" : u.length <= 2 ? u.map((x) => x.name).join(" and ") : `${u.slice(0, 2).map((x) => x.name).join(", ")} and ${u.length - 2} more`;
+    const ran = (t) => (t ? (typeof miAgo === "function" ? miAgo(t) : new Date(t).toLocaleString()) : "never");
+    const offTag = `<span class="tag">Off</span>`;
+    // tiles: a round icon you can tap to turn it on or off, the name, then the description or what it uses
+    const tile = (id) => { const x = info(id);
+      return `<div class="ac tile${x.on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(x.name)}">
+        <button class="ti" data-sw="${esc(id)}" role="switch" aria-checked="${x.on}" aria-label="${x.on ? "Turn off" : "Turn on"} ${esc(x.name)}" title="${x.on ? "On: tap to turn off" : "Off: tap to turn on"}"><ha-icon icon="mdi:${x.on ? "robot-happy-outline" : "robot-off-outline"}"></ha-icon></button>
+        <div class="tt"><b>${esc(x.name)}</b><small>${esc(x.desc || usedLine(x.used) || (x.cfg ? "" : "…"))}</small></div></div>`; };
+    // list: rows in one group
+    const row = (id) => { const x = info(id);
+      return `<div class="ar${x.on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(x.name)}"><div class="tt"><b>${esc(x.name)}${x.on ? "" : offTag}</b>
+        ${x.desc ? `<small>${esc(x.desc)}</small>` : ""}${x.used && x.used.length ? `<small class="u"><ha-icon icon="mdi:devices"></ha-icon>${esc(usedLine(x.used))}</small>` : ""}</div><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></div>`; };
+    // faces: the devices it uses, drawn and overlapping, over its name and description
+    const face = (id) => { const x = info(id), ds = (x.used || []).filter((u) => u.d).slice(0, 4);
+      const pics = ds.map((u) => { const e = devEntities(h, u.d)[0], art = e && typeof devArt === "function" ? devArt(h, u.d, e, 26) : ""; return `<span class="fc" title="${esc(u.name)}">${art || `<ha-icon icon="mdi:devices"></ha-icon>`}</span>`; }).join("");
+      const more = (x.used || []).length - ds.length;
+      return `<div class="ac face${x.on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(x.name)}">
+        <div class="fs">${pics || `<span class="fc"><ha-icon icon="mdi:robot-outline"></ha-icon></span>`}${more > 0 ? `<span class="fc n">+${more}</span>` : ""}${x.on ? "" : offTag}</div>
+        <div class="tt"><b>${esc(x.name)}</b>${x.desc ? `<small>${esc(x.desc)}</small>` : x.used && x.used.length ? `<small>${esc(usedLine(x.used))}</small>` : ""}</div></div>`; };
+    // timeline: most recent run first, the time on the left of a rail
+    const step = (id) => { const x = info(id);
+      return `<div class="tl${x.on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(x.name)}"><time>${esc(x.last ? ran(x.last) : "Never")}</time><i></i>
+        <div class="tt"><b>${esc(x.name)}${x.on ? "" : offTag}</b>${x.used && x.used.length ? `<small>${esc(usedLine(x.used))}</small>` : x.desc ? `<small>${esc(x.desc)}</small>` : ""}</div></div>`; };
+    const view = AU_VIEW, order = view === "timeline" ? ids.slice().sort((a, b) => String(h.states[b].attributes.last_triggered || "").localeCompare(String(h.states[a].attributes.last_triggered || ""))) : sorted;
+    const body = !loaded ? `<div class="au-x">Looking for automations…</div>` : view === "list" ? `<div class="al">${order.map(row).join("")}</div>`
+      : view === "timeline" ? `<div class="atl">${order.map(step).join("")}</div>` : `<div class="au-g ${view}">${order.map(view === "faces" ? face : tile).join("")}</div>`;
     const active = ids.filter((id) => h.states[id].state === "on").length;
     this.shadowRoot.innerHTML = `<style>${AU_CSS}</style><section class="au${AU_FOLD ? " folded" : ""}">
-      <button class="au-h" data-fold aria-expanded="${!AU_FOLD}"><span class="ic"><ha-icon icon="mdi:robot-outline"></ha-icon></span>Automations
+      <div class="au-hr"><button class="au-h" data-fold aria-expanded="${!AU_FOLD}"><span class="ic"><ha-icon icon="mdi:robot-outline"></ha-icon></span>Automations
         <span class="c">${loaded ? `${ids.length}${active < ids.length ? ` · ${active} on` : ""}` : ""}</span><ha-icon class="ch" icon="mdi:chevron-down"></ha-icon></button>
-      <div class="au-b"><div class="au-g">${loaded ? sorted.map(card).join("") : `<div class="au-x">Looking for automations…</div>`}</div></div></section>`;
+        <button class="au-m" data-menu aria-haspopup="menu" aria-expanded="${!!this._menu}" aria-label="View options" title="View options"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+        ${this._menu ? `<div class="au-pop" role="menu"><small>Show as · prototype</small>${AU_VIEWS.map(([k, l, d]) => `<button role="menuitemradio" aria-checked="${k === view}" data-view="${k}"><span class="ck">${k === view ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>` : ""}</div>
+      <div class="au-b"><div class="au-w">${body}</div></div></section>`;
+    if (view === "faces" && typeof artCss === "function") artCss(this.shadowRoot);
   }
   _click(e) {
     const h = this._h, t = e.target;
+    if (t.closest("[data-menu]")) { this._menu = !this._menu; this._sig = null; this.hass = h; return; }
+    const vb = t.closest("[data-view]");
+    if (vb) { AU_VIEW = vb.dataset.view; try { localStorage.setItem("hsc-autos-view", AU_VIEW); } catch (_) {} this._menu = false; this._sig = null; this.hass = h; return; }
+    if (this._menu) { this._menu = false; this._sig = null; this.hass = h; }
     if (t.closest("[data-fold]")) { AU_FOLD = !AU_FOLD; try { localStorage.setItem("hsc-autos-folded", AU_FOLD ? "1" : "0"); } catch (_) {} this._sig = null; this.hass = h; return; }
     const sw = t.closest("[data-sw]");
     if (sw) { e.stopPropagation(); return h.callService("automation", "toggle", { entity_id: sw.dataset.sw }); }
-    const c = t.closest(".ac"); if (!c) return;
+    const c = t.closest("[data-id]"); if (!c) return;
     const st = h.states[c.dataset.id], aid = st && st.attributes.id;
     if (aid && h.user && h.user.is_admin) { history.pushState(null, "", `/config/automation/edit/${aid}`); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
     else this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: c.dataset.id }, bubbles: true, composed: true }));
   }
   connectedCallback() {
     if (this._kd) return;
-    this._kd = (e) => { if ((e.key === "Enter" || e.key === " ") && e.composedPath()[0].classList && e.composedPath()[0].classList.contains("ac")) { e.preventDefault(); e.composedPath()[0].click(); } };
+    this._kd = (e) => { if ((e.key === "Enter" || e.key === " ") && e.composedPath()[0].classList && e.composedPath()[0].dataset && e.composedPath()[0].dataset.id) { e.preventDefault(); e.composedPath()[0].click(); } };
     this.addEventListener("keydown", this._kd);
   }
 }
