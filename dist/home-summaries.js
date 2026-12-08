@@ -1,5 +1,5 @@
-// Home Summaries 0.7.63 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.63";
+// Home Summaries 0.7.64 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.64";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3206,15 +3206,15 @@ const MI_CSS = `
   .mi-slot { flex:none; align-self:stretch; height:40px; display:flex; align-items:center; margin:-6px 0 -8px; }
   .mi-slot .mi-fh { margin:0; align-self:flex-end; flex:1; line-height:20px; }  /* the title sits on the tiles, 12px above them */
   /* back to the main one: a light that fades up from the tiles, the sheet's handle bent down at its top, the words at its foot */
-  .mi-mainb.wide { position:relative; align-self:stretch; width:100%; height:40px; display:flex !important; flex-direction:column; align-items:center; justify-content:space-between;
-                   gap:0; padding:3px 0 2px; border-radius:0 0 14px 14px; overflow:hidden; color: var(--primary-color, #03a9f4); background:none; }
+  .mi-mainb.wide { position:relative; align-self:stretch; width:100%; height:40px; display:flex !important; align-items:center; justify-content:center;
+                   padding:0; border-radius:0 0 14px 14px; overflow:hidden; color: var(--txt); background:none; }
   .mi-mainb.wide::before { content:""; position:absolute; inset:0; z-index:-1; transition: opacity .25s;
-     background: radial-gradient(120% 140% at 50% 100%, color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent) 0%, color-mix(in srgb, var(--primary-color, #03a9f4) 6%, transparent) 45%, transparent 75%);
+     background: radial-gradient(120% 140% at 50% 100%, color-mix(in srgb, var(--txt) 9%, transparent) 0%, color-mix(in srgb, var(--txt) 4%, transparent) 45%, transparent 75%);
      -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent); opacity:.85; }
-  .mi-mainb.wide .bend { color: color-mix(in srgb, var(--primary-color, #03a9f4) 55%, transparent); transition: transform .25s cubic-bezier(.2,.8,.2,1), color .25s; }
-  .mi-mainb.wide span { font-size:12px; line-height:16px; font-weight:400; letter-spacing:.01em; color: var(--sub); } .mi-mainb.wide span b { font-weight:600; color: var(--primary-color, #03a9f4); }
+  /* the handle alone says it: dark enough to read as a control (3:1 against the sheet), named for screen readers and on hover */
+  .mi-mainb.wide .bend { color: color-mix(in srgb, var(--txt) 55%, transparent); transition: transform .25s cubic-bezier(.2,.8,.2,1), color .25s; }
   .mi-mainb.wide:hover::before, .mi-mainb.wide:focus-visible::before { opacity:1; }
-  .mi-mainb.wide:hover .bend { transform: translateY(2px) scaleX(1.08); color: var(--primary-color, #03a9f4); }
+  .mi-mainb.wide:hover .bend { transform: translateY(2px) scaleX(1.08); color: var(--txt); }
   .mi-mainb.wide:focus-visible { outline:2px solid var(--primary-text-color, #212121); outline-offset:-2px; }
   .mi-mainb[hidden], .mi-backbar[hidden], .mi-backchip[hidden] { display:none !important; }
   .mi-ghost { position:absolute; left:16px; z-index:2; pointer-events:none; background: var(--card); }
@@ -3869,7 +3869,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const tiles = backStyle === "tile" && away ? [primaryId, ...tiles0.filter((x) => x !== primaryId)] : tiles0;
     // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
     const heading = `<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>`;
-    const slot = backStyle === "handle" ? `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back to <b>${esc(mainName)}</b></span></button>` : heading}</div>` : "";
+    const slot = backStyle === "handle" ? `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>` : "";
     const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? (slot ? `${slot}${featureList(tiles, dname, true)}` : `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}`) : "";
     const all = feats ? `${sticky}<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap === true) body.innerHTML = all;
