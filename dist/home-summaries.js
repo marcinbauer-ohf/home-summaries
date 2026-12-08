@@ -1,5 +1,5 @@
-// Home Summaries 0.7.41 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.41";
+// Home Summaries 0.7.42 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.42";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2951,6 +2951,7 @@ const MI_CSS = `
   .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
   .mi-frow.mi-ftile { grid-template-columns:none; display:flex !important; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border-radius:16px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
   .mi-ftile .fi { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; }
+  .mi-ftile.ro .fi { background:none; }
   .mi-ftile .fn { flex:1; min-width:0; } .mi-ftile .fn b { font-size:14px; font-weight:500; line-height:20px; }
   .mi-ftile .fn small { display:block; font-size:12px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
   .mi-ftile > ha-icon { flex:none; color: var(--sub); --mdc-icon-size:18px; }
@@ -3033,6 +3034,8 @@ const MI_CSS = `
   }
 `;
 
+const HSC_CONTROLLABLE = new Set(["light", "switch", "fan", "cover", "lock", "media_player", "climate", "button", "input_boolean", "input_button", "input_number", "input_select", "input_text",
+  "input_datetime", "number", "select", "text", "date", "time", "datetime", "siren", "vacuum", "lawn_mower", "valve", "humidifier", "water_heater", "alarm_control_panel", "scene", "script", "automation", "remote", "update", "camera", "assist_satellite"]);
 function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
@@ -3459,13 +3462,14 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
   const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb:not([hidden])") ? 258 : 190)) + "px";
+  // a feature you can work (a switch, a light, a number) has its icon on a tinted disc; a reading has the bare icon
   function featureList(list, dname, toggle) {
     const h = hass();
     // under the control: the features as tiles in the tile card's manner, which people know for entities: a round tinted
     // icon, the name over the state. (The device card's layout stays the device's alone.)
     if (toggle) return `<div class="mi-fgrid">${list.map((id) => {
-      const st = h.states[id], col = activeColor(st);
-      return `<button class="mi-frow mi-ftile${id === sel ? " on" : ""}" data-ent="${esc(id)}" aria-pressed="${id === sel}"${col ? "" : " hai-stroked"} style="--fc:${esc(col || "var(--sub)")}">
+      const st = h.states[id], col = activeColor(st), ro = !HSC_CONTROLLABLE.has(domainOf(id));
+      return `<button class="mi-frow mi-ftile${id === sel ? " on" : ""}${ro ? " ro" : ""}" data-ent="${esc(id)}" aria-pressed="${id === sel}"${col ? "" : " hai-stroked"} style="--fc:${esc(col || "var(--sub)")}">
         <span class="fi"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
         <span class="fn"><b>${esc(shortName(h, id, dname))}</b><small>${esc(fstate(h, st))}</small></span>${id === sel ? miIcon("close") : ""}</button>`; }).join("")}</div>`;
     return `<div class="mi-flist">${list.map((id) => `<button class="mi-frow${id === sel ? " on" : ""}" data-ent="${esc(id)}"${toggle ? ` aria-pressed="${id === sel}"` : ""}><span class="ei"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
