@@ -1,5 +1,5 @@
-// Home Summaries 0.7.50 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.50";
+// Home Summaries 0.7.51 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.51";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -311,7 +311,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 // The main entity a person picked for a device (device settings > Entities). Home Assistant has no place for it, so it is
 // kept in their user data on the server ("home-summaries"), and every card puts it first. Cards redraw on "hsc-prefs".
-const HSC_PREFS = { main: {}, size: {}, loaded: false, loading: false };  // size: device id -> "wide" | "normal"
+const HSC_PREFS = { main: {}, size: {}, loaded: false, loading: false };  // size: device id -> "narrow" | "normal" | "wide"
 function hscPrefsLoad(hass) {
   if (HSC_PREFS.loaded || HSC_PREFS.loading || !hass || !hass.callWS) return;
   HSC_PREFS.loading = true;
@@ -334,10 +334,11 @@ function hscMain(hass, key) {
 // a device card two columns wide: as the person set it, or on its own for a camera (its picture needs the room)
 function hscWide(hass, key, mainId) {
   hscPrefsLoad(hass);
-  const v = HSC_PREFS.size[key]; if (v) return v === "wide";
+  const v = HSC_PREFS.size[key]; if (v) return v === "wide";  // narrow and normal say no
   if (!hass.devices || !hass.devices[key]) return false;
   return Object.values(hass.entities).some((e) => e.device_id === key && !e.hidden && e.entity_id.startsWith("camera.") && hass.states[e.entity_id] && hass.states[e.entity_id].state !== "unavailable");
 }
+function hscSize(hass, key) { const v = HSC_PREFS.size[key]; return v === "narrow" ? "narrow" : hscWide(hass, key) ? "wide" : "normal"; }
 // sts sorted by rank: the picked main entity moves to the front
 function hscPickFirst(hass, key, sts) {
   const m = hscMain(hass, key); if (!m) return;
@@ -1558,11 +1559,12 @@ class AreaDeviceGrid extends HTMLElement {
         h2 .kl ha-icon { color: var(--secondary-text-color); }
         h2 .kl:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
-        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
-        .grid > .dcard2.wide { grid-column: span 2; }
-        @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-        @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        /* half-column tracks: a card spans two, a wide one four, a narrow one one */
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
+        .grid > * { grid-column: span 2; } .grid > .dcard2.wide { grid-column: span 4; } .grid > .dcard2.narrow { grid-column: span 1; }
+        @container (min-width: 600px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
         .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px; min-height:56px; min-width:0;
                 border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #fff));
                 border: 1px solid var(--divider-color, #e0e0e0); }
@@ -2145,7 +2147,7 @@ function deviceModel(hass, key, primaryId) {
     .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
   const pshort = shortName(hass, primaryId, dname);
   const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
-  return { key, wide: hscWide(hass, key, primaryId), upd: hscUpdates(hass, key).length, cm: JSON.stringify(devCorner(hass, key, primaryId)), ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+  return { key, wide: hscSize(hass, key), upd: hscUpdates(hass, key).length, cm: JSON.stringify(devCorner(hass, key, primaryId)), ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
            raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
            off: p.state === "unavailable" };
 }
@@ -2190,13 +2192,16 @@ function makeControl(host, st, big) {
 }
 const DEVICE_CSS = `
   :host { font-family: ${HSC_FONT}; }
-  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
-  /* a wide card takes two columns; the others fill in around it */
-  .dcard2.wide { grid-column: span 2; }
-  .rows2 > .dcard2.wide { grid-column:auto; }
-  @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  /* half-column tracks: a card spans two, a wide one four, a narrow one one; the others fill in around them */
+  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
+  .dgrid > * { grid-column: span 2; } .dgrid > .dcard2.wide { grid-column: span 4; } .dgrid > .dcard2.narrow { grid-column: span 1; }
+  .rows2 > .dcard2, .rows2 > .dcard2.wide, .rows2 > .dcard2.narrow { grid-column:auto; }
+  /* narrow: the drawing and the name; the rest is in its sheet */
+  .dcard2.narrow { padding:14px 12px; } .dcard2.narrow .ds, .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
+  .dcard2.narrow .dn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
   @container (max-width: 519px) {
     .dgrid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: 86%;
                    overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
@@ -2497,7 +2502,7 @@ window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h
 function buildDeviceCard(host, m, opts = {}) {
   const hass = host._hass;
   const c = document.createElement("div");
-  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide ? " wide" : "");
+  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : "");
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
@@ -2579,9 +2584,10 @@ function buildDeviceCard(host, m, opts = {}) {
     const img = bg.querySelector("img"); img.decoding = "async";
     const fitFor = (w, h) => { const r = w / h, cr = (c.offsetWidth || 240) / (c.offsetHeight || 132); return Math.abs(r - cr) / cr > 0.22; };
     const mode = (fit) => { c.classList.toggle("fit", fit); bg.classList.toggle("fit", fit); };
-    mode(pic.kind === "media");  // a guess until the picture is in: covers are square
+    const narrow = c.classList.contains("narrow");  // a narrow card has no room beside a picture: it always fills
+    mode(pic.kind === "media" && !narrow);  // a guess until the picture is in: covers are square
     img.onload = () => {
-      const fit = pic.kind === "media" && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
+      const fit = pic.kind === "media" && !narrow && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
       if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132)) + "px");
       bg.classList.remove("loading");
     };
@@ -2769,10 +2775,10 @@ class FavoriteDevicesCard extends HTMLElement {
         .s { font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .empty { color: var(--secondary-text-color); padding:4px; font-size:14px; }
         /* Favorites wrap instead of scrolling: 2 per row on phones, capped, with Show all */
-        .dgrid.fav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        @container (min-width: 600px) { .dgrid.fav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-        @container (min-width: 860px) { .dgrid.fav { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-        @container (min-width: 1150px) { .dgrid.fav { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .dgrid.fav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        @container (min-width: 600px) { .dgrid.fav { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .dgrid.fav { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .dgrid.fav { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
         .dgrid.fav:not(.all) > :nth-child(n+${capM + 1}) { display:none; }
         @container (min-width: 600px) { .dgrid.fav:not(.all) > :nth-child(n+${capM + 1}) { display:flex; } .dgrid.fav:not(.all) > :nth-child(n+${capD + 1}) { display:none; } }
         .showall { all:unset; box-sizing:border-box; cursor:pointer; display:none; margin:10px auto 0; padding:8px 16px; border-radius:18px; font-size:14px; font-weight:500;
@@ -3026,7 +3032,7 @@ const MI_CSS = `
   .ds-list.ds-fields { overflow:visible; }
   .mi-form .ds-size { cursor:default; flex-wrap:wrap; }
   .mi-form .ds-f > .ds-seg { flex:none; display:flex; gap:2px; padding:3px; border-radius:12px; background: var(--well); }
-  .ds-seg button { min-width:58px; height:30px; padding:0 10px; border-radius:9px; font-size:13px; font-weight:600; color: var(--sub); }
+  .ds-seg button { display:grid; place-items:center; min-width:44px; height:30px; padding:0 8px; border-radius:9px; font-size:13px; font-weight:600; color: var(--sub); }
   .ds-seg button[aria-checked=true] { background: var(--card); color: var(--txt); box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .mi-form .ds-f { box-sizing:border-box; margin:0; position:relative; display:flex !important; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 10px 8px 14px; text-align:left; color: var(--sub); cursor:pointer; --mdc-icon-size:20px; }
   .ds-f > span { flex:1; min-width:0; display:grid; gap:2px; }
@@ -3136,10 +3142,11 @@ const MI_CSS = `
   .mi-body[data-fold] { padding-bottom:56px; -webkit-mask-image:linear-gradient(#000 calc(100% - 64px), transparent); mask-image:linear-gradient(#000 calc(100% - 64px), transparent); }
   .mi-frow[aria-pressed=true] { background: color-mix(in srgb, var(--state) 14%, transparent); } .mi-frow[aria-pressed=true] > ha-icon { color: var(--txt); }
   /* away from the main feature: the way back, in the accent colour, right above the other features */
-  .mi-mainb { flex:none; align-self:stretch; display:flex !important; align-items:center; gap:10px; height:48px; padding:0 16px 0 12px; border-radius:16px; font-size:14px;
-              background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); --mdc-icon-size:20px; }
-  .mi-mainb span { flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mi-mainb b { font-weight:600; }
-  .mi-mainb small { font-size:13px; opacity:.85; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  /* back to the main feature: the sheet's handle, bent down, over a quiet word */
+  .mi-mainb { flex:none; align-self:center; display:flex !important; flex-direction:column; align-items:center; gap:2px; padding:6px 18px 4px; border-radius:14px;
+              font-size:13px; font-weight:600; color: var(--primary-color, #03a9f4); }
+  .mi-mainb svg { color: color-mix(in srgb, var(--primary-color, #03a9f4) 70%, transparent); transition: transform .2s; }
+  .mi-mainb:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 8%, transparent); } .mi-mainb:hover svg { transform: translateY(1px); }
   .mi-mainb[hidden] { display:none !important; }
   .mi-mainb:hover { filter:brightness(1.06); }
   .mi-backp { background: var(--primary-color, #03a9f4) !important; border-color:transparent !important; } .mi-backp b, .mi-backp > ha-icon { color: var(--text-primary-color, #fff) !important; }
@@ -3236,6 +3243,13 @@ const MI_CSS = `
 
 const HSC_CONTROLLABLE = new Set(["light", "switch", "fan", "cover", "lock", "media_player", "climate", "button", "input_boolean", "input_button", "input_number", "input_select", "input_text",
   "input_datetime", "number", "select", "text", "date", "time", "datetime", "siren", "vacuum", "lawn_mower", "valve", "humidifier", "water_heater", "alarm_control_panel", "scene", "script", "automation", "remote", "update", "camera", "assist_satellite"]);
+// the card sizes, drawn small: a cell of the grid, one card in it
+const SIZE_ICON = {
+  auto: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><path d="M4 12 8 4l4 8M5.5 9h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="15" y="4" width="10" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2"/></svg>`,
+  narrow: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="10" y="2" width="8" height="12" rx="2.5" fill="currentColor"/></svg>`,
+  normal: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="6" y="2" width="16" height="12" rx="3" fill="currentColor"/></svg>`,
+  wide: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="1" y="2" width="26" height="12" rx="3" fill="currentColor"/></svg>`,
+};
 function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
@@ -3556,8 +3570,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-label="Labels: add or remove" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
           ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? `<span class="ds-plus" aria-hidden="true">${miIcon("plus")}</span>` : ""}</button>
           ${labOpen ? `<div class="es-menu ds-ldrop" role="menu" aria-label="Labels">${labels.length ? labels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<button role="menuitemcheckbox" aria-checked="${mine.includes(l.label_id)}" data-act="dlabel-tog:${esc(l.label_id)}" style="--lc:${esc(lc(l.color))}"><i></i><span>${esc(l.name)}</span>${mine.includes(l.label_id) ? miIcon("check") : ""}</button>`).join("") : `<small class="mi-hm-t">No labels yet. Make them in Settings › Areas, labels & zones.</small>`}</div>` : ""}</div>
-        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic${hscWide(h, key, primaryId) ? " (wide)" : ""}`, normal: "Normal", wide: "Wide" }[HSC_PREFS.size[key] || "auto"]}</b></span>
-          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Auto"], ["normal", "Normal"], ["wide", "Wide"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}">${l}</button>`).join("")}</span></div>
+        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic (${hscSize(h, key)})`, narrow: "Narrow", normal: "Normal", wide: "Wide" }[HSC_PREFS.size[key] || "auto"]}</b></span>
+          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Automatic"], ["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}" aria-label="${l}" title="${l}">${SIZE_ICON[v]}</button>`).join("")}</span></div>
       </div>
 `;
     // what can grow gets its own view: device info, entities, and each kind of relationship, as one row each with a count
@@ -3670,7 +3684,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
-  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb:not([hidden])") ? 258 : 190)) + "px";
+  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb:not([hidden])") ? 238 : 190)) + "px";
   // a feature you can work (a switch, a light, a number) has its icon on a tinted disc; a reading has the bare icon
   function featureList(list, dname, toggle) {
     const h = hass();
@@ -3698,7 +3712,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", hscSize(h, key), confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -3725,7 +3739,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       html = `<div class="mi-upd">${miIcon("arrow-up-bold")}<span><b>${busy ? "Installing update" : "Update available"}</b><small>${esc([ua.title, ua.latest_version ? `${ua.installed_version || "?"} → ${ua.latest_version}` : ""].filter(Boolean).join(" · "))}${ups.length > 1 ? ` · and ${ups.length - 1} more` : ""}</small></span>
         ${ua.release_url ? `<a class="mi-ib" href="${esc(ua.release_url)}" target="_blank" rel="noreferrer" aria-label="Release notes" title="Release notes">${miIcon("open-in-new")}</a>` : ""}
         ${admin ? `<button class="mi-btn t" data-act="upd-install:${esc(u.entity_id)}"${busy ? " disabled" : ""}>${busy ? "Installing…" : "Install"}</button>` : ""}</div>${html}`; }
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `<button class="mi-mainb" data-act="pick-main"${sel !== primaryId ? "" : " hidden"}>${miIcon("arrow-left")}<span>Back to <b>${esc(shortName(h, primaryId, dname))}</b></span><small>${esc(fstate(h, p))}</small></button><p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
+    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `<button class="mi-mainb" data-act="pick-main"${sel !== primaryId ? "" : " hidden"} title="Back to ${esc(shortName(h, primaryId, dname))}" aria-label="Back to ${esc(shortName(h, primaryId, dname))}"><svg viewBox="0 0 40 10" width="40" height="10" aria-hidden="true"><path d="M3 2.5 20 7.5 37 2.5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back</span></button><p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
@@ -4317,7 +4331,7 @@ const KD_CSS = `
   @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } .kd-sheet .mi-head { padding-top:22px !important; } .kd-foot { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .kd-sheet > .mi-head, .kd-foot { flex:none; }
   .kd-body { flex:1 1 auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
-  .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-flow: row dense; }
+  .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(89px, 1fr)); grid-auto-flow: row dense; }
   .kd-body .dcard2 { --ha-card-background: var(--card); }
   .kd-area { display:flex; margin:16px 0 8px; }
   .kd-area:first-child { margin-top:8px; }

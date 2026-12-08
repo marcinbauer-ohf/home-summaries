@@ -88,10 +88,10 @@ class FavoriteDevicesCard extends HTMLElement {
         .s { font-size:12px; line-height:16px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .empty { color: var(--secondary-text-color); padding:4px; font-size:14px; }
         /* Favorites wrap instead of scrolling: 2 per row on phones, capped, with Show all */
-        .dgrid.fav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        @container (min-width: 600px) { .dgrid.fav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-        @container (min-width: 860px) { .dgrid.fav { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-        @container (min-width: 1150px) { .dgrid.fav { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .dgrid.fav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        @container (min-width: 600px) { .dgrid.fav { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .dgrid.fav { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .dgrid.fav { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
         .dgrid.fav:not(.all) > :nth-child(n+${capM + 1}) { display:none; }
         @container (min-width: 600px) { .dgrid.fav:not(.all) > :nth-child(n+${capM + 1}) { display:flex; } .dgrid.fav:not(.all) > :nth-child(n+${capD + 1}) { display:none; } }
         .showall { all:unset; box-sizing:border-box; cursor:pointer; display:none; margin:10px auto 0; padding:8px 16px; border-radius:18px; font-size:14px; font-weight:500;

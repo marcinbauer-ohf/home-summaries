@@ -173,7 +173,7 @@ function deviceModel(hass, key, primaryId) {
     .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
   const pshort = shortName(hass, primaryId, dname);
   const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
-  return { key, wide: hscWide(hass, key, primaryId), upd: hscUpdates(hass, key).length, cm: JSON.stringify(devCorner(hass, key, primaryId)), ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+  return { key, wide: hscSize(hass, key), upd: hscUpdates(hass, key).length, cm: JSON.stringify(devCorner(hass, key, primaryId)), ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
            raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
            off: p.state === "unavailable" };
 }
@@ -218,13 +218,16 @@ function makeControl(host, st, big) {
 }
 const DEVICE_CSS = `
   :host { font-family: ${HSC_FONT}; }
-  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
-  /* a wide card takes two columns; the others fill in around it */
-  .dcard2.wide { grid-column: span 2; }
-  .rows2 > .dcard2.wide { grid-column:auto; }
-  @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  /* half-column tracks: a card spans two, a wide one four, a narrow one one; the others fill in around them */
+  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
+  .dgrid > * { grid-column: span 2; } .dgrid > .dcard2.wide { grid-column: span 4; } .dgrid > .dcard2.narrow { grid-column: span 1; }
+  .rows2 > .dcard2, .rows2 > .dcard2.wide, .rows2 > .dcard2.narrow { grid-column:auto; }
+  /* narrow: the drawing and the name; the rest is in its sheet */
+  .dcard2.narrow { padding:14px 12px; } .dcard2.narrow .ds, .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
+  .dcard2.narrow .dn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
   @container (max-width: 519px) {
     .dgrid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: 86%;
                    overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
@@ -525,7 +528,7 @@ window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h
 function buildDeviceCard(host, m, opts = {}) {
   const hass = host._hass;
   const c = document.createElement("div");
-  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide ? " wide" : "");
+  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : "");
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
@@ -607,9 +610,10 @@ function buildDeviceCard(host, m, opts = {}) {
     const img = bg.querySelector("img"); img.decoding = "async";
     const fitFor = (w, h) => { const r = w / h, cr = (c.offsetWidth || 240) / (c.offsetHeight || 132); return Math.abs(r - cr) / cr > 0.22; };
     const mode = (fit) => { c.classList.toggle("fit", fit); bg.classList.toggle("fit", fit); };
-    mode(pic.kind === "media");  // a guess until the picture is in: covers are square
+    const narrow = c.classList.contains("narrow");  // a narrow card has no room beside a picture: it always fills
+    mode(pic.kind === "media" && !narrow);  // a guess until the picture is in: covers are square
     img.onload = () => {
-      const fit = pic.kind === "media" && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
+      const fit = pic.kind === "media" && !narrow && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
       if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132)) + "px");
       bg.classList.remove("loading");
     };

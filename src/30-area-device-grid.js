@@ -76,11 +76,12 @@ class AreaDeviceGrid extends HTMLElement {
         h2 .kl ha-icon { color: var(--secondary-text-color); }
         h2 .kl:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
-        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
-        .grid > .dcard2.wide { grid-column: span 2; }
-        @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-        @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        /* half-column tracks: a card spans two, a wide one four, a narrow one one */
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
+        .grid > * { grid-column: span 2; } .grid > .dcard2.wide { grid-column: span 4; } .grid > .dcard2.narrow { grid-column: span 1; }
+        @container (min-width: 600px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+        @container (min-width: 860px) { .grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+        @container (min-width: 1150px) { .grid { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
         .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px; min-height:56px; min-width:0;
                 border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #fff));
                 border: 1px solid var(--divider-color, #e0e0e0); }
