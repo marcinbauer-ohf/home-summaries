@@ -1,5 +1,5 @@
-// Home Summaries 0.7.37 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.37";
+// Home Summaries 0.7.38 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.38";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -411,7 +411,7 @@ const HSC_HEADER_CSS = `
   :host { --ha-section-grid-row-gap:12px; --ha-section-grid-column-gap:12px; }  /* 12 between the cards of a section, as in the cards' own grids */
   div:not(.edit-mode) > .header { display:none !important; }
   div:not(.edit-mode) > hui-view-container:not(.has-tab-bar) { padding-top: calc(var(--safe-area-inset-top, 0px) + var(--view-container-padding-top, 0px)) !important; }
-  @media (max-width:870px) { div:not(.edit-mode) > hui-view-container { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px) !important; } }`;
+  @media (max-width:870px) { div:not(.edit-mode) > hui-view-container { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 80px) !important; } }`;
 function hscHuiRoot(el) {
   let n = el;
   for (let i = 0; i < 40 && n; i++) {
@@ -467,10 +467,12 @@ const HSC_BAR_CSS = `
   .fab { display:grid; place-items:center; width:48px; height:48px; border-radius:50%; --mdc-icon-size:24px; }
   .fab:active { transform: scale(.94); }
   /* the pill; open, it grows tall and its glass thickens */
-  .pill { position:relative; display:flex; flex-direction:column; padding:0 8px 8px; border-radius:30px; overflow:hidden; transition: background-color .42s; }
+  .pill { position:relative; display:flex; flex-direction:column; padding:0 6px 5px; border-radius:26px; overflow:hidden; transition: background-color .42s; }
   :host([open]) .pill { background: color-mix(in srgb, var(--card-background-color, #fff) 92%, transparent); }
-  .grab { display:grid; place-items:center; width:128px; height:22px; margin:0 auto -2px; touch-action:none; }
-  .grab::before { content:""; width:32px; height:4px; border-radius:2px; background: color-mix(in srgb, var(--t) 22%, transparent); }
+  /* the handle: a thin band on the top edge, its hit area taller than it looks */
+  .grab { position:relative; display:grid; place-items:center; width:128px; height:9px; margin:0 auto; touch-action:none; }
+  .grab::after { content:""; position:absolute; left:0; right:0; top:-8px; bottom:-6px; }
+  .grab::before { content:""; width:28px; height:3px; margin-top:2px; border-radius:2px; background: color-mix(in srgb, var(--t) 22%, transparent); }
   .sheet { height:0; overflow:hidden; opacity:0; transition: height .42s cubic-bezier(.22,1,.36,1), opacity .3s; }
   :host([open]) .sheet { height: var(--sh); opacity:1; }
   .surface { height: var(--sh); display:flex; flex-direction:column; min-height:0; }
@@ -502,12 +504,12 @@ const HSC_BAR_CSS = `
   .empty { padding:28px 12px; text-align:center; color: var(--s); font-size:15px; } .empty ha-icon { display:block; margin:0 auto 8px; --mdc-icon-size:36px; }
   .link { display:block; margin:6px auto 0; padding:8px 14px; border-radius:14px; font-size:14px; font-weight:600; color: var(--acc); }
   /* the tabs: icons only, evenly spread */
-  .tabs { display:flex; height:44px; touch-action:none; }
-  .tab { position:relative; flex:1; display:grid; place-items:center; border-radius:22px; color: var(--s); --mdc-icon-size:24px; transition: color .2s, background-color .2s; }
+  .tabs { display:flex; height:40px; touch-action:none; }
+  .tab { position:relative; flex:1; display:grid; place-items:center; border-radius:20px; color: var(--s); --mdc-icon-size:24px; transition: color .2s, background-color .2s; }
   .tab[aria-current=page], .tab[aria-expanded=true] { color: var(--acc); }
   .tab[aria-expanded=true] { background: color-mix(in srgb, var(--acc) 12%, transparent); }
   .tab:active { transform: scale(.94); }
-  .tab .badge { position:absolute; top:4px; left:calc(50% + 6px); min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; border-radius:9px; display:grid; place-items:center;
+  .tab .badge { position:absolute; top:1px; left:calc(50% + 6px); min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; border-radius:9px; display:grid; place-items:center;
                 font-size:11px; font-weight:700; background: var(--error-color, #ff3b30); color:#fff; }
   /* you, as the last tab */
   .me { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; letter-spacing:.02em; background-size:cover; background-position:center;
@@ -4170,7 +4172,7 @@ window.customIcons.hais = {
   getIconList: async () => { const s = await haiStroked(); return Object.keys(s).map((name) => ({ name })); },
 };
 const HAI_SCOPE = new Set(["home-summary-card", "area-summary-card", "area-summary-grid", "area-device-grid",
-  "favorite-devices-card", "discovered-devices-card", "hsc-dialog-root", "hsc-kind-root", "kind-device-grid"]);
+  "favorite-devices-card", "discovered-devices-card", "hsc-dialog-root", "hsc-kind-root", "kind-device-grid", "hsc-tabbar"]);
 function haiInScope(el) {
   let n = el;
   for (let i = 0; i < 8 && n; i++) {
