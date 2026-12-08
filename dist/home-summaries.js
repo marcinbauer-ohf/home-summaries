@@ -1,4 +1,5 @@
-// Home Summaries 0.6.0 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+// Home Summaries 0.6.1 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.6.1";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -390,6 +391,93 @@ const D01_CSS = `
   :host([d01~="tiles"]) .dcard { border-radius: var(--ha-tile-border-radius-tall, 28px); padding:16px; border-color: transparent; }
 `;
 
+// ---- src/03-chrome.js
+// ---------------------------------------------------------------------------
+// The page around the cards.
+//
+// The top bar: a card with hide_header hides Home Assistant's bar on its dashboard (not in edit mode, not on a phone,
+// where the bar holds the menu). Every card asking for it keeps it hidden; it comes back when the last one leaves the page.
+// The version: when the dashboard resource points to a newer build than this page runs, a pill at the top says so.
+
+const HSC_HEADER = new Set();
+let hscHeaderRoot = null, hscHeaderT = 0;
+const HSC_HEADER_CSS = `
+  div:not(.edit-mode):not(.narrow) > .header { display:none !important; }
+  div:not(.edit-mode):not(.narrow) > hui-view-container:not(.has-tab-bar) { padding-top: calc(var(--safe-area-inset-top, 0px) + var(--view-container-padding-top, 0px)) !important; }`;
+function hscHuiRoot(el) {
+  let n = el;
+  for (let i = 0; i < 40 && n; i++) {
+    if (n.tagName === "HUI-ROOT") return n;
+    n = n.parentNode || (n.getRootNode && n.getRootNode().host) || null;
+    if (n && n.nodeType === 11) n = n.host;
+  }
+  return null;
+}
+function hscHeader(el, hide) {
+  if (hide && HSC_HEADER.has(el) && hscHeaderRoot && hscHeaderRoot.isConnected) return;  // already hidden
+  if (hide) HSC_HEADER.add(el); else HSC_HEADER.delete(el);
+  clearTimeout(hscHeaderT);
+  // a short wait: going to another view of the same dashboard swaps the cards, and the bar should not flash in between
+  hscHeaderT = setTimeout(() => {
+    const want = [...HSC_HEADER].find((c) => c.isConnected);
+    const root = want && hscHuiRoot(want);
+    if (hscHeaderRoot && hscHeaderRoot !== root) { const s = hscHeaderRoot.shadowRoot && hscHeaderRoot.shadowRoot.getElementById("hsc-hide-header"); if (s) s.remove(); hscHeaderRoot = null; }
+    if (root && root.shadowRoot && !root.shadowRoot.getElementById("hsc-hide-header")) {
+      const s = document.createElement("style"); s.id = "hsc-hide-header"; s.textContent = HSC_HEADER_CSS; root.shadowRoot.appendChild(s);
+    }
+    if (root) hscHeaderRoot = root;
+  }, hide ? 0 : 400);
+}
+
+const HSC_UPD = { started: false, url: "", latest: "", dismissed: "" };
+const hscNewer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+async function hscUpdCheck(hass) {
+  try {
+    const res = await hass.callWS({ type: "lovelace/resources" });
+    const r = (res || []).find((x) => /home-summaries(\.js)?(\?|$)/.test(x.url.split("#")[0]) || /home-summaries/.test(x.url));
+    if (!r) return;
+    if (r.url !== HSC_UPD.url) {
+      HSC_UPD.url = r.url;
+      const head = (await (await fetch(r.url, { cache: "no-store" })).text()).slice(0, 200);
+      const m = head.match(/Home Summaries (\d+\.\d+\.\d+)/);
+      HSC_UPD.latest = m ? m[1] : "";
+    }
+    hscUpdPill();
+  } catch (e) { /* offline or not allowed: say nothing */ }
+}
+function hscUpdStart(hass) {
+  if (HSC_UPD.started || !hass || !hass.callWS) return;
+  HSC_UPD.started = true;
+  const run = () => hscUpdCheck(window.__hscHass || hass);
+  setTimeout(run, 4000);
+  setInterval(run, 10 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") run(); });
+}
+function hscUpdPill() {
+  const old = document.getElementById("hsc-update");
+  const show = HSC_UPD.latest && hscNewer(HSC_UPD.latest, HSC_VERSION) && HSC_UPD.dismissed !== HSC_UPD.latest;
+  if (!show) { if (old) old.remove(); return; }
+  if (old) return;
+  const el = document.createElement("div"); el.id = "hsc-update";
+  const sh = el.attachShadow({ mode: "open" });
+  sh.innerHTML = `<style>
+      :host { position:fixed; top:calc(12px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%); z-index:9; font-family: var(--ha-font-family-body, Roboto, sans-serif); }
+      .p { display:flex; align-items:center; gap:4px; padding:6px 6px 6px 16px; border-radius:999px; background: var(--primary-text-color, #212121); color: var(--card-background-color, #fff);
+           box-shadow:0 8px 24px rgba(0,0,0,.25); font-size:13px; line-height:18px; white-space:nowrap; animation: in .3s cubic-bezier(.2,.8,.2,1); }
+      @keyframes in { from { transform: translateY(-16px); opacity:0 } }
+      @media (prefers-reduced-motion: reduce) { .p { animation:none } }
+      button { all:unset; cursor:pointer; padding:6px 12px; border-radius:999px; font-weight:600; }
+      button.go { background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); margin-left:8px; }
+      button.x { padding:6px 8px; opacity:.7; }
+      button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+    </style>
+    <div class="p" role="status"><span></span><button class="go">Reload</button><button class="x" aria-label="Not now" title="Not now">&#x2715;</button></div>`;
+  sh.querySelector("span").textContent = `Home Summaries ${HSC_UPD.latest} is out (this page runs ${HSC_VERSION})`;
+  sh.querySelector(".go").addEventListener("click", () => location.reload());
+  sh.querySelector(".x").addEventListener("click", () => { HSC_UPD.dismissed = HSC_UPD.latest; el.remove(); });
+  document.body.appendChild(el);
+}
+
 // ---- src/10-home-summary-card.js
 const BASE_CSS = `
   :host { display:block; height:100%; font-family: ${HSC_FONT}; }
@@ -403,9 +491,12 @@ ${D01_CSS}`;
 class HomeSummaryCard extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._sig = null; if (this._config.navigation_base) HSC_NAV = this._config.navigation_base; }
   static getStubConfig() { return { title: "Home" }; }
+  disconnectedCallback() { hscHeader(this, false); }
   getCardSize() { return 3; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
   set hass(hass) {
+    window.__hscHass = hass; hscUpdStart(hass);
+    if (this._config.hide_header) hscHeader(this, true);
     this._hass = hass;
     const m = this._model(hass);
     const sig = JSON.stringify(m);
@@ -1402,8 +1493,9 @@ const SHORTCUT_CSS = `
   .dglyph.lg { --mdc-icon-size:40px; align-self:flex-start; opacity:.8; }
   .dart { align-self:flex-start; line-height:0; }
   .dtop2 { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; min-width:0; }
-  .darea { display:flex; align-items:center; gap:4px; min-width:0; max-width:60%; padding:4px 8px; border-radius:999px;
-           font-size:12px; line-height:16px; color: var(--secondary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); --mdc-icon-size:14px; }
+  /* the area of a favorite: a quiet line over its name (not a pill, which reads as a link to the area) */
+  .darea { display:flex; min-width:0; font-size:12px; line-height:16px; color: var(--secondary-text-color); }
+  .dcard2.witharea { height:140px; }
   .darea span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
@@ -1501,7 +1593,8 @@ function buildDeviceCard(host, m, opts = {}) {
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
   const showArea = opts.showArea && m.area;
-  c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon>${showArea ? `<div class="darea"><span></span></div>` : ""}</div><div class="dbot"><div class="dt"><div class="dn"></div><div class="ds"></div></div></div>`;
+  c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon></div><div class="dbot"><div class="dt">${showArea ? `<div class="darea"><span></span></div>` : ""}<div class="dn"></div><div class="ds"></div></div></div>`;
+  if (showArea) c.classList.add("witharea");
   const artSvg = devArt(hass, m.key, m.id, 48);
   if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
@@ -1952,7 +2045,12 @@ const MI_CSS = `
   .ds-confirm { display:grid; gap:10px; padding:14px; border-radius:16px; background: color-mix(in srgb, #db4437 10%, transparent); font-size:14px; }
   .ds-confirm div { display:flex; gap:8px; justify-content:flex-end; }
   .ds-confirm .mi-btn { height:40px; border-radius:12px; }
-  .ds-confirm .mi-btn.warn { background:#db4437; color:#fff; }
+  .ds-confirm .mi-btn.warn { background: var(--error-color, #db4437); color:#fff; }
+  /* the one thing in Settings that takes a device away: red, last, and asks first */
+  .ds-danger { display:flex !important; align-items:center; justify-content:center; gap:8px; height:48px; margin-top:4px; border-radius:16px; font-size:14px; font-weight:600;
+               color: var(--error-color, #db4437); background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent); --mdc-icon-size:20px; }
+  .ds-danger:hover { background: color-mix(in srgb, var(--error-color, #db4437) 16%, transparent); }
+  .ds-danger:focus-visible { outline:2px solid var(--error-color, #db4437); outline-offset:2px; }
   /* the views of the picked entity: control or reading, history, settings */
   .mi-tabs { display:flex; gap:4px; padding:8px 12px 12px; }
   .mi-tabs button { flex:1; display:flex !important; flex-direction:column; align-items:center; gap:2px; padding:6px 0; border-radius:14px; font-size:12px; font-weight:600;
@@ -2189,9 +2287,7 @@ function openDeviceDialog(host, key, primaryId) {
       <label>Area<select data-darea${dis}><option value="">No area</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === dev.area_id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
       <label>Labels<div class="ds-labels">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}${admin ? `<button data-act="dlabel-rm:${esc(lid)}" aria-label="Remove ${esc(l.name)}">${miIcon("close")}</button>` : ""}</span>`; }).join("")}
         ${admin && labels.some((l) => !mine.includes(l.label_id)) ? `<select data-dlabel aria-label="Add a label"><option value="">+ Add label</option>${labels.filter((l) => !mine.includes(l.label_id)).sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<option value="${esc(l.label_id)}">${esc(l.name)}</option>`).join("")}</select>` : mine.length ? "" : `<small style="font-size:14px">None</small>`}</div></label>
-      ${confirmOff ? `<div class="ds-confirm"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
-          <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
-        : `<div class="row"><span style="flex:none">${miIcon("power")}</span><span>Enabled<small>A disabled device's entities stop working</small></span><button class="ds-sw" role="switch" aria-checked="true" aria-label="Enabled" data-act="ddisable"${dis}></button></div>`}`;
+`;
     // the entities: one row, to their own view
     const vis = devEntities(h, key), cnt = regs ? regs.length : vis.length;
     const parts = regs ? [[1, "main"], [vis.length - 1, "shown"], [regs.filter((r) => !r.disabled_by && r.hidden_by).length, "hidden"], [regs.filter((r) => r.disabled_by).length, "disabled"]]
@@ -2220,6 +2316,9 @@ function openDeviceDialog(host, key, primaryId) {
       ${url ? `<button class="ds-go" data-act="visit">${miIcon("open-in-new")}<span>Visit device<small>${esc(url.replace(/^homeassistant:\/\//, "").replace(/^https?:\/\//, ""))}</small></span></button>` : ""}
       ${dinfo.diag ? `<button class="ds-go" data-act="diag">${miIcon("download")}<span>Download diagnostics<small>For an issue report</small></span></button>` : ""}
       <button class="ds-go" data-act="dsettings">${miIcon("cog-outline")}<span>Device page<small>Logbook, reconfigure, delete</small></span>${miIcon("chevron-right")}</button></div>
+    ${!admin ? "" : confirmOff ? `<div class="ds-confirm" role="alertdialog" aria-label="Disable this device?"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
+        <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
+      : `<button class="ds-danger" data-act="ddisable">${miIcon("power")}Disable device</button>`}
     </div>`;
     return out;
   }
@@ -2362,7 +2461,7 @@ function openDeviceDialog(host, key, primaryId) {
     if (name.startsWith("sub:")) { sub = name.slice(4); if (sub) loadRegs(true); lastSig = ""; return render(true); }
     const upd = (data) => h.callWS({ type: "config/device_registry/update", device_id: key, ...data }).catch((err) => console.warn("home-summaries: device update failed", err));
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
-    if (name === "ddisable") { confirmOff = true; lastSig = ""; return render(); }
+    if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
     if (name === "ddisable-no") { confirmOff = false; lastSig = ""; return render(); }
     if (name === "ddisable-yes") { confirmOff = false; return upd({ disabled_by: "user" }); }
     if (name === "via") {
@@ -2898,9 +2997,11 @@ class KindDeviceGrid extends HTMLElement {
     this._onLoc = () => { this._sig = null; if (this._hass) this.hass = this._hass; };
     window.addEventListener("location-changed", this._onLoc); window.addEventListener("popstate", this._onLoc);
   }
-  disconnectedCallback() { window.removeEventListener("location-changed", this._onLoc); window.removeEventListener("popstate", this._onLoc); }
+  disconnectedCallback() { window.removeEventListener("location-changed", this._onLoc); window.removeEventListener("popstate", this._onLoc); hscHeader(this, false); }
   set hass(hass) {
     this._hass = hass;
+    window.__hscHass = hass; hscUpdStart(hass);
+    if (this._config.hide_header) hscHeader(this, true);
     const q = new URLSearchParams(location.search), kind = q.get("kind") || "", from = q.get("from") || "", only = q.get("area") || "";
     const devs = hscDevices(hass).filter((v) => v.group === kind && (!only || v.area === only));
     const sig = JSON.stringify([kind, from, only, devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action]))]);

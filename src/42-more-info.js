@@ -216,7 +216,12 @@ const MI_CSS = `
   .ds-confirm { display:grid; gap:10px; padding:14px; border-radius:16px; background: color-mix(in srgb, #db4437 10%, transparent); font-size:14px; }
   .ds-confirm div { display:flex; gap:8px; justify-content:flex-end; }
   .ds-confirm .mi-btn { height:40px; border-radius:12px; }
-  .ds-confirm .mi-btn.warn { background:#db4437; color:#fff; }
+  .ds-confirm .mi-btn.warn { background: var(--error-color, #db4437); color:#fff; }
+  /* the one thing in Settings that takes a device away: red, last, and asks first */
+  .ds-danger { display:flex !important; align-items:center; justify-content:center; gap:8px; height:48px; margin-top:4px; border-radius:16px; font-size:14px; font-weight:600;
+               color: var(--error-color, #db4437); background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent); --mdc-icon-size:20px; }
+  .ds-danger:hover { background: color-mix(in srgb, var(--error-color, #db4437) 16%, transparent); }
+  .ds-danger:focus-visible { outline:2px solid var(--error-color, #db4437); outline-offset:2px; }
   /* the views of the picked entity: control or reading, history, settings */
   .mi-tabs { display:flex; gap:4px; padding:8px 12px 12px; }
   .mi-tabs button { flex:1; display:flex !important; flex-direction:column; align-items:center; gap:2px; padding:6px 0; border-radius:14px; font-size:12px; font-weight:600;
@@ -453,9 +458,7 @@ function openDeviceDialog(host, key, primaryId) {
       <label>Area<select data-darea${dis}><option value="">No area</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === dev.area_id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
       <label>Labels<div class="ds-labels">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}${admin ? `<button data-act="dlabel-rm:${esc(lid)}" aria-label="Remove ${esc(l.name)}">${miIcon("close")}</button>` : ""}</span>`; }).join("")}
         ${admin && labels.some((l) => !mine.includes(l.label_id)) ? `<select data-dlabel aria-label="Add a label"><option value="">+ Add label</option>${labels.filter((l) => !mine.includes(l.label_id)).sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<option value="${esc(l.label_id)}">${esc(l.name)}</option>`).join("")}</select>` : mine.length ? "" : `<small style="font-size:14px">None</small>`}</div></label>
-      ${confirmOff ? `<div class="ds-confirm"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
-          <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
-        : `<div class="row"><span style="flex:none">${miIcon("power")}</span><span>Enabled<small>A disabled device's entities stop working</small></span><button class="ds-sw" role="switch" aria-checked="true" aria-label="Enabled" data-act="ddisable"${dis}></button></div>`}`;
+`;
     // the entities: one row, to their own view
     const vis = devEntities(h, key), cnt = regs ? regs.length : vis.length;
     const parts = regs ? [[1, "main"], [vis.length - 1, "shown"], [regs.filter((r) => !r.disabled_by && r.hidden_by).length, "hidden"], [regs.filter((r) => r.disabled_by).length, "disabled"]]
@@ -484,6 +487,9 @@ function openDeviceDialog(host, key, primaryId) {
       ${url ? `<button class="ds-go" data-act="visit">${miIcon("open-in-new")}<span>Visit device<small>${esc(url.replace(/^homeassistant:\/\//, "").replace(/^https?:\/\//, ""))}</small></span></button>` : ""}
       ${dinfo.diag ? `<button class="ds-go" data-act="diag">${miIcon("download")}<span>Download diagnostics<small>For an issue report</small></span></button>` : ""}
       <button class="ds-go" data-act="dsettings">${miIcon("cog-outline")}<span>Device page<small>Logbook, reconfigure, delete</small></span>${miIcon("chevron-right")}</button></div>
+    ${!admin ? "" : confirmOff ? `<div class="ds-confirm" role="alertdialog" aria-label="Disable this device?"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
+        <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
+      : `<button class="ds-danger" data-act="ddisable">${miIcon("power")}Disable device</button>`}
     </div>`;
     return out;
   }
@@ -626,7 +632,7 @@ function openDeviceDialog(host, key, primaryId) {
     if (name.startsWith("sub:")) { sub = name.slice(4); if (sub) loadRegs(true); lastSig = ""; return render(true); }
     const upd = (data) => h.callWS({ type: "config/device_registry/update", device_id: key, ...data }).catch((err) => console.warn("home-summaries: device update failed", err));
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
-    if (name === "ddisable") { confirmOff = true; lastSig = ""; return render(); }
+    if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
     if (name === "ddisable-no") { confirmOff = false; lastSig = ""; return render(); }
     if (name === "ddisable-yes") { confirmOff = false; return upd({ disabled_by: "user" }); }
     if (name === "via") {

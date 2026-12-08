@@ -54,11 +54,13 @@ sections:
 
 | Card | Options |
 |---|---|
-| `home-summary-card` | `title`, `area`, `energy_entities`, `show_header`, `mobile_rows`, `navigation_base`; with `area`: `back` (default `true`, a button back to the floor) and `back_path` (where it goes; otherwise the previous page) |
+| `home-summary-card` | `title`, `area`, `energy_entities`, `show_header`, `mobile_rows`, `navigation_base`, `hide_header` (hides Home Assistant's top bar on this dashboard, except in edit mode and on phones; open `?edit=1` to edit); with `area`: `back` (default `true`, a button back to the floor) and `back_path` (where it goes; otherwise the previous page) |
 | `area-summary-card` | `area` (required), `name`, `icon`, `images`, `layout` (`banner`, `cover`, `thumb`, `fade`), `navigation_path`, `show_labels` |
 | `area-summary-grid` | `areas` (required), `images`, `layout`, `navigation_base`, `layout_switcher`, `mobile_rows` |
 | `area-device-grid` | `area` or `unassigned: true`, `title`, `hint`, `collapsible`, `flat`, `hide_when_empty`, `tiles`, `kind_path` (the subview with `kind-device-grid`), `navigation_base` |
-| `kind-device-grid` | `navigation_base` (where an area's page is, for the area names) |
+| `kind-device-grid` | `navigation_base` (where an area's page is, for the area names), `hide_header` |
+
+When the dashboard's resource points to a newer build than the page runs, a pill at the top offers to reload.
 
 In a device's more-info sheet, Settings > Entities sorts its entities into Main, Shown, Hidden and Disabled (drag, or use each row's menu). Hidden and Disabled are Home Assistant's own entity settings; the main entity is kept in your Home Assistant user data under `home-summaries`, and every card follows it.
 

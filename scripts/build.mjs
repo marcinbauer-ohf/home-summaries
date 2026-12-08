@@ -16,7 +16,7 @@ function build() {
   const files = readdirSync(src).filter((f) => f.endsWith(".js")).sort();
   const body = files.map((f) => `// ---- src/${f}\n` + readFileSync(join(src, f), "utf8")).join("\n");
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `// Home Summaries ${version} (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.\n${body}`);
+  writeFileSync(out, `// Home Summaries ${version} (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.\nconst HSC_VERSION = ${JSON.stringify(version)};\n${body}`);
   console.log(`[${new Date().toLocaleTimeString()}] built dist/home-summaries.js from ${files.length} files`);
 }
 

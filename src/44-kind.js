@@ -223,9 +223,11 @@ class KindDeviceGrid extends HTMLElement {
     this._onLoc = () => { this._sig = null; if (this._hass) this.hass = this._hass; };
     window.addEventListener("location-changed", this._onLoc); window.addEventListener("popstate", this._onLoc);
   }
-  disconnectedCallback() { window.removeEventListener("location-changed", this._onLoc); window.removeEventListener("popstate", this._onLoc); }
+  disconnectedCallback() { window.removeEventListener("location-changed", this._onLoc); window.removeEventListener("popstate", this._onLoc); hscHeader(this, false); }
   set hass(hass) {
     this._hass = hass;
+    window.__hscHass = hass; hscUpdStart(hass);
+    if (this._config.hide_header) hscHeader(this, true);
     const q = new URLSearchParams(location.search), kind = q.get("kind") || "", from = q.get("from") || "", only = q.get("area") || "";
     const devs = hscDevices(hass).filter((v) => v.group === kind && (!only || v.area === only));
     const sig = JSON.stringify([kind, from, only, devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action]))]);

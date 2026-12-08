@@ -10,9 +10,12 @@ ${D01_CSS}`;
 class HomeSummaryCard extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._sig = null; if (this._config.navigation_base) HSC_NAV = this._config.navigation_base; }
   static getStubConfig() { return { title: "Home" }; }
+  disconnectedCallback() { hscHeader(this, false); }
   getCardSize() { return 3; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
   set hass(hass) {
+    window.__hscHass = hass; hscUpdStart(hass);
+    if (this._config.hide_header) hscHeader(this, true);
     this._hass = hass;
     const m = this._model(hass);
     const sig = JSON.stringify(m);
