@@ -316,15 +316,13 @@ const MI_CSS = `
   .mi-upd small { display:block; font-size:12px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mi-upd .mi-btn { min-width:0; height:40px; border-radius:12px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); } .mi-upd .mi-btn[disabled] { opacity:.5; cursor:default; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-body > .mi-fgrid, .mi-dedit.solo { flex:none; }
-  .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
-  .mi-frow.mi-fcard { grid-template-columns:none; align-items:stretch; display:flex !important; flex-direction:column; justify-content:space-between; gap:8px; min-height:104px; padding:14px; border-radius:20px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
-  .mi-fcard .ft { display:flex; justify-content:space-between; align-items:flex-start; color: var(--fc); --mdc-icon-size:26px; } .mi-fcard .ft ha-icon { color: var(--sub); --mdc-icon-size:18px; }
-  .mi-fcard .fb { display:flex; align-items:flex-end; gap:8px; min-width:0; } .mi-fcard .fn { flex:1; min-width:0; }
-  .mi-fcard .fn b { font-size:14px; font-weight:500; line-height:20px; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .mi-fcard .fn small { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .mi-fcard .fv { flex:none; display:flex; flex-direction:column; align-items:flex-end; max-width:55%; } .mi-fcard .fv b { font-size:20px; font-weight:600; line-height:22px; font-variant-numeric:tabular-nums; }
-  .mi-fcard .fv small { font-size:11px; line-height:13px; }
-  .mi-fcard[aria-pressed=true] { border-color: var(--txt); } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
+  .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .mi-frow.mi-ftile { grid-template-columns:none; display:flex !important; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border-radius:16px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
+  .mi-ftile .fi { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; }
+  .mi-ftile .fn { flex:1; min-width:0; } .mi-ftile .fn b { font-size:14px; font-weight:500; line-height:20px; }
+  .mi-ftile .fn small { display:block; font-size:12px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  .mi-ftile > ha-icon { flex:none; color: var(--sub); --mdc-icon-size:18px; }
+  .mi-ftile[aria-pressed=true] { border-color: var(--txt); } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
   .mi-allb:hover, .mi-allb[aria-expanded=true] { background: var(--well); color: var(--txt); }
@@ -831,13 +829,13 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb") ? 258 : 190)) + "px";
   function featureList(list, dname, toggle) {
     const h = hass();
-    // under the control: tiles in the device card's manner (icon above, name and state below, a reading large on the right)
+    // under the control: the features as tiles in the tile card's manner, which people know for entities: a round tinted
+    // icon, the name over the state. (The device card's layout stays the device's alone.)
     if (toggle) return `<div class="mi-fgrid">${list.map((id) => {
-      const st = h.states[id], unit = st.attributes.unit_of_measurement || "", full = fstate(h, st), num = unit && !isNaN(parseFloat(st.state));
-      const val = num ? full.replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : "";
-      return `<button class="mi-frow mi-fcard${id === sel ? " on" : ""}" data-ent="${esc(id)}" aria-pressed="${id === sel}"${activeColor(st) ? "" : " hai-stroked"} style="--fc:${esc(activeColor(st) || "var(--sub)")}">
-        <span class="ft"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon>${id === sel ? miIcon("close") : ""}</span>
-        <span class="fb"><span class="fn"><b>${esc(shortName(h, id, dname))}</b>${num ? "" : `<small>${esc(full)}</small>`}</span>${num ? `<span class="fv"><b>${esc(val)}</b><small>${esc(unit)}</small></span>` : ""}</span></button>`; }).join("")}</div>`;
+      const st = h.states[id], col = activeColor(st);
+      return `<button class="mi-frow mi-ftile${id === sel ? " on" : ""}" data-ent="${esc(id)}" aria-pressed="${id === sel}"${col ? "" : " hai-stroked"} style="--fc:${esc(col || "var(--sub)")}">
+        <span class="fi"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
+        <span class="fn"><b>${esc(shortName(h, id, dname))}</b><small>${esc(fstate(h, st))}</small></span>${id === sel ? miIcon("close") : ""}</button>`; }).join("")}</div>`;
     return `<div class="mi-flist">${list.map((id) => `<button class="mi-frow${id === sel ? " on" : ""}" data-ent="${esc(id)}"${toggle ? ` aria-pressed="${id === sel}"` : ""}><span class="ei"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
       <span><b>${esc(shortName(h, id, dname))}${id === primaryId ? `<i class="mi-tag">Main</i>` : ""}</b><small>${esc(fstate(h, h.states[id]))}</small></span>${miIcon(toggle && id === sel ? "close" : "chevron-right")}</button>`).join("")}</div>`;
   }
