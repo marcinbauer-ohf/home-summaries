@@ -1,5 +1,5 @@
-// Home Summaries 0.6.2 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.6.2";
+// Home Summaries 0.6.3 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.6.3";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1886,7 +1886,11 @@ const MI_CSS = `
   .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(560px, calc(100% - 32px));
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
   @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { width:100%; height:90%; border-radius:28px 28px 0 0; } }
-  .mi-head { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
+  .mi-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
+  .mi-head:has(.mi-hback:not([hidden])) { padding-left:12px; }
+  .mi-hback[hidden] { display:none !important; }
+  .mi-head > div { grid-column:2; }
+  .mi-hback[hidden] + div { margin-left:-4px; }  /* the title keeps its column when there is no back arrow */
   .mi-head h2 { margin:0; font-size:18px; font-weight:600; line-height:24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mi-head small { display:block; font-size:13px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mi-ib { width:40px; height:40px; border-radius:50%; display:grid !important; place-items:center; color: var(--sub); --mdc-icon-size:24px; }
@@ -2012,6 +2016,17 @@ const MI_CSS = `
   .es-sec { display:grid; gap:6px; border-radius:18px; transition: background .12s; }
   .es-sec.es-over { background: color-mix(in srgb, var(--primary-color, #009ac7) 10%, transparent); outline:2px dashed color-mix(in srgb, var(--primary-color, #009ac7) 50%, transparent); outline-offset:2px; }
   .es-hint { font-size:12px; color: var(--sub); margin-top:-2px; }
+  .es-hd { position:relative; display:flex; align-items:center; gap:2px; margin-top:6px; }
+  .es-hd .ds-sec { margin:0; }
+  .es-i { display:grid !important; place-items:center; width:28px; height:28px; border-radius:50%; color: var(--sub); --mdc-icon-size:16px; }
+  .es-i:hover, .es-i[aria-expanded=true] { background: var(--well); color: var(--txt); }
+  .es-more { margin-left:auto; width:32px; height:32px; --mdc-icon-size:20px; }
+  .es-menu { position:absolute; right:0; top:34px; z-index:3; display:grid; min-width:200px; padding:6px; border-radius:16px; background: var(--card); border:1px solid var(--edge);
+             box-shadow:0 12px 32px rgba(0,0,0,.18); }
+  .es-menu button { padding:10px 12px; border-radius:10px; font-size:14px; color: var(--txt); text-align:left; }
+  .es-menu button:hover, .es-menu button:focus-visible { background: var(--well); }
+  .es-menu button.arm { color: var(--error-color, #db4437); font-weight:600; }
+  .mi-chips[hidden] { display:none !important; }
   .es-list { display:grid; border:1px solid var(--edge); border-radius:16px; overflow:hidden; }
   .es-list > * + * { border-top:1px solid var(--edge); }
   .es-row { display:grid; grid-template-columns:16px auto minmax(0,1fr) auto auto; align-items:center; gap:8px; min-height:52px; padding:0 4px 0 6px; background: var(--card); --mdc-icon-size:22px; }
@@ -2077,7 +2092,7 @@ function openDeviceDialog(host, key, primaryId) {
   const sh = root.attachShadow({ mode: "open" });
   sh.innerHTML = `<style>${MI_CSS}</style>
     <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1">
-      <header class="mi-head"><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
+      <header class="mi-head"><button class="mi-ib mi-hback" data-act="sub:" aria-label="Back" title="Back" hidden>${miIcon("arrow-left")}</button><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
         <button class="mi-ib" data-act="more" aria-label="More options" title="More options">${miIcon("dots-vertical")}</button>
         <button class="mi-ib" data-act="close" aria-label="Close" title="Close">${miIcon("close")}</button></header>
       <div class="mi-body" role="tabpanel"></div>
@@ -2203,7 +2218,7 @@ function openDeviceDialog(host, key, primaryId) {
   const esType = (r) => (r.entity_category === "config" ? "Setting" : r.entity_category === "diagnostic" ? "Diagnostic" : ER_CTRL.has(domainOf(r.entity_id)) ? "Control" : "Sensor");
   const esName = (h, r) => r.name || r.original_name || (h.states[r.entity_id] && shortName(h, r.entity_id, devName(h, key, primaryId))) || devName(h, key, primaryId);
   function entitiesView(h, admin) {
-    if (!regs) return `<button class="ds-back" data-act="sub:">${miIcon("arrow-left")}Entities</button><div class="mi-wait" style="height:240px"></div>`;
+    if (!regs) return `<div class="mi-wait" style="height:240px"></div>`;
     const dis = admin ? "" : " disabled";
     const rows = (k) => regs.filter((r) => esOf(r) === k).sort((a, b) => esName(h, a).localeCompare(esName(h, b))).map((r) => {
       const st = h.states[r.entity_id], id = r.entity_id;
@@ -2215,11 +2230,42 @@ function openDeviceDialog(host, key, primaryId) {
         <select data-emove="${esc(id)}" aria-label="Move ${esc(esName(h, r))}"${dis}${k === "main" ? " disabled" : ""}>${opts}</select>
         ${st ? `<button class="mi-ib" data-act="eset:${esc(id)}" aria-label="Settings of ${esc(esName(h, r))}" title="Entity settings">${miIcon("cog-outline")}</button>` : `<span style="width:40px"></span>`}</div>`;
     }).join("");
-    return `<div class="mi-form"><button class="ds-back" data-act="sub:">${miIcon("arrow-left")}Entities</button>
-      ${ES.map(([k, l, hint]) => { const n = regs.filter((r) => esOf(r) === k).length;
-        return `<section class="es-sec" data-sec="${k}"><p class="ds-sec">${l}<span>${n}</span></p><small class="es-hint">${hint}</small>
+    // each section: its name, an info button that says what it does, and a menu for all of its entities at once
+    return `<div class="mi-form">
+      ${ES.map(([k, l, hint]) => {
+        const acts = admin ? esBatch(k) : [];
+        return `<section class="es-sec" data-sec="${k}"><div class="es-hd"><p class="ds-sec">${l}</p>
+            <button class="es-i" data-act="es-info:${k}" aria-label="What ${l} means" aria-expanded="${esInfo === k}" title="${esc(hint)}">${miIcon("information-outline")}</button>
+            ${acts.length ? `<button class="mi-ib es-more" data-act="es-menu:${k}" aria-label="All ${l.toLowerCase()}" aria-haspopup="menu" aria-expanded="${esMenu === k}">${miIcon("dots-horizontal")}</button>` : ""}
+            ${esMenu === k ? `<div class="es-menu" role="menu">${acts.map(([a2, label]) => `<button role="menuitem" data-act="es-batch:${k}:${a2}"${esArm === k + ":" + a2 ? ' class="arm"' : ""}>${esc(esArm === k + ":" + a2 ? label.confirm : label.text)}</button>`).join("")}</div>` : ""}</div>
+          ${esInfo === k ? `<small class="es-hint">${hint}</small>` : ""}
           <div class="es-list">${rows(k) || `<div class="es-drop">${admin ? "Drag entities here" : "None"}</div>`}</div></section>`; }).join("")}
       ${regs.some((r) => r.disabled_by) ? `<small class="es-hint">Enabling an entity reloads its integration, about 30 seconds.</small>` : ""}</div>`;
+  }
+  let esInfo = "", esMenu = "", esArm = "";
+  // what a section's menu does to all of its entities; a disable asks a second tap
+  function esBatch(k) {
+    const n = regs.filter((r) => esOf(r) === k).length;
+    if (k === "main") return HSC_PREFS.main[key] ? [["default", { text: "Use the usual main entity" }]] : [];
+    if (!n) return [];
+    const of = (w) => ({ text: w, confirm: `${w} (${n})? Tap again` });
+    if (k === "shown") return [["hidden", { text: "Hide all" }], ["disabled", of("Disable all")]];
+    if (k === "hidden") return [["shown", { text: "Show all" }], ["disabled", of("Disable all")]];
+    if (k === "disabled") return [["enable", { text: "Enable all" }], ["shown", { text: "Enable and show all" }]];
+    return [];
+  }
+  function esDoBatch(k, a2) {
+    const h = hass();
+    if (k === "main" && a2 === "default") { delete HSC_PREFS.main[key]; hscPrefsSave(h); primaryId = esDefaultMain(h); regVer++; lastSig = ""; return render(); }
+    const ids = regs.filter((r) => esOf(r) === k).map((r) => r.entity_id);
+    if (a2 === "enable") { for (const id of ids) { const r = regs.find((x) => x.entity_id === id); Object.assign(r, { disabled_by: null }); h.callWS({ type: "config/entity_registry/update", entity_id: id, disabled_by: null }).catch(() => loadRegs(true)); } regVer++; lastSig = ""; return render(); }
+    for (const id of ids) esMove(id, a2);
+  }
+  // the main entity when none is picked: the first by kind, as the cards choose it
+  function esDefaultMain(h) {
+    const vis = devEntities(h, key).filter((e) => !(h.entities[e] && h.entities[e].entity_category) && DOMAIN_RANK.includes(domainOf(e)));
+    vis.sort((a2, b2) => DOMAIN_RANK.indexOf(domainOf(a2)) - DOMAIN_RANK.indexOf(domainOf(b2)));
+    return vis[0] || primaryId;
   }
   // move an entity to a section
   function esMove(id, to) {
@@ -2292,12 +2338,12 @@ function openDeviceDialog(host, key, primaryId) {
       .filter(([k, v]) => k && v).map(([k, v]) => `<div class="ds-kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`);
     if (via) kv.push(`<div class="ds-kv"><span>Connected via</span><button data-act="via">${esc(via.name_by_user || via.name)}</button></div>`);
     if (e) kv.push(`<div class="ds-kv"><span>Integration</span><button data-act="go:/config/integrations/integration/${esc(e.domain)}"><img src="https://brands.home-assistant.io/_/${esc(e.domain)}/icon.png" alt="" onerror="this.remove()">${esc(e.title || e.domain)}</button></div>`);
-    return `<div class="mi-form">${back("Device info")}${kv.length ? `<div class="ds-list">${kv.join("")}</div>` : `<p class="mi-empty">The integration tells nothing more about this device.</p>`}</div>`;
+    return `<div class="mi-form">${kv.length ? `<div class="ds-list">${kv.join("")}</div>` : `<p class="mi-empty">The integration tells nothing more about this device.</p>`}</div>`;
   }
   function relView(h, k) {
     const r = relLists(h).find(([x]) => x === k); if (!r) return "";
     const [, icon, label, items] = r;
-    return `<div class="mi-form">${back(label)}<div class="ds-list">${items.length ? items.map(([, n, small, act]) =>
+    return `<div class="mi-form"><div class="ds-list">${items.length ? items.map(([, n, small, act]) =>
       `<button class="ds-go" data-act="${esc(act)}">${miIcon(icon)}<span>${esc(n)}${small ? `<small>${esc(small)}</small>` : ""}</span>${miIcon("chevron-right")}</button>`).join("") : `<div class="es-drop">None</div>`}</div></div>`;
   }
   function settings(id, st) {
@@ -2334,7 +2380,7 @@ function openDeviceDialog(host, key, primaryId) {
     out += `<div class="ds-list" style="margin-top:6px">
       ${url ? `<button class="ds-go" data-act="visit">${miIcon("open-in-new")}<span>Visit device<small>${esc(url.replace(/^homeassistant:\/\//, "").replace(/^https?:\/\//, ""))}</small></span></button>` : ""}
       ${dinfo.diag ? `<button class="ds-go" data-act="diag">${miIcon("download")}<span>Download diagnostics<small>For an issue report</small></span></button>` : ""}
-      <button class="ds-go" data-act="dsettings">${miIcon("cog-outline")}<span>Device page<small>Logbook, reconfigure, delete</small></span>${miIcon("chevron-right")}</button></div>
+</div>
     ${!admin ? "" : confirmOff ? `<div class="ds-confirm" role="alertdialog" aria-label="Disable this device?"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
         <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
       : `<button class="ds-danger" data-act="ddisable">${miIcon("power")}Disable device</button>`}
@@ -2429,14 +2475,18 @@ function openDeviceDialog(host, key, primaryId) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, regVer, primaryId, hist.has(sel) && !!hist.get(sel), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, regVer, primaryId, esInfo, esMenu, esArm, hist.has(sel) && !!hist.get(sel), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
     lastSig = sig;
     const dname = devName(h, key, primaryId);
-    $(".mi-head small").textContent = areaNameOf(h, primaryId) || "No area";
-    $(".mi-head h2").textContent = dname;
+    // in a view of the settings, the header is the way back: the device and Settings over the view's name
+    const SUBS = { entities: "Entities", info: "Device info", "rel:automation": "Automations", "rel:script": "Scripts", "rel:scene": "Scenes", "rel:group": "Groups", "rel:devices": "Connected devices" };
+    const inSub = tab === "settings" && sub && SUBS[sub];
+    $(".mi-hback").hidden = !inSub;
+    $(".mi-head small").textContent = inSub ? `${dname} › Settings` : areaNameOf(h, primaryId) || "No area";
+    $(".mi-head h2").textContent = inSub ? SUBS[sub] : dname;
     $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
     // body
     const body = $(".mi-body"), top = body.scrollTop;
@@ -2447,6 +2497,7 @@ function openDeviceDialog(host, key, primaryId) {
     if (swap) { body.scrollTop = 0; body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap"); } else body.scrollTop = top;
     // chips: the main entity pinned and filled, the others stroked
     const chips = $(".mi-chips"), left = chips.scrollLeft;
+    chips.hidden = list.length < 2;  // one entity: the device is the entity, nothing to pick
     chips.setAttribute("aria-label", `Entities of ${dname}`);
     chips.innerHTML = "";
     list.forEach((id, i) => {
@@ -2477,7 +2528,14 @@ function openDeviceDialog(host, key, primaryId) {
     if (name.startsWith("etoggle:")) return h.callService("homeassistant", "toggle", { entity_id: name.slice(8) });
     if (name.startsWith("epress:")) { const e = name.slice(7); return h.callService(domainOf(e), "press", { entity_id: e }); }
     if (name.startsWith("go:")) { close(); return history_push(name.slice(3)); }
-    if (name.startsWith("sub:")) { sub = name.slice(4); if (sub) loadRegs(true); lastSig = ""; return render(true); }
+    if (name.startsWith("sub:")) { sub = name.slice(4); esInfo = esMenu = esArm = ""; if (sub) loadRegs(true); lastSig = ""; return render(true); }
+    if (name.startsWith("es-info:")) { const k = name.slice(8); esInfo = esInfo === k ? "" : k; lastSig = ""; return render(); }
+    if (name.startsWith("es-menu:")) { const k = name.slice(8); esMenu = esMenu === k ? "" : k; esArm = ""; lastSig = ""; return render(); }
+    if (name.startsWith("es-batch:")) {
+      const [, k, a2] = name.split(":"), item = esBatch(k).find(([x]) => x === a2);
+      if (item && item[1].confirm && esArm !== k + ":" + a2) { esArm = k + ":" + a2; lastSig = ""; return render(); }
+      esMenu = esArm = ""; esDoBatch(k, a2); lastSig = ""; return render();
+    }
     const upd = (data) => h.callWS({ type: "config/device_registry/update", device_id: key, ...data }).catch((err) => console.warn("home-summaries: device update failed", err));
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
     if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
@@ -2530,6 +2588,7 @@ function openDeviceDialog(host, key, primaryId) {
   const sheet = $(".mi-sheet");
   sheet.addEventListener("click", (e) => {
     const t = e.target.closest("[data-ent],[data-tab],[data-act]");
+    if (esMenu && !(t && t.dataset.act && /^es-(menu|batch):/.test(t.dataset.act))) { esMenu = esArm = ""; lastSig = ""; render(); }
     if (!t) return;
     // an entity row in the settings opens that entity's control; a chip keeps the view
     if (t.dataset.ent) { const row = t.closest(".er"); if (t.dataset.ent !== sel || row) { sel = t.dataset.ent; if (row) tab = "control"; lastSig = ""; render(true); } return; }
