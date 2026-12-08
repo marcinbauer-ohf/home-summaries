@@ -480,7 +480,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     ["sticky", "Sticky chip", "The main one's value stays at the top while you scroll"], ["tile", "First tile", "The main one leads the tiles; no separate control"]];
   const MOTIONS = [["slide", "Slide", "Content slides in from the side it comes from"], ["flip", "Flip", "The control turns over like a card"], ["fade", "Fade", "A quiet fade and rise"]];
   const pref = (k, list, d) => { try { const v = localStorage.getItem(k); return list.some(([x]) => x === v) ? v : d; } catch (e) { return d; } };
-  let backStyle = pref("hsc-back", BACKS, "handle"), motion = pref("hsc-motion", MOTIONS, "slide"), prevSel = null;
+  let backStyle = pref("hsc-back", BACKS, "handle"), motion = pref("hsc-motion", MOTIONS, "slide"), prevSel = null, swipeDir = 0;
   let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
   const hist = new Map();  // "<span ms>|<entity id>" -> [[ms, state], …] over that span, null while loading
   // the spans the history view can show; the reading view keeps the last day
@@ -928,7 +928,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (swap === "soft" && (!$(".mi-body .mi-fold") || tab !== "control" || pickLayout !== "inbody")) swap = true;
     // back to the main feature: the feature you were on slides down and away, from where it stands
     let ghost = null;
-    if (swap === "soft" && sel === primaryId && prevSel && prevSel !== primaryId && !still()) {
+    if (swap === "soft" && !swipeDir && sel === primaryId && prevSel && prevSel !== primaryId && !still()) {
       const b0 = $(".mi-body"), f0 = b0.querySelector(".mi-fold");
       if (f0) { ghost = f0.cloneNode(true); ghost.classList.add("mi-ghost"); Object.assign(ghost.style, { top: (f0.offsetTop - b0.scrollTop) + "px", width: f0.offsetWidth + "px", height: f0.offsetHeight + "px" }); }
     }
@@ -993,12 +993,14 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (swap === "soft") {
       body.scrollTop = top;
       const calm = still(), fd = body.querySelector(".mi-fold");
+      setTimeout(() => { swipeDir = 0; }, 0);
       if (ghost) { body.appendChild(ghost); ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(72px)" }], { duration: 280, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }); setTimeout(() => ghost.remove(), 320); }
       if (body.scrollTo) body.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); else body.scrollTop = 0;
       if (fd && fd.animate && !calm) {
         // a feature tapped below rises from below into the view; the main one, coming back, settles in from just above
         const up = sel !== primaryId, kids = [...fd.children].filter((el) => !el.classList.contains("mi-upd"));
-        kids.forEach((el, n) => el.animate(up ? [{ opacity: 0, transform: "translateY(56px)" }, { opacity: 1, transform: "none" }] : [{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }],
+        if (swipeDir) { const d = swipeDir; kids.forEach((el) => el.animate([{ opacity: 0, transform: `translateX(${d * 64}px)` }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" })); }
+        else kids.forEach((el, n) => el.animate(up ? [{ opacity: 0, transform: "translateY(56px)" }, { opacity: 1, transform: "none" }] : [{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }],
           { duration: up ? 360 : 300, delay: (up ? n * 35 : 120 + n * 20), easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
         // and the tile you came from, or went to, answers
 
@@ -1244,6 +1246,19 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
+  // swipe the control sideways: the next feature (left) or the one before (right), the main one first
+  { const b = sh.querySelector(".mi-body"); let sx = null, sy = 0;
+    b.addEventListener("touchstart", (e) => { const t = e.target;
+      sx = e.touches.length === 1 && tab === "control" && !sub && t.closest && t.closest(".mi-fold") && !t.closest("input, select, textarea, .mi-graph, .mi-upd, button") ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive: true });
+    b.addEventListener("touchend", (e) => {
+      if (sx === null) return; const c = e.changedTouches[0], dx = c.clientX - sx, dy = c.clientY - sy; sx = null;
+      if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const l = ents(), order = [primaryId, ...l.filter((x) => x !== primaryId)], i = order.indexOf(sel), n = i + (dx < 0 ? 1 : -1);
+      if (i < 0 || n < 0 || n >= order.length) {  // nothing further that way: a small nudge says so
+        const fd = b.querySelector(".mi-fold"); if (fd && fd.animate && !still()) fd.animate([{ transform: "none" }, { transform: `translateX(${dx < 0 ? -14 : 14}px)` }, { transform: "none" }], { duration: 260, easing: "ease-out" }); return; }
+      prevSel = sel; sel = order[n]; swipeDir = dx < 0 ? 1 : -1; lastSig = ""; render("soft");
+    }, { passive: true });
+  }
   // the fold follows the body's height (the sheet opening, the keyboard, a turned phone)
   if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = foldH(b); }).observe(sh.querySelector(".mi-body"));
   const onKey = (e) => {
