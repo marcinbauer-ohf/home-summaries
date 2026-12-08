@@ -1,5 +1,5 @@
-// Home Summaries 0.7.20 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.20";
+// Home Summaries 0.7.21 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.21";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3037,7 +3037,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   // centred on it as far as the window allows.
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fromCard = () => {
-    if (!origin || !origin.isConnected) return null;
+    if (!origin || !origin.isConnected || matchMedia("(max-width:600px)").matches) return null;  // a phone keeps the plain bottom sheet
     const c = origin.getBoundingClientRect(), r = sheet.getBoundingClientRect();
     if (!c.width || !r.width) return null;
     return { transformOrigin: "0 0", transform: `translate(${c.left - r.left}px, ${c.top - r.top}px) scale(${c.width / r.width}, ${c.height / r.height})`, opacity: 0 };

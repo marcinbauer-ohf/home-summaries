@@ -1031,7 +1031,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   // centred on it as far as the window allows.
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fromCard = () => {
-    if (!origin || !origin.isConnected) return null;
+    if (!origin || !origin.isConnected || matchMedia("(max-width:600px)").matches) return null;  // a phone keeps the plain bottom sheet
     const c = origin.getBoundingClientRect(), r = sheet.getBoundingClientRect();
     if (!c.width || !r.width) return null;
     return { transformOrigin: "0 0", transform: `translate(${c.left - r.left}px, ${c.top - r.top}px) scale(${c.width / r.width}, ${c.height / r.height})`, opacity: 0 };
