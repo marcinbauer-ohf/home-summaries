@@ -2,13 +2,15 @@
 
 A device-first home dashboard for Home Assistant. Instead of a wall of entities, it shows what is going on: a summary of the whole home, a card per area with only what is active there, and device cards that show the device itself.
 
+[![Open your Home Assistant and add this repository to the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=marcinbauer-ohf&repository=home-summaries&category=plugin)
+
 > **Early prototype.** This is an OHF UX exploration. Expect the cards, their options and their look to change between versions.
 
 ## What's in it
 
 | Card | What it shows |
 |---|---|
-| `custom:home-summary-card` | The home (or one area) as a row of summaries: lights on, climate, media, energy. Tapping a summary opens a sheet of what it counts, with a shortcut on each row to flip it (turn off, pause, close, lock) and one for all of them. |
+| `custom:home-summary-card` | The home (or one area) as a row of summaries: lights on, climate, media, energy. Tapping a summary opens its kind: the device cards in every area (or the one area), with an action for all of them (turn all off, pause all, lock all). |
 | `custom:area-summary-card` | One area: its temperature and humidity when quiet, or a row of summaries (icon and count) when something is going on. |
 | `custom:area-summary-grid` | A grid of area cards, up to 4 across on desktop. |
 | `custom:area-device-grid` | The devices in an area as device cards, grouped by kind. Each card shows the device's artwork and a button for its main entity; tapping the card opens the more-info sheet: the device's entities as chips, and Control, History and Settings views. With `kind_path`, each kind's heading opens that kind in every area. |
@@ -20,7 +22,11 @@ Device cards and the device dialog use device artwork and redrawn icons from [ha
 
 ## Install
 
-Until it is in the Marketplace catalog, add it as a custom repository:
+**One click:** [![Open your Home Assistant and add this repository to the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=marcinbauer-ohf&repository=home-summaries&category=plugin)
+
+The button opens My Home Assistant, which asks for your instance once and then opens this repository there: in the Marketplace on Home Assistant 2026.11 and later, in HACS before that. Install **Home Summaries** and reload the browser.
+
+**By hand**, until it is in the Marketplace catalog:
 
 1. In Home Assistant, go to **Settings** > **Marketplace**. Adding a repository by its link needs a GitHub account connected there.
 2. Choose **Add from link** and add `https://github.com/marcinbauer-ohf/home-summaries` as a **Dashboard** repository.
