@@ -46,14 +46,23 @@ function hscAreaOrder(hass, ids) {
 
 // The kinds a summary can open. match: is this device of the kind; acts: the dialog's actions, [icon, label, service run]
 const isOpening = (st) => domainOf(st.entity_id) === "binary_sensor" && ["door", "window", "garage_door", "opening"].includes(st.attributes.device_class);
+// A device belongs to a kind when any of its shown entities is of that kind, not only its main one (a voice assistant's
+// LED matrix is a light that is on, though the device's main entity is its media player). pick: the entity of the kind
+// the card leads with: one that is on, else the main entity if it is of the kind, else the first.
+function kindPick(v, of, on) {
+  const hits = v.sts.filter(of); if (!hits.length) return null;
+  return (hits.find(on) || hits.find((x) => x.entity_id === v.id) || hits[0]).entity_id;
+}
+const CLIMATE_D = ["climate", "humidifier", "water_heater", "fan"];
 const KINDS = {
-  lights: { title: "Lights", match: (v) => v.group === "Lights", unit: "on",
+  lights: { title: "Lights", pick: (v) => kindPick(v, (x) => domainOf(x.entity_id) === "light", (x) => x.state === "on"), unit: "on",
     acts: [["lightbulb-off", "Turn all off", "off"], ["lightbulb-on", "Turn all on", "on"]] },
-  media: { title: "Media players", match: (v) => domainOf(v.id) === "media_player", unit: "playing",
+  media: { title: "Media players", pick: (v) => kindPick(v, (x) => domainOf(x.entity_id) === "media_player", (x) => x.state === "playing"), unit: "playing",
     acts: [["pause", "Pause all", "pause"], ["play", "Play all", "play"]] },
-  security: { title: "Security", match: (v) => ["cover", "lock"].includes(domainOf(v.id)) || v.sts.some(isOpening),
+  security: { title: "Security", pick: (v) => kindPick(v, (x) => ["cover", "lock"].includes(domainOf(x.entity_id)) || isOpening(x), (x) => ["unlocked", "open", "opening", "on"].includes(x.state)),
     acts: [["lock", "Lock all", "lock"]] },
-  climate: { title: "Climate", match: (v) => v.group === "Climate" || (domainOf(v.id) === "sensor" && v.sts.some((s) => s.attributes.device_class === "temperature")),
+  climate: { title: "Climate", pick: (v) => kindPick(v, (x) => CLIMATE_D.includes(domainOf(x.entity_id)), (x) => !!activeColor(x))
+      || (domainOf(v.id) === "sensor" ? kindPick(v, (x) => x.attributes.device_class === "temperature", () => false) : null),
     unit: "on", acts: [["power", "Turn all off", "off"], ["power", "Turn all on", "on"]] },
   maintenance: { title: "Maintenance" },
   energy: { title: "Energy" },
@@ -87,8 +96,8 @@ function kindOn(hass, kind, v) {
 function kindAreas(hass, kind, areaId, ids) {
   const K = KINDS[kind] || {};
   let devs = hscDevices(hass);
-  if (K.match) devs = devs.filter(K.match);
-  else {
+  if (K.pick) devs = devs.map((v) => { const id = K.pick(v); return id ? { ...v, id } : null; }).filter(Boolean);
+  if (!K.pick) {
     const want = new Set((ids || []).map((id) => (hass.entities[id] && hass.entities[id].device_id) || id));
     const have = new Set(devs.map((v) => v.key));
     devs = devs.filter((v) => want.has(v.key));
@@ -229,7 +238,9 @@ class KindDeviceGrid extends HTMLElement {
     window.__hscHass = hass; hscUpdStart(hass);
     if (this._config.hide_header) hscHeader(this, true);
     const q = new URLSearchParams(location.search), kind = q.get("kind") || "", from = q.get("from") || "", only = q.get("area") || "";
-    const devs = hscDevices(hass).filter((v) => v.group === kind && (!only || v.area === only));
+    const doms = (GROUPS.find(([g]) => g === kind) || [, []])[1];
+    const devs = hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, id } : null; })
+      .filter((v) => v && (!only || v.area === only));
     const sig = JSON.stringify([kind, from, only, devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action]))]);
     if (sig === this._sig) return;
     this._sig = sig;
