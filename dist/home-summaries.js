@@ -1,5 +1,5 @@
-// Home Summaries 0.7.13 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.13";
+// Home Summaries 0.7.14 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.14";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2158,6 +2158,26 @@ const MI_CSS = `
   .ds-label button { width:22px; height:22px; border-radius:50%; display:grid !important; place-items:center; color: var(--sub); }
   .ds-labels select { width:auto; height:32px; border-radius:999px; font-size:13px; padding:0 30px 0 12px; background-position: right 6px center; background-size:18px; }
   .ds-sec { margin:10px 0 -4px; font-size:13px; font-weight:600; color: var(--sub); text-transform:none; }
+  /* the device's name, area and labels: one grouped list, each row says how it changes (pencil, a picker, a tag) */
+  .ds-list.ds-fields { overflow:visible; }
+  .mi-form .ds-f { box-sizing:border-box; margin:0; position:relative; display:flex !important; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 10px 8px 14px; text-align:left; color: var(--sub); cursor:pointer; --mdc-icon-size:20px; }
+  .ds-f > span { flex:1; min-width:0; display:grid; gap:2px; }
+  .ds-f small { font-size:12px; color: var(--sub); }
+  .ds-f b { font-size:15px; font-weight:500; color: var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ds-f b.none { color: var(--sub); font-weight:400; }
+  .ds-f:hover:not([disabled]) { background: color-mix(in srgb, var(--txt) 4%, transparent); }
+  .ds-f[disabled] { cursor:default; }
+  .ds-fields > :first-child, .ds-fields > :first-child .ds-f { border-radius:16px 16px 0 0; } .ds-fields > :last-child, .ds-fields > :last-child > .ds-f { border-radius:0 0 16px 16px; }
+  .mi-form .ds-f select { position:absolute; inset:0; width:100%; height:100%; padding:0; opacity:0 !important; cursor:pointer; border:0; }
+  .ds-f select:disabled { cursor:default; }
+  .ds-f:has(select:focus-visible) { outline:2px solid var(--txt); outline-offset:-2px; }
+  .ds-f.edit { cursor:text; } .ds-f.edit input { all:unset; font-size:15px; font-weight:500; color: var(--txt); width:100%; }
+  .ds-f.edit:focus-within { box-shadow: inset 0 0 0 2px var(--txt); border-radius:inherit; }
+  .ds-lv { display:flex; flex-wrap:wrap; gap:6px; padding-top:2px; }
+  .ds-lv .ds-label { height:26px; padding:0 10px; }
+  .ds-lwrap { position:relative; }
+  .ds-ldrop { right:8px; top:calc(100% - 4px); min-width:220px; max-height:300px; overflow-y:auto; z-index:4; }
+  .ds-ldrop button { display:flex; align-items:center; gap:10px; --mdc-icon-size:18px; } .ds-ldrop button span { flex:1; }
+  .ds-ldrop button i { width:8px; height:8px; border-radius:50%; background: var(--lc, var(--sub)); }
   .ds-list { display:grid; border:1px solid var(--edge); border-radius:16px; overflow:hidden; }
   .ds-list > * + * { border-top:1px solid var(--edge); }
   .er { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:6px; min-height:52px; padding:0 4px 0 0; --mdc-icon-size:22px; }
@@ -2522,7 +2542,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     else if (to === "disabled") upd({ disabled_by: "user" });
     regVer++; lastSig = ""; render();
   }
-  let confirmOff = false;
+  let confirmOff = false, editName = false, labOpen = false;
   async function loadDinfo() {
     if (dinfo.loaded) return; dinfo.loaded = true;
     const h = hass(), dev = h.devices[key], ws = (m) => h.callWS(m).catch(() => null);
@@ -2603,10 +2623,16 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     if (sub === "info") return infoView(h, dev);
     if (sub.startsWith("rel:")) return relView(h, sub.slice(4));
     let out = `<div class="mi-form">
-      <label>Name<input data-dname value="${esc(dev.name_by_user || "")}" placeholder="${esc(dev.name || "")}" autocomplete="off"${dis}></label>
-      <label>Area<select data-darea${dis}><option value="">No area</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === dev.area_id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
-      <label>Labels<div class="ds-labels">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}${admin ? `<button data-act="dlabel-rm:${esc(lid)}" aria-label="Remove ${esc(l.name)}">${miIcon("close")}</button>` : ""}</span>`; }).join("")}
-        ${admin && labels.some((l) => !mine.includes(l.label_id)) ? `<select data-dlabel aria-label="Add a label"><option value="">+ Add label</option>${labels.filter((l) => !mine.includes(l.label_id)).sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<option value="${esc(l.label_id)}">${esc(l.name)}</option>`).join("")}</select>` : mine.length ? "" : `<small style="font-size:14px">None</small>`}</div></label>
+      <div class="ds-list ds-fields">
+        ${editName ? `<label class="ds-f edit"><span><small>Name</small><input data-dname value="${esc(dev.name_by_user || dev.name || "")}" placeholder="${esc(dev.name || "")}" autocomplete="off" enterkeyhint="done"></span>
+          <button class="mi-ib" data-act="dname-done" aria-label="Done" title="Done">${miIcon("check")}</button></label>`
+        : `<button class="ds-f" data-act="dname-edit"${dis}><span><small>Name</small><b>${esc(dev.name_by_user || dev.name || "")}</b></span>${admin ? miIcon("pencil-outline") : ""}</button>`}
+        <label class="ds-f"><span><small>Area</small><b>${esc((dev.area_id && h.areas[dev.area_id] && h.areas[dev.area_id].name) || "No area")}</b></span>${admin ? miIcon("unfold-more-horizontal") : ""}
+          <select data-darea aria-label="Area"${dis}><option value="">No area</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === dev.area_id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
+        <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
+          ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? miIcon("tag-plus-outline") : ""}</button>
+          ${labOpen ? `<div class="es-menu ds-ldrop" role="menu" aria-label="Labels">${labels.length ? labels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<button role="menuitemcheckbox" aria-checked="${mine.includes(l.label_id)}" data-act="dlabel-tog:${esc(l.label_id)}" style="--lc:${esc(lc(l.color))}"><i></i><span>${esc(l.name)}</span>${mine.includes(l.label_id) ? miIcon("check") : ""}</button>`).join("") : `<small class="mi-hm-t">No labels yet. Make them in Settings › Areas, labels & zones.</small>`}</div>` : ""}</div>
+      </div>
 `;
     // what can grow gets its own view: device info, entities, and each kind of relationship, as one row each with a count
     const vis = devEntities(h, key);
@@ -2725,7 +2751,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -2844,6 +2870,10 @@ function openDeviceDialog(host, key, primaryId, pickId) {
       esMenu = esArm = ""; esDoBatch(k, a2); lastSig = ""; return render();
     }
     const upd = (data) => h.callWS({ type: "config/device_registry/update", device_id: key, ...data }).catch((err) => console.warn("home-summaries: device update failed", err));
+    if (name === "dname-edit") { editName = true; lastSig = ""; render(); const i = sh.querySelector("[data-dname]"); if (i) { i.focus(); i.select(); } return; }
+    if (name === "dname-done") { const i = sh.querySelector("[data-dname]"); if (i) i.blur(); return; }
+    if (name === "dlabels") { labOpen = !labOpen; lastSig = ""; return render(); }
+    if (name.startsWith("dlabel-tog:")) { const dev = h.devices[key], id = name.slice(11), cur = dev.labels || []; return upd({ labels: cur.includes(id) ? cur.filter((l) => l !== id) : [...cur, id] }); }
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
     if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
     if (name === "ddisable-no") { confirmOff = false; lastSig = ""; return render(); }
@@ -2896,6 +2926,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
   sheet.addEventListener("click", (e) => {
     const t = e.target.closest("[data-ent],[data-tab],[data-act]");
     if (esMenu && !(t && t.dataset.act && /^es-(menu|batch):/.test(t.dataset.act))) { esMenu = esArm = ""; lastSig = ""; render(); }
+    if (labOpen && !(t && t.dataset.act && /^dlabel/.test(t.dataset.act))) { labOpen = false; lastSig = ""; render(); }
     if (hdrMenu && !(t && t.dataset.act && /^hdr-/.test(t.dataset.act))) { hdrMenu = false; lastSig = ""; render(); }
     if (pickOpen && (pickLayout === "switch" || pickLayout === "list") && !(t && (t.dataset.act === "pick-open" || t.closest(".mi-pop")))) { pickOpen = false; lastSig = ""; render(); }
     if (!t) return;
@@ -2925,9 +2956,11 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     }
     if (t.matches("[data-vol]")) { dragging = true; t.style.setProperty("--v", t.value + "%"); }
   });
+  sheet.addEventListener("focusout", (e) => { if (e.target.matches && e.target.matches("[data-dname]")) setTimeout(() => { editName = false; lastSig = ""; render(); }, 0); });
+  sheet.addEventListener("keydown", (e) => { if (e.target.matches && e.target.matches("[data-dname]") && e.key === "Escape") { e.stopPropagation(); const dev = hass().devices[key]; e.target.value = dev.name_by_user || dev.name || ""; e.target.blur(); } });
   sheet.addEventListener("change", (e) => {
     const t = e.target, h = hass(), upd = (data) => h.callWS({ type: "config/device_registry/update", device_id: key, ...data }).catch((err) => console.warn("home-summaries: device update failed", err));
-    if (t.matches("[data-dname]")) { t.blur(); upd({ name_by_user: t.value.trim() || null }); }
+    if (t.matches("[data-dname]")) { const dev = h.devices[key], v = t.value.trim(); t.blur(); if (v !== (dev.name_by_user || dev.name || "")) upd({ name_by_user: v && v !== dev.name ? v : null }); }
     if (t.matches("[data-darea]")) { t.blur(); upd({ area_id: t.value || null }); }
     if (t.matches("[data-dlabel]") && t.value) { const v = t.value; t.blur(); upd({ labels: [...(h.devices[key].labels || []), v] }); }
     if (t.matches("[data-emove]")) { t.blur(); return esMove(t.dataset.emove, t.value); }
