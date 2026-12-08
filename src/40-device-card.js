@@ -192,6 +192,12 @@ const SHORTCUT_CSS = `
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
   .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:16px; --mdc-icon-size:24px; }
+  /* the reading of a read-only main entity, in the button's place and size */
+  .rv { flex:none; display:flex; align-items:baseline; justify-content:center; gap:3px; box-sizing:border-box; height:44px; min-width:44px; max-width:62%; padding:11px 12px 0;
+        border-radius:16px; background: color-mix(in srgb, var(--rvc, var(--primary-text-color, #212121)) 9%, transparent); color: var(--primary-text-color); overflow:hidden; }
+  .rv b { font-size:20px; font-weight:600; line-height:22px; letter-spacing:-.3px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rv small { font-size:12px; line-height:14px; color: var(--secondary-text-color); white-space:nowrap; }
+  .rv.txt { align-items:center; padding-top:0; } .rv.txt b { font-size:14px; line-height:18px; letter-spacing:0; }
   .sc.one::before { opacity:.2; }
   .sc.one ha-state-icon { color: var(--sc); }
   @keyframes dc-fade { from { opacity:0 } }
@@ -298,6 +304,24 @@ function buildDeviceCard(host, m, opts = {}) {
   c.querySelector(".ds").textContent = m.state;
   // One shortcut, on the right of the name row. The multi-shortcut row below is kept but off.
   const one = deviceShortcuts(hass, m.key, m.id)[0];
+  // A read-only main entity (a CO2 sensor, a thermometer) has no button: its reading takes the button's place, as big as
+  // the button, and the line under the name says what is measured instead of repeating the value
+  const pst = hass.states[m.id];
+  if (!one && pst && ["sensor", "binary_sensor"].includes(domainOf(m.id)) && !["unavailable", "unknown"].includes(pst.state)) {
+    const unit = pst.attributes.unit_of_measurement || "", n0 = parseFloat(pst.state), isNum = domainOf(m.id) === "sensor" && !isNaN(n0) && isFinite(pst.state);
+    const full = fstate(hass, pst);
+    const val = isNum ? full.replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : full;
+    const rv = document.createElement("div"); rv.className = "rv" + (isNum ? "" : " txt");
+    const col = activeColor(pst); if (col) rv.style.setProperty("--rvc", col);
+    rv.innerHTML = `<b></b>${isNum && unit ? "<small></small>" : ""}`;
+    rv.querySelector("b").textContent = val;
+    if (isNum && unit) rv.querySelector("small").textContent = unit;
+    rv.title = `${shortName(hass, m.id, m.name)}: ${full}`;
+    c.querySelector(".dbot").appendChild(rv);
+    const what = shortName(hass, m.id, m.name);
+    const dcl = pst.attributes.device_class;
+    c.querySelector(".ds").textContent = what && what !== m.name ? what : dcl ? dcl.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()).replace("Carbon dioxide", "Carbon dioxide") : "Reading";
+  }
   if (one && !SHOW_SHORTCUT_ROW) {
     const st = hass.states[one];
     const b = document.createElement("button"); b.className = "sc one";
