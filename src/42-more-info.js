@@ -296,6 +296,13 @@ const MI_CSS = `
   /* the features run on under the edge: the body fades out at the bottom */
   .mi-body[data-fold] { padding-bottom:56px; -webkit-mask-image:linear-gradient(#000 calc(100% - 64px), transparent); mask-image:linear-gradient(#000 calc(100% - 64px), transparent); }
   .mi-frow[aria-pressed=true] { background: color-mix(in srgb, var(--state) 14%, transparent); } .mi-frow[aria-pressed=true] > ha-icon { color: var(--txt); }
+  /* away from the main feature: the way back, in the accent colour, right above the other features */
+  .mi-mainb { flex:none; align-self:stretch; display:flex !important; align-items:center; gap:10px; height:48px; padding:0 16px 0 12px; border-radius:16px; font-size:14px;
+              background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); --mdc-icon-size:20px; }
+  .mi-mainb span { flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mi-mainb b { font-weight:600; }
+  .mi-mainb small { font-size:13px; opacity:.85; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .mi-mainb:hover { filter:brightness(1.06); }
+  .mi-backp { background: var(--primary-color, #03a9f4) !important; border-color:transparent !important; } .mi-backp b, .mi-backp > ha-icon { color: var(--text-primary-color, #fff) !important; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-dedit.solo { flex:none; } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
@@ -798,6 +805,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   // "Main + list": every feature as a row with its value; a row opens it
   const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit features</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
+  // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
+  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-mainb") ? 258 : 190)) + "px";
   function featureList(list, dname, toggle) {
     const h = hass();
     return `<div class="mi-flist">${list.map((id) => `<button class="mi-frow${id === sel ? " on" : ""}" data-ent="${esc(id)}"${toggle ? ` aria-pressed="${id === sel}"` : ""}><span class="ei"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
@@ -821,12 +830,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     // in a view of the settings, the header is the way back: the device and Settings over the view's name
     const SUBS = { entities: "Device features", info: "Device info", "rel:automation": "Automations", "rel:script": "Scripts", "rel:scene": "Scenes", "rel:group": "Groups", "rel:devices": "Connected devices" };
     const inSub = tab === "settings" && sub && SUBS[sub], inBrowse = false;
-    // on another feature than the main one, the header is the way back, as in the settings: the device over the feature's name
-    const away = !inSub && sel !== primaryId && tab !== "settings", hb = $(".mi-hback"), mainName = shortName(h, primaryId, dname);
-    hb.hidden = !inSub && !away; hb.dataset.act = away ? "pick-main" : "sub:";
-    hb.title = away ? `Back to ${mainName}` : "Back"; hb.setAttribute("aria-label", hb.title);
-    $(".mi-head small").textContent = inSub ? `${dname} › Settings` : away ? dname : areaNameOf(h, primaryId) || "No area";
-    $(".mi-head h2").textContent = inSub ? SUBS[sub] : away ? shortName(h, sel, dname) : dname;
+    $(".mi-hback").hidden = !inSub;
+    $(".mi-head small").textContent = inSub ? `${dname} › Settings` : areaNameOf(h, primaryId) || "No area";
+    $(".mi-head h2").textContent = inSub ? SUBS[sub] : dname;
     const hm = $(".mi-hmenu"); hm.hidden = !hdrMenu; $("[data-act=hdr-menu]").setAttribute("aria-expanded", String(hdrMenu));
     hm.innerHTML = `<small class="mi-hm-t">Entity picker · prototype</small>` + PICKERS.map(([k, l, d]) =>
       `<button role="menuitemradio" aria-checked="${k === pickLayout}" data-act="hdr-layout:${k}"><span class="mi-hm-c">${k === pickLayout ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("");
@@ -834,14 +840,14 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     // body
     const body = $(".mi-body"), top = body.scrollTop;
     const html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `<p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
+    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `${sel !== primaryId ? `<button class="mi-mainb" data-act="pick-main">${miIcon("arrow-left")}<span>Back to <b>${esc(shortName(h, primaryId, dname))}</b></span><small>${esc(fstate(h, p))}</small></button>` : ""}<p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
     const view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center", fold = body.querySelector(".mi-fold");
     body.dataset.view = fold ? "" : view; body.toggleAttribute("data-fold", !!fold);
     // below the fold: the control takes the view but for a sliver, where the features' heading and first row peek in
-    if (fold) { fold.dataset.view = view; fold.style.minHeight = Math.max(240, body.clientHeight - 16 - 190) + "px"; }
+    if (fold) { fold.dataset.view = view; fold.style.minHeight = foldH(body); }
     body.setAttribute("aria-label", shortName(h, sel, dname));
     body.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = h; si.stateObj = si.dataset.sid ? h.states[si.dataset.sid] : st; });
     placeStage();
@@ -898,7 +904,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"], ["settings", "Settings", "cog-outline"]];
     $(".mi-tabs").hidden = inBrowse;
     { const tb = document.createElement("div"); tb.innerHTML = TABS.map(([t, l, n]) => `<button role="tab" aria-selected="${t === tab}" data-tab="${t}">${miIcon(n)}${l}</button>`).join(""); hscMorph($(".mi-tabs"), tb); }
-    { const fd = body.querySelector(".mi-fold"); if (fd) fd.style.minHeight = Math.max(240, body.clientHeight - 16 - 190) + "px"; }  // again, now that the bar under the body is gone
+    { const fd = body.querySelector(".mi-fold"); if (fd) fd.style.minHeight = foldH(body); }  // again, now that the bar under the body is gone
   }
 
   // what the buttons do
@@ -1065,7 +1071,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
   // the fold follows the body's height (the sheet opening, the keyboard, a turned phone)
-  if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = Math.max(240, b.clientHeight - 16 - 190) + "px"; }).observe(sh.querySelector(".mi-body"));
+  if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = foldH(b); }).observe(sh.querySelector(".mi-body"));
   const onKey = (e) => {
     if (e.key === "Enter" && e.target === root && sh.activeElement && sh.activeElement.matches("[data-dname]")) sh.activeElement.blur();
     if (e.key === "Escape") close();
