@@ -322,9 +322,9 @@ const MI_CSS = `
   .mi-mainb svg { color: color-mix(in srgb, var(--primary-color, #03a9f4) 70%, transparent); transition: transform .2s; }
   .mi-mainb:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 8%, transparent); } .mi-mainb:hover svg { transform: translateY(1px); }
   /* one height for the heading and the handle that takes its place */
-  .mi-slot { flex:none; align-self:stretch; height:48px; display:flex; align-items:flex-end; margin-top:-4px; }
-  .mi-slot .mi-fh { margin:0 0 6px; }
-  .mi-mainb.wide { align-self:stretch; width:100%; height:48px; justify-content:center; padding:0; border-radius:16px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 9%, transparent); }
+  .mi-slot { flex:none; align-self:stretch; height:40px; display:flex; align-items:center; margin:-6px 0 -8px; }
+  .mi-slot .mi-fh { margin:0; align-self:flex-end; flex:1; line-height:20px; }  /* the title sits on the tiles, 12px above them */
+  .mi-mainb.wide { align-self:stretch; width:100%; height:40px; justify-content:center; gap:1px; padding:0; border-radius:14px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 9%, transparent); }
   @media (prefers-reduced-motion: no-preference) { .mi-mainb.wide { animation: mi-fade .2s ease-out; } }
   .mi-mainb.wide:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 15%, transparent); }
   .mi-mainb[hidden], .mi-backbar[hidden], .mi-backchip[hidden] { display:none !important; }
@@ -350,7 +350,7 @@ const MI_CSS = `
   .mi-upd .mi-btn { min-width:0; height:40px; border-radius:12px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); } .mi-upd .mi-btn[disabled] { opacity:.5; cursor:default; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-body > .mi-fgrid, .mi-dedit.solo { flex:none; }
   .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
-  .mi-frow.mi-ftile { grid-template-columns:none; display:flex !important; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border-radius:16px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
+  .mi-frow.mi-ftile { box-sizing:border-box; grid-template-columns:none; display:flex !important; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border-radius:16px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
   .mi-ftile .fi { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; }
   .mi-ftile.ro .fi { background:none; }
   .mi-ftile .fn { flex:1; min-width:0; } .mi-ftile .fn b { font-size:14px; font-weight:500; line-height:20px; }
@@ -894,7 +894,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
-  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-slot") ? 206 : b.querySelector(".mi-mainb:not([hidden])") ? 238 : b.querySelector(".mi-backbar:not([hidden])") ? 254 : 190)) + "px";
+  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-slot") ? 198 : b.querySelector(".mi-mainb:not([hidden])") ? 238 : b.querySelector(".mi-backbar:not([hidden])") ? 254 : 190)) + "px";
   // a feature you can work (a switch, a light, a number) has its icon on a tinted disc; a reading has the bare icon
   function featureList(list, dname, toggle) {
     const h = hass();
