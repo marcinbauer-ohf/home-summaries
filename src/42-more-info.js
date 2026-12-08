@@ -321,7 +321,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const lo = Math.min(...nums.map((p) => p[1])), hi = Math.max(...nums.map((p) => p[1]));
     const x = (t) => ((t - t0) / 864e5) * w, y = (v) => H - 4 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (H - 8);
     const line = nums.map(([t, v], i) => i ? `H${x(t).toFixed(1)}V${y(v).toFixed(1)}` : `M${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join("") + `H${w}`;
-    const dec = (String(st.state).split(".")[1] || "").length, unit = st.attributes.unit_of_measurement || "";
+    const dec = hscPrecision(hass(), st) ?? Math.min(2, (String(st.state).split(".")[1] || "").length), unit = st.attributes.unit_of_measurement || "";
     const f = (v) => v.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
     graphs.set(id, { nums, t0, lo, hi, H, y, f, unit });
     return `<div class="mi-graph${fill ? " fill" : ""}" data-graph="${esc(id)}" style="--h:${h}px">

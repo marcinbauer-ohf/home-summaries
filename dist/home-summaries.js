@@ -1,5 +1,5 @@
-// Home Summaries 0.7.4 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.4";
+// Home Summaries 0.7.5 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.5";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1361,7 +1361,22 @@ function shortName(hass, id, dname) {
   const dc = st && st.attributes.device_class;
   return full === dname && dc ? dc.charAt(0).toUpperCase() + dc.slice(1).replace(/_/g, " ") : full;
 }
-const fstate = (hass, st) => (hass.formatEntityState ? hass.formatEntityState(st) : st.state);
+// How many decimals a sensor shows: its display precision when one is set (entity settings), else a sensible default:
+// none for percentages (battery, humidity) and big numbers, one from 10 up, two below. null: not a number
+function hscPrecision(hass, st) {
+  if (!st || !["sensor", "number", "input_number"].includes(domainOf(st.entity_id))) return null;
+  const n = Number(st.state); if (st.state === "" || !isFinite(n)) return null;
+  const reg = hass.entities && hass.entities[st.entity_id];
+  if (reg && typeof reg.display_precision === "number") return reg.display_precision;
+  const u = st.attributes.unit_of_measurement || "", a = Math.abs(n);
+  return u === "%" || st.attributes.device_class === "battery" || a >= 100 ? 0 : a >= 10 ? 1 : 2;
+}
+// a state as Home Assistant words it, with numbers cut to their precision (some integrations send 87.4718231 %)
+const fstate = (hass, st) => {
+  const dp = hscPrecision(hass, st);
+  const s2 = dp == null ? st : { ...st, state: String(Math.round(Number(st.state) * 10 ** dp) / 10 ** dp) };
+  return hass.formatEntityState ? hass.formatEntityState(s2) : s2.state;
+};
 function areaNameOf(hass, id) { const a = entityArea(hass, id); return a && hass.areas && hass.areas[a] ? hass.areas[a].name : ""; }
 function controlType(st) {
   const d = domainOf(st.entity_id), a = st.attributes;
@@ -2228,7 +2243,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const lo = Math.min(...nums.map((p) => p[1])), hi = Math.max(...nums.map((p) => p[1]));
     const x = (t) => ((t - t0) / 864e5) * w, y = (v) => H - 4 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * (H - 8);
     const line = nums.map(([t, v], i) => i ? `H${x(t).toFixed(1)}V${y(v).toFixed(1)}` : `M${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join("") + `H${w}`;
-    const dec = (String(st.state).split(".")[1] || "").length, unit = st.attributes.unit_of_measurement || "";
+    const dec = hscPrecision(hass(), st) ?? Math.min(2, (String(st.state).split(".")[1] || "").length), unit = st.attributes.unit_of_measurement || "";
     const f = (v) => v.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec });
     graphs.set(id, { nums, t0, lo, hi, H, y, f, unit });
     return `<div class="mi-graph${fill ? " fill" : ""}" data-graph="${esc(id)}" style="--h:${h}px">

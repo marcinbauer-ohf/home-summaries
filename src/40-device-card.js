@@ -22,7 +22,22 @@ function shortName(hass, id, dname) {
   const dc = st && st.attributes.device_class;
   return full === dname && dc ? dc.charAt(0).toUpperCase() + dc.slice(1).replace(/_/g, " ") : full;
 }
-const fstate = (hass, st) => (hass.formatEntityState ? hass.formatEntityState(st) : st.state);
+// How many decimals a sensor shows: its display precision when one is set (entity settings), else a sensible default:
+// none for percentages (battery, humidity) and big numbers, one from 10 up, two below. null: not a number
+function hscPrecision(hass, st) {
+  if (!st || !["sensor", "number", "input_number"].includes(domainOf(st.entity_id))) return null;
+  const n = Number(st.state); if (st.state === "" || !isFinite(n)) return null;
+  const reg = hass.entities && hass.entities[st.entity_id];
+  if (reg && typeof reg.display_precision === "number") return reg.display_precision;
+  const u = st.attributes.unit_of_measurement || "", a = Math.abs(n);
+  return u === "%" || st.attributes.device_class === "battery" || a >= 100 ? 0 : a >= 10 ? 1 : 2;
+}
+// a state as Home Assistant words it, with numbers cut to their precision (some integrations send 87.4718231 %)
+const fstate = (hass, st) => {
+  const dp = hscPrecision(hass, st);
+  const s2 = dp == null ? st : { ...st, state: String(Math.round(Number(st.state) * 10 ** dp) / 10 ** dp) };
+  return hass.formatEntityState ? hass.formatEntityState(s2) : s2.state;
+};
 function areaNameOf(hass, id) { const a = entityArea(hass, id); return a && hass.areas && hass.areas[a] ? hass.areas[a].name : ""; }
 function controlType(st) {
   const d = domainOf(st.entity_id), a = st.attributes;
