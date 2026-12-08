@@ -11,6 +11,7 @@ class AreaDeviceGrid extends HTMLElement {
     const m = this._model(hass);
     const sig = JSON.stringify(m);
     if (sig === this._sig) return;
+    if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
     this._render(m);
   }

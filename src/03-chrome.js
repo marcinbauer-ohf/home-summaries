@@ -83,3 +83,16 @@ function hscUpdPill() {
   sh.querySelector(".x").addEventListener("click", () => { HSC_UPD.dismissed = HSC_UPD.latest; el.remove(); });
   document.body.appendChild(el);
 }
+
+// Touch and scroll: while a finger is on the page or it scrolls, a grid of cards holds its redraws (replacing the card under
+// a finger cancels the swipe on a phone) and catches up a moment after
+let HSC_QUIET = 0;
+for (const ev of ["touchstart", "touchmove", "scroll", "wheel"]) window.addEventListener(ev, () => { HSC_QUIET = Date.now() + 700; }, { passive: true, capture: true });
+window.addEventListener("touchend", () => { HSC_QUIET = Date.now() + 400; }, { passive: true, capture: true });
+// true when the card should wait; it is called again once the page is still
+function hscHold(card) {
+  if (Date.now() >= HSC_QUIET || !card.shadowRoot) return false;
+  clearTimeout(card._hscLater);
+  card._hscLater = setTimeout(() => { if (card._hass) card.hass = card._hass; }, HSC_QUIET - Date.now() + 50);
+  return true;
+}

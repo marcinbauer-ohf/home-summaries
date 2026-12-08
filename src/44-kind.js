@@ -229,10 +229,13 @@ class KindDeviceGrid extends HTMLElement {
   getCardSize() { return 8; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
   connectedCallback() {
-    this._onLoc = () => { this._sig = null; if (this._hass) this.hass = this._hass; };
+    this._onLoc = () => { this._sig = null; this._struct = null; if (this._hass) this.hass = this._hass; };
     window.addEventListener("location-changed", this._onLoc); window.addEventListener("popstate", this._onLoc);
   }
-  disconnectedCallback() { window.removeEventListener("location-changed", this._onLoc); window.removeEventListener("popstate", this._onLoc); hscHeader(this, false); }
+  disconnectedCallback() {
+    window.removeEventListener("location-changed", this._onLoc); window.removeEventListener("popstate", this._onLoc); hscHeader(this, false);
+    clearTimeout(this._hscLater);
+  }
   set hass(hass) {
     this._hass = hass;
     window.__hscHass = hass; hscUpdStart(hass);
@@ -242,12 +245,28 @@ class KindDeviceGrid extends HTMLElement {
     // all: true lists every device, whatever its kind (a test page for the cards)
     const devs = this._config.all ? hscDevices(hass).filter((v) => !only || v.area === only) : hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
-    const sig = JSON.stringify([kind, from, only, devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action]))]);
+    const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position])]);
+    const sig = JSON.stringify([kind, from, only, devs.map(cardSig)]);
     if (sig === this._sig) return;
+    if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
-    this._render(hass, kind, from, only, devs);
+    // the same devices in the same places: only the cards whose device changed are drawn again
+    const struct = JSON.stringify([kind, from, only, devs.map((v) => [v.key, v.area, v.id])]);
+    if (struct === this._struct && this._cards) {
+      for (const v of devs) {
+        const c = this._cards.get(v.key), cs = cardSig(v);
+        if (!c || c.sig === cs) continue;
+        const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
+        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null });
+        c.el.replaceWith(el); c.el = el; c.sig = cs;
+      }
+      return;
+    }
+    this._struct = struct;
+    this._render(hass, kind, from, only, devs, cardSig);
   }
-  _render(hass, kind, from, only, devs) {
+  _render(hass, kind, from, only, devs, cardSig) {
+    this._cards = new Map();
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     const base = hscNavBase(this), back = hass.areas[from] ? hass.areas[from].name : "Home";
     const by = new Map();
@@ -282,7 +301,9 @@ class KindDeviceGrid extends HTMLElement {
       this.shadowRoot.appendChild(hd);
       const grid = document.createElement("div"); grid.className = "dgrid";
       for (const v of by.get(aId).sort((x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id)))) {
-        const m = deviceModel(hass, v.key, v.main || v.id); if (m) grid.appendChild(buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null }));
+        const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
+        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null });
+        grid.appendChild(el); this._cards.set(v.key, { el, sig: cardSig ? cardSig(v) : "" });
       }
       this.shadowRoot.appendChild(grid);
     }
