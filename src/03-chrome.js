@@ -40,56 +40,75 @@ function hscHeader(el, hide) {
 
 // ---------------------------------------------------------------------------
 // The bottom bar on a phone, in place of Home Assistant's top bar: a floating glass capsule with the dashboard's places
-// (its views, and All devices when there is one) and More, and a round Search button beside it, as on iOS. Scrolling
-// down shrinks it to the place you are on; scrolling up brings it back. Search, Assist and Edit press the hidden top
-// bar's own buttons, and the menu opens Home Assistant's sidebar.
+// (its views, and All devices when there is one) and More, and a round Add button beside it, as on iOS. More grows the
+// capsule upward into a sheet (search or ask, notifications, edit, the menu) with the places still along its foot.
+// Scrolling down shrinks the bar to the place you are on; scrolling up brings it back. Search, Assist, Add and Edit
+// press the hidden top bar's own buttons; notifications and the menu ask Home Assistant's shell.
 let hscBar = null;
 const HSC_BAR_CSS = `
   :host { position:fixed; left:0; right:0; bottom:0; z-index:8; display:none; pointer-events:none; padding:0 14px calc(env(safe-area-inset-bottom, 0px) + 10px);
           font-family: -apple-system, BlinkMacSystemFont, var(--ha-font-family-body, Roboto, sans-serif); -webkit-tap-highlight-color: transparent; }
   @media (max-width:870px) { :host(:not([editing])) { display:block; } }
-  .bar { position:relative; display:flex; align-items:flex-end; justify-content:space-between; gap:10px; max-width:520px; margin:0 auto; }
+  button { all:unset; box-sizing:border-box; cursor:pointer; }
+  :focus-visible { outline:2px solid var(--primary-color, #007aff); outline-offset:2px; }
+  .scrim { position:fixed; inset:0; background: rgba(0,0,0,.22); opacity:0; pointer-events:none; transition: opacity .3s; }
+  .open .scrim, :host([open]) .scrim { opacity:1; pointer-events:auto; }
+  .bar { position:relative; display:flex; align-items:flex-end; gap:10px; max-width:520px; margin:0 auto; }
   .glass { pointer-events:auto; box-sizing:border-box; color: var(--primary-text-color, #1c1c1e);
            background: color-mix(in srgb, var(--card-background-color, #fff) 58%, transparent);
            -webkit-backdrop-filter: blur(22px) saturate(190%); backdrop-filter: blur(22px) saturate(190%);
            border: .5px solid color-mix(in srgb, #fff 55%, transparent);
            box-shadow: 0 10px 34px rgba(0,0,0,.16), 0 1px 2px rgba(0,0,0,.06), inset 0 1px 0 color-mix(in srgb, #fff 50%, transparent); }
-  .tabs { flex:1 1 auto; display:flex; height:62px; padding:4px; border-radius:31px; transition: flex-basis .3s cubic-bezier(.2,.8,.2,1), width .3s, height .3s; }
-  button { all:unset; box-sizing:border-box; cursor:pointer; }
+  /* the capsule; open, it grows upward into the sheet and its glass thickens */
+  .dock { flex:1 1 auto; min-width:0; display:grid; grid-template-rows:0fr auto; border-radius:31px; overflow:hidden;
+          transition: grid-template-rows .34s cubic-bezier(.2,.8,.2,1), border-radius .34s, background-color .34s; }
+  :host([open]) .dock { grid-template-rows:1fr auto; border-radius:30px; background: color-mix(in srgb, var(--card-background-color, #fff) 80%, transparent); }
+  .sheet { min-height:0; overflow:hidden; }
+  .sheet .in { padding:8px 8px 4px; opacity:0; transform: translateY(12px); transition: opacity .2s, transform .34s cubic-bezier(.2,.8,.2,1); }
+  :host([open]) .sheet .in { opacity:1; transform:none; transition-delay:.06s; }
+  .grab { width:36px; height:5px; margin:2px auto 8px; border-radius:3px; background: color-mix(in srgb, var(--primary-text-color, #000) 22%, transparent); touch-action:none; }
+  .row { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:6px 10px; border-radius:20px; font-size:16px; font-weight:500; --mdc-icon-size:22px; }
+  .row:active, .row:hover { background: color-mix(in srgb, var(--primary-text-color, #000) 6%, transparent); }
+  .row .ic { flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background: color-mix(in srgb, var(--primary-text-color, #000) 7%, transparent); }
+  .row .lb { flex:1; min-width:0; } .row .lb small { display:block; font-size:13px; font-weight:400; color: var(--secondary-text-color, #8e8e93); }
+  .row .end { flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; color: var(--primary-color, #007aff); }
+  .row .end:active { background: color-mix(in srgb, var(--primary-color, #007aff) 14%, transparent); }
+  .badge { flex:none; min-width:22px; height:22px; padding:0 7px; box-sizing:border-box; border-radius:11px; display:grid; place-items:center; font-size:13px; font-weight:600;
+           background: var(--primary-color, #007aff); color: var(--text-primary-color, #fff); }
+  .sep { height:.5px; margin:4px 12px; background: color-mix(in srgb, var(--primary-text-color, #000) 12%, transparent); }
+  .tabs { display:flex; height:62px; padding:4px; box-sizing:border-box; }
   .tab { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; border-radius:27px;
          font-size:10px; font-weight:600; line-height:12px; letter-spacing:.01em; --mdc-icon-size:24px; transition: background-color .2s, color .2s; }
   .tab span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; padding:0 4px; }
   .tab[aria-current=page] { color: var(--primary-color, #007aff); background: color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent); }
+  .tab[aria-expanded=true] { color: var(--primary-color, #007aff); }
   .tab:active, .round:active { transform: scale(.94); }
-  .round { flex:none; display:grid; place-items:center; width:62px; height:62px; border-radius:50%; --mdc-icon-size:24px; transition: width .3s, height .3s; }
-  :focus-visible { outline:2px solid var(--primary-color, #007aff); outline-offset:2px; }
+  .round { flex:none; display:grid; place-items:center; width:62px; height:62px; border-radius:50%; --mdc-icon-size:26px; overflow:hidden;
+           transition: width .3s cubic-bezier(.2,.8,.2,1), height .3s, opacity .2s, margin .3s; }
+  :host([open]) .round { width:0; opacity:0; margin-left:-10px; border-width:0; pointer-events:none; }
   /* scrolled down: only the place you are on, smaller */
-  .compact .tabs { flex:0 0 auto; height:50px; padding:3px; }
+  .compact .dock { flex:0 0 auto; } .compact .tabs { height:50px; padding:3px; }
   .compact .tab:not([aria-current=page]), .compact .tab span { display:none; }
   .compact .tab { width:44px; flex:none; background:none; }
   .compact .round { width:50px; height:50px; }
-  /* More */
-  .menu { position:absolute; right:0; bottom:74px; display:grid; min-width:230px; padding:6px; border-radius:22px; font-size:15px; animation: pop .18s cubic-bezier(.2,.8,.2,1); transform-origin: 85% 100%; }
-  .menu[hidden] { display:none; }
-  .menu button { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:16px; --mdc-icon-size:22px; }
-  .menu button:hover, .menu button:active { background: color-mix(in srgb, var(--primary-text-color, #000) 7%, transparent); }
-  @keyframes pop { from { opacity:0; transform: scale(.92) } }
-  @media (prefers-reduced-motion: reduce) { .tabs, .round, .menu { transition:none; animation:none; } }`;
+  .compact { justify-content:space-between; }
+  @media (prefers-reduced-motion: reduce) { .dock, .round, .sheet .in, .scrim { transition:none; } }`;
 function hscTabbar(root) {
   if (!root) { if (hscBar) { hscBar.el.remove(); hscBar.off(); hscBar = null; } return; }
   if (hscBar && hscBar.root === root && hscBar.el.isConnected) return hscBar.draw();
   if (hscBar) { hscBar.el.remove(); hscBar.off(); }
   const el = document.createElement("hsc-tabbar"), sh = el.attachShadow({ mode: "open" });
-  sh.innerHTML = `<style>${HSC_BAR_CSS}</style><nav class="bar" aria-label="Dashboard"><div class="tabs glass" role="tablist"></div>
-    <button class="round glass" data-act="search" aria-label="Search" title="Search"><ha-icon icon="mdi:magnify"></ha-icon></button><div class="menu glass" role="menu" hidden></div></nav>`;
+  sh.innerHTML = `<style>${HSC_BAR_CSS}</style><div class="scrim" data-act="close"></div>
+    <nav class="bar" aria-label="Dashboard"><div class="dock glass"><div class="sheet"><div class="in" role="menu"><div class="grab" aria-hidden="true"></div><div class="items"></div></div></div>
+      <div class="tabs" role="tablist"></div></div>
+    <button class="round glass" data-act="add" aria-label="Add" title="Add device or service"><ha-icon icon="mdi:plus"></ha-icon></button></nav>`;
   document.body.appendChild(el);
   const $ = (q) => sh.querySelector(q);
   const base = () => (root.route && root.route.prefix) || "/" + location.pathname.split("/")[1];
   const views = () => ((root.lovelace && root.lovelace.config && root.lovelace.config.views) || []);
   const places = () => {
     const vs = views(), out = vs.filter((v) => !v.subview).map((v, i) => ({ path: v.path || String(i), title: v.title || "Home", icon: v.icon || (i === 0 ? "mdi:home" : "mdi:view-dashboard-outline") }));
-    const all = vs.find((v) => v.path === "all-devices");
-    if (all) out.push({ path: "all-devices", title: "Devices", icon: "mdi:devices" });
+    if (vs.some((v) => v.path === "all-devices")) out.push({ path: "all-devices", title: "Devices", icon: "mdi:devices" });
     return out;
   };
   // the place a page belongs to: itself, or for a subview (a room, a kind) the view it goes back to
@@ -99,36 +118,55 @@ function hscTabbar(root) {
     const v = views().find((x) => x.path === seg), back = v && v.back_path && v.back_path.split("/").pop();
     return ps.some((p) => p.path === back) ? back : ps[0] && ps[0].path;
   };
-  const headerBtn = (re) => [...(root.shadowRoot ? root.shadowRoot.querySelectorAll(".header ha-icon-button, .header ha-menu-button") : [])].find((b) => re.test(b.label || b.getAttribute("label") || ""));
+  const headerBtn = (re) => [...(root.shadowRoot ? root.shadowRoot.querySelectorAll(".header ha-icon-button, .header ha-menu-button, .header ha-button") : [])].find((b) => re.test(b.label || b.getAttribute("label") || b.textContent || ""));
+  // how many notifications Home Assistant's sidebar shows
+  const unread = () => {
+    try { const main = document.querySelector("home-assistant").shadowRoot.querySelector("home-assistant-main"), sb = main.shadowRoot.querySelector("ha-sidebar");
+      const b = sb && sb.shadowRoot && sb.shadowRoot.querySelector(".notifications .badge, .notification-badge, ha-sidebar-notifications .badge");
+      return b ? parseInt(b.textContent, 10) || 0 : 0; } catch (e) { return 0; }
+  };
   let open = false;
+  const fire = (name) => root.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
   const draw = () => {
     el.toggleAttribute("editing", !!(root.lovelace && root.lovelace.editMode));
+    el.toggleAttribute("open", open);
     const ps = places(), cur = here(ps);
-    const html = ps.map((p) => `<button class="tab" role="tab" data-go="${p.path}" aria-current="${p.path === cur ? "page" : "false"}" aria-label="${p.title}"><ha-icon icon="${p.icon}"></ha-icon><span>${p.title}</span></button>`).join("")
-      + `<button class="tab" data-act="more" aria-haspopup="menu" aria-expanded="${open}" aria-label="More"><ha-icon icon="mdi:dots-horizontal"></ha-icon><span>More</span></button>`;
-    if ($(".tabs").innerHTML !== html) $(".tabs").innerHTML = html;
-    const m = $(".menu"); m.hidden = !open;
-    if (open) m.innerHTML = [["assist", "mdi:microphone-outline", "Assist", /assist/i], ["edit", "mdi:pencil-outline", "Edit dashboard", /edit dashboard/i], ["sidebar", "mdi:menu", "Home Assistant menu", null]]
-      .filter(([, , , re]) => !re || headerBtn(re)).map(([a, i, l]) => `<button role="menuitem" data-act="${a}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("");
+    const tabs = ps.map((p) => `<button class="tab" role="tab" data-go="${p.path}" aria-current="${p.path === cur && !open ? "page" : "false"}" aria-label="${p.title}"><ha-icon icon="${p.icon}"></ha-icon><span>${p.title}</span></button>`).join("")
+      + `<button class="tab" data-act="more" aria-haspopup="menu" aria-expanded="${open}" aria-label="${open ? "Close" : "More"}"><ha-icon icon="${open ? "mdi:close" : "mdi:dots-horizontal"}"></ha-icon><span>${open ? "Close" : "More"}</span></button>`;
+    if ($(".tabs").innerHTML !== tabs) $(".tabs").innerHTML = tabs;
+    const n = open ? unread() : 0, canEdit = !!headerBtn(/edit dashboard/i), canAssist = !!headerBtn(/assist/i);
+    const items = `<button class="row" role="menuitem" data-act="search"><span class="ic"><ha-icon icon="mdi:magnify"></ha-icon></span><span class="lb">Search or ask<small>Entities, devices, settings</small></span>
+        ${canAssist ? `<span class="end" data-act="assist" role="button" aria-label="Ask Assist" title="Ask Assist"><ha-icon icon="mdi:microphone-outline"></ha-icon></span>` : ""}</button>
+      <button class="row" role="menuitem" data-act="notifications"><span class="ic"><ha-icon icon="mdi:bell-outline"></ha-icon></span><span class="lb">Notifications</span>${n ? `<span class="badge">${n}</span>` : ""}</button>
+      <div class="sep"></div>
+      ${canEdit ? `<button class="row" role="menuitem" data-act="edit"><span class="ic"><ha-icon icon="mdi:pencil-outline"></ha-icon></span><span class="lb">Edit dashboard</span></button>` : ""}
+      <button class="row" role="menuitem" data-act="sidebar"><span class="ic"><ha-icon icon="mdi:menu"></ha-icon></span><span class="lb">Home Assistant menu<small>Settings, energy, other dashboards</small></span></button>`;
+    if ($(".items").innerHTML !== items) $(".items").innerHTML = items;
   };
+  const setOpen = (v) => { open = v; if (v) $(".bar").classList.remove("compact"); draw(); };
   sh.addEventListener("click", (e) => {
-    const t = e.target.closest("button"); if (!t) return;
+    const t = e.target.closest("[data-act], [data-go]"); if (!t) return;
     const a = t.dataset.act;
-    if (t.dataset.go) { open = false; const path = `${base()}/${t.dataset.go}`; if (location.pathname !== path) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); } else window.scrollTo({ top: 0, behavior: "smooth" }); return draw(); }
-    if (a === "more") { open = !open; return draw(); }
-    open = false; draw();
-    if (a === "search") { const b = headerBtn(/search/i); if (b) b.click(); }
-    if (a === "assist") { const b = headerBtn(/assist/i); if (b) b.click(); }
-    if (a === "edit") { const b = headerBtn(/edit dashboard/i); if (b) b.click(); setTimeout(draw, 300); }
-    if (a === "sidebar") root.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
+    if (t.dataset.go) { setOpen(false); const path = `${base()}/${t.dataset.go}`; if (location.pathname !== path) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); } else window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (a === "more") return setOpen(!open);
+    e.stopPropagation(); setOpen(false);
+    const press = (re) => { const b = headerBtn(re); if (b) b.click(); return !!b; };
+    if (a === "add" && !press(/add to home assistant|^add/i)) { history.pushState(null, "", "/config/integrations/dashboard"); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
+    if (a === "search") press(/search/i);
+    if (a === "assist") press(/assist/i);
+    if (a === "notifications") fire("hass-show-notifications");
+    if (a === "edit") { press(/edit dashboard/i); setTimeout(draw, 300); }
+    if (a === "sidebar") fire("hass-toggle-menu");
   });
-  const outside = (e) => { if (open && !e.composedPath().includes(el)) { open = false; draw(); } };
+  // the sheet closes by dragging its handle down, as the other sheets do
+  if (typeof hscSheetDrag === "function") hscSheetDrag($(".dock"), [$(".grab")], () => { $(".dock").style.transform = ""; $(".dock").style.transition = ""; setOpen(false); });
+  const onKey = (e) => { if (open && e.key === "Escape") setOpen(false); };
   let lastY = window.scrollY;
-  const onScroll = () => { const y = window.scrollY, nav = $(".bar"); if (Math.abs(y - lastY) < 6) return; nav.classList.toggle("compact", y > lastY && y > 80); if (open && y > lastY) { open = false; draw(); } lastY = y; };
-  const onLoc = () => { lastY = window.scrollY; $(".bar").classList.remove("compact"); setTimeout(draw, 0); };
-  window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("location-changed", onLoc); window.addEventListener("popstate", onLoc); document.addEventListener("click", outside, true);
-  const tick = setInterval(draw, 1000);  // edit mode and the views can change under us
-  hscBar = { root, el, draw, off: () => { clearInterval(tick); window.removeEventListener("scroll", onScroll); window.removeEventListener("location-changed", onLoc); window.removeEventListener("popstate", onLoc); document.removeEventListener("click", outside, true); } };
+  const onScroll = () => { if (open) return; const y = window.scrollY, nav = $(".bar"); if (Math.abs(y - lastY) < 6) return; nav.classList.toggle("compact", y > lastY && y > 80); lastY = y; };
+  const onLoc = () => { lastY = window.scrollY; $(".bar").classList.remove("compact"); open = false; setTimeout(draw, 0); };
+  window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("location-changed", onLoc); window.addEventListener("popstate", onLoc); document.addEventListener("keydown", onKey);
+  const tick = setInterval(draw, 1000);  // edit mode, the views and the count can change under us
+  hscBar = { root, el, draw, off: () => { clearInterval(tick); window.removeEventListener("scroll", onScroll); window.removeEventListener("location-changed", onLoc); window.removeEventListener("popstate", onLoc); document.removeEventListener("keydown", onKey); } };
   draw();
 }
 
