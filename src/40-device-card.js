@@ -236,7 +236,7 @@ function devArtKey(hass, key, primaryId, onlyPicked) {
   if (has("lock")) return "lock";
   if (has("cover", ["garage", "gate"]) || /garage/.test(name)) return ok("garage") || "blind";
   if (has("cover", "curtain") || /curtain/.test(name)) return ok("curtain") || "blind";
-  if (ents.some((id) => domainOf(id) === "cover" && ["blind", "shade", "awning", "shutter", "window", undefined].includes(dc(id)))) return "blind";
+  if (has("cover")) return "blind";  // every other cover (blind, shade, awning, shutter, window, damper, door, gate…) draws as the blind
   if (has("event", "doorbell") || /doorbell/.test(name)) return "doorbell";
   if (has("camera")) return "camera";
   if (has("media_player")) return has("media_player", "tv") || /\btv\b|television/.test(name) ? "tv" : "speaker";
