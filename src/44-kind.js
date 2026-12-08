@@ -115,10 +115,12 @@ function kindAreas(hass, kind, areaId, ids) {
 }
 
 const KD_CSS = `
-  .kd-sheet { --panel: var(--card); display:grid; grid-template-rows:auto minmax(0,1fr) auto; width:min(880px, calc(100% - 32px)); max-height:min(760px, calc(100% - 48px));
+  /* a column, so the list scrolls inside the sheet's max height (a grid row of 1fr does not, without a set height) */
+  .kd-sheet { --panel: var(--card); position:relative; display:flex; flex-direction:column; width:min(880px, calc(100% - 32px)); max-height:min(760px, calc(100% - 48px));
               background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
-  @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } }
-  .kd-body { overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
+  @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } .kd-sheet .mi-head { padding-top:22px !important; } }
+  .kd-sheet > .mi-head, .kd-foot { flex:none; }
+  .kd-body { flex:1 1 auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
   .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
   .kd-body .dcard2 { --ha-card-background: var(--card); }
   .kd-area { display:flex; margin:16px 0 8px; }
@@ -143,8 +145,8 @@ function openKindDialog(host, kind, areaId, ids) {
   const sh = root.attachShadow({ mode: "open" });
   const h = () => host._hass;
   const area = areaId && h().areas[areaId];
-  sh.innerHTML = `<style>${MI_CSS}${DEVICE_CSS}${SHORTCUT_CSS}${KD_CSS}</style>
-    <div class="mi in"><div class="kd-sheet" role="dialog" aria-modal="true" aria-labelledby="kd-t" tabindex="-1">
+  sh.innerHTML = `<style>${MI_CSS}${DEVICE_CSS}${SHORTCUT_CSS}${KD_CSS}${HSC_GRAB_CSS}</style>
+    <div class="mi in"><div class="kd-sheet" role="dialog" aria-modal="true" aria-labelledby="kd-t" tabindex="-1"><div class="hsc-grab" aria-hidden="true"></div>
       <header class="mi-head" style="padding-top:20px"><div style="min-width:0"><h2 id="kd-t"></h2></div><span></span>
         <button class="mi-ib" data-close aria-label="Close" title="Close">${miIcon("close")}</button></header>
       <div class="kd-body"></div><footer class="kd-foot" hidden></footer>
@@ -202,6 +204,7 @@ function openKindDialog(host, kind, areaId, ids) {
     }
   });
 
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now));
   const timer = setInterval(render, 500);
   let closing = false;
   function close(now) {

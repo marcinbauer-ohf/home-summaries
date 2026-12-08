@@ -1,5 +1,5 @@
-// Home Summaries 0.7.7 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.7";
+// Home Summaries 0.7.8 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.8";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -495,6 +495,36 @@ function hscHold(card) {
   clearTimeout(card._hscLater);
   card._hscLater = setTimeout(() => { if (card._hass) card.hass = card._hass; }, HSC_QUIET - Date.now() + 50);
   return true;
+}
+
+// A bottom sheet on a phone: a handle at the top, and dragging it (or the header) down far or fast enough dismisses the
+// sheet; a short drag springs back. Buttons in the header keep their taps.
+const HSC_GRAB_CSS = `
+  .hsc-grab { display:none; position:absolute; top:0; left:50%; transform:translateX(-50%); width:72px; height:22px; z-index:2; touch-action:none; cursor:grab; }
+  .hsc-grab::before { content:""; position:absolute; top:8px; left:18px; width:36px; height:4px; border-radius:2px; background: var(--secondary-text-color, #727272); opacity:.45; }
+  @media (max-width:600px) { .hsc-grab { display:block; } .hsc-dragzone { touch-action:none; } }`;
+function hscSheetDrag(sheet, handles, close) {
+  let y0 = null, dy = 0, t0 = 0;
+  const phone = () => matchMedia("(max-width:600px)").matches;
+  const down = (e) => {
+    if (!phone() || (e.target.closest && e.target.closest("button, input, select, a"))) return;
+    y0 = e.clientY; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+  };
+  const move = (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
+  const up = () => {
+    if (y0 === null) return;
+    const speed = dy / Math.max(1, Date.now() - t0); y0 = null;
+    sheet.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)";
+    if (dy > 120 || (dy > 30 && speed > 0.6)) { sheet.style.transform = "translateY(100%)"; setTimeout(() => close(true), 180); }
+    else sheet.style.transform = "";
+  };
+  for (const h of handles) {
+    if (!h) continue;
+    h.classList.add("hsc-dragzone");
+    h.addEventListener("pointerdown", down); h.addEventListener("pointermove", move);
+    h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  }
 }
 
 // ---- src/10-home-summary-card.js
@@ -1993,7 +2023,8 @@ const MI_CSS = `
   :where(.mi button) { all:unset; box-sizing:border-box; cursor:pointer; }
   .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(560px, calc(100% - 32px));
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
-  @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { width:100%; height:90%; border-radius:28px 28px 0 0; } }
+  @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { position:relative; width:100%; height:90%; border-radius:28px 28px 0 0; } .mi-head { padding-top:22px; } }
+  .mi-body { min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
   .mi-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
   .mi-head:has(.mi-hback:not([hidden])) { padding-left:12px; }
   .mi-hback[hidden] { display:none !important; }
@@ -2204,8 +2235,8 @@ function openDeviceDialog(host, key, primaryId, pickId) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
   const sh = root.attachShadow({ mode: "open" });
-  sh.innerHTML = `<style>${MI_CSS}</style>
-    <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1">
+  sh.innerHTML = `<style>${MI_CSS}${HSC_GRAB_CSS}</style>
+    <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1"><div class="hsc-grab" aria-hidden="true"></div>
       <header class="mi-head"><button class="mi-ib mi-hback" data-act="sub:" aria-label="Back" title="Back" hidden>${miIcon("arrow-left")}</button><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
         <button class="mi-ib" data-act="more" aria-label="More options" title="More options">${miIcon("dots-vertical")}</button>
         <button class="mi-ib" data-act="close" aria-label="Close" title="Close">${miIcon("close")}</button></header>
@@ -2754,6 +2785,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     $(".mi").classList.remove("in"); $(".mi").classList.add("out");
     setTimeout(done, 180);
   }
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], () => close());
   const onKey = (e) => {
     if (e.key === "Enter" && e.target === root && sh.activeElement && sh.activeElement.matches("[data-dname]")) sh.activeElement.blur();
     if (e.key === "Escape") close();
@@ -3088,10 +3120,12 @@ function kindAreas(hass, kind, areaId, ids) {
 }
 
 const KD_CSS = `
-  .kd-sheet { --panel: var(--card); display:grid; grid-template-rows:auto minmax(0,1fr) auto; width:min(880px, calc(100% - 32px)); max-height:min(760px, calc(100% - 48px));
+  /* a column, so the list scrolls inside the sheet's max height (a grid row of 1fr does not, without a set height) */
+  .kd-sheet { --panel: var(--card); position:relative; display:flex; flex-direction:column; width:min(880px, calc(100% - 32px)); max-height:min(760px, calc(100% - 48px));
               background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
-  @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } }
-  .kd-body { overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
+  @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } .kd-sheet .mi-head { padding-top:22px !important; } }
+  .kd-sheet > .mi-head, .kd-foot { flex:none; }
+  .kd-body { flex:1 1 auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
   .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
   .kd-body .dcard2 { --ha-card-background: var(--card); }
   .kd-area { display:flex; margin:16px 0 8px; }
@@ -3116,8 +3150,8 @@ function openKindDialog(host, kind, areaId, ids) {
   const sh = root.attachShadow({ mode: "open" });
   const h = () => host._hass;
   const area = areaId && h().areas[areaId];
-  sh.innerHTML = `<style>${MI_CSS}${DEVICE_CSS}${SHORTCUT_CSS}${KD_CSS}</style>
-    <div class="mi in"><div class="kd-sheet" role="dialog" aria-modal="true" aria-labelledby="kd-t" tabindex="-1">
+  sh.innerHTML = `<style>${MI_CSS}${DEVICE_CSS}${SHORTCUT_CSS}${KD_CSS}${HSC_GRAB_CSS}</style>
+    <div class="mi in"><div class="kd-sheet" role="dialog" aria-modal="true" aria-labelledby="kd-t" tabindex="-1"><div class="hsc-grab" aria-hidden="true"></div>
       <header class="mi-head" style="padding-top:20px"><div style="min-width:0"><h2 id="kd-t"></h2></div><span></span>
         <button class="mi-ib" data-close aria-label="Close" title="Close">${miIcon("close")}</button></header>
       <div class="kd-body"></div><footer class="kd-foot" hidden></footer>
@@ -3175,6 +3209,7 @@ function openKindDialog(host, kind, areaId, ids) {
     }
   });
 
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now));
   const timer = setInterval(render, 500);
   let closing = false;
   function close(now) {

@@ -96,3 +96,33 @@ function hscHold(card) {
   card._hscLater = setTimeout(() => { if (card._hass) card.hass = card._hass; }, HSC_QUIET - Date.now() + 50);
   return true;
 }
+
+// A bottom sheet on a phone: a handle at the top, and dragging it (or the header) down far or fast enough dismisses the
+// sheet; a short drag springs back. Buttons in the header keep their taps.
+const HSC_GRAB_CSS = `
+  .hsc-grab { display:none; position:absolute; top:0; left:50%; transform:translateX(-50%); width:72px; height:22px; z-index:2; touch-action:none; cursor:grab; }
+  .hsc-grab::before { content:""; position:absolute; top:8px; left:18px; width:36px; height:4px; border-radius:2px; background: var(--secondary-text-color, #727272); opacity:.45; }
+  @media (max-width:600px) { .hsc-grab { display:block; } .hsc-dragzone { touch-action:none; } }`;
+function hscSheetDrag(sheet, handles, close) {
+  let y0 = null, dy = 0, t0 = 0;
+  const phone = () => matchMedia("(max-width:600px)").matches;
+  const down = (e) => {
+    if (!phone() || (e.target.closest && e.target.closest("button, input, select, a"))) return;
+    y0 = e.clientY; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+  };
+  const move = (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
+  const up = () => {
+    if (y0 === null) return;
+    const speed = dy / Math.max(1, Date.now() - t0); y0 = null;
+    sheet.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)";
+    if (dy > 120 || (dy > 30 && speed > 0.6)) { sheet.style.transform = "translateY(100%)"; setTimeout(() => close(true), 180); }
+    else sheet.style.transform = "";
+  };
+  for (const h of handles) {
+    if (!h) continue;
+    h.classList.add("hsc-dragzone");
+    h.addEventListener("pointerdown", down); h.addEventListener("pointermove", move);
+    h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  }
+}
