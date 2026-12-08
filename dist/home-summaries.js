@@ -1,5 +1,5 @@
-// Home Summaries 0.7.38 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.38";
+// Home Summaries 0.7.39 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.39";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1929,6 +1929,74 @@ function controlType(st) {
   if (d === "cover") return "cover";
   return null;
 }
+// ---------------------------------------------------------------------------
+// Devices with more to offer than a control or a reading get a window on the card's right: a camera its picture, a
+// player what it plays, a voice assistant what it is doing, a robot its map. Which one, and what to draw it from:
+function devPanel(hass, key, mainId) {
+  const sts = devEntities(hass, key).map((id) => hass.states[id]).filter(Boolean), of = (d) => sts.filter((x) => domainOf(x.entity_id) === d);
+  const cams = of("camera"), main = hass.states[mainId];
+  if (main && domainOf(mainId) === "camera") return { kind: "camera", st: main };
+  const playing = of("media_player").find((x) => ["playing", "paused", "buffering"].includes(x.state) && (x.attributes.media_title || x.attributes.entity_picture || x.attributes.app_name));
+  if (playing) return { kind: "media", st: playing };
+  const sat = of("assist_satellite")[0];
+  if (sat) return { kind: "voice", st: sat };
+  const robot = of("vacuum")[0] || of("lawn_mower")[0], map = of("image").find((x) => /map/i.test(x.entity_id + (x.attributes.friendly_name || ""))) || (robot && of("image")[0]);
+  if (robot && map && map.attributes.entity_picture) return { kind: "map", st: map, robot };
+  if (cams.length) return { kind: "camera", st: cams.find((x) => x.state !== "unavailable") || cams[0] };
+  return null;
+}
+function devPanelSig(hass, key, mainId) {
+  const p = devPanel(hass, key, mainId); if (!p) return "";
+  const a = p.st.attributes;
+  return [p.kind, p.st.entity_id, p.st.state, a.entity_picture, a.media_title, a.media_artist, a.media_position, p.robot && p.robot.state].join("|");
+}
+const HSC_CAMS = new Set();
+setInterval(() => {  // camera pictures on cards refresh every ten seconds while the page is in view
+  if (document.hidden) return;
+  for (const img of HSC_CAMS) { if (!img.isConnected) { HSC_CAMS.delete(img); continue; } const u = img.dataset.src; if (u) img.src = u + (u.includes("?") ? "&" : "?") + "_=" + Math.floor(Date.now() / 10000); }
+}, 10000);
+function devPanelEl(host, hass, m, p) {
+  const el = document.createElement("div"), st = p.st, a = st.attributes, off = ["unavailable", "unknown"].includes(st.state);
+  el.className = "dpanel " + p.kind;
+  if (p.kind === "camera") {
+    if (off || !a.entity_picture) { el.classList.add("none"); el.innerHTML = `<ha-icon icon="mdi:video-off-outline"></ha-icon><small>Offline</small>`; return el; }
+    el.innerHTML = `<img alt=""><span class="live"><i></i>${st.state === "recording" ? "Rec" : "Live"}</span>`;
+    const img = el.querySelector("img"); img.dataset.src = a.entity_picture; img.src = a.entity_picture; img.decoding = "async";
+    img.onerror = () => { el.classList.add("none"); el.innerHTML = `<ha-icon icon="mdi:video-off-outline"></ha-icon><small>No picture</small>`; };
+    HSC_CAMS.add(img);
+    el.title = `${a.friendly_name || m.name}: live picture`;
+    return el;
+  }
+  if (p.kind === "media") {
+    const play = st.state === "playing", dur = +a.media_duration || 0;
+    let pos = +a.media_position || 0; if (play && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
+    const pct = dur ? Math.max(0, Math.min(1, pos / dur)) : 0;
+    el.innerHTML = `${a.entity_picture ? `<img alt="">` : `<div class="eq${play ? " on" : ""}"><i></i><i></i><i></i><i></i><i></i></div><small class="app"></small>`}
+      <button class="pp" aria-label="${play ? "Pause" : "Play"}"><ha-icon icon="mdi:${play ? "pause" : "play"}"></ha-icon></button>${dur ? `<span class="prog"><i></i></span>` : ""}`;
+    if (a.entity_picture) el.querySelector("img").src = a.entity_picture;
+    else el.querySelector(".app").textContent = a.app_name || a.source || "";
+    const bar = el.querySelector(".prog i");
+    if (bar) { if (play && dur > pos) { bar.style.animation = `hsc-prog ${(dur).toFixed(1)}s linear ${(-pos).toFixed(1)}s forwards`; } else bar.style.transform = `scaleX(${pct.toFixed(3)})`; }
+    el.querySelector(".pp").addEventListener("click", (e) => { e.stopPropagation(); hass.callService("media_player", "media_play_pause", { entity_id: st.entity_id }); });
+    el.title = [a.media_title, a.media_artist].filter(Boolean).join(" · ");
+    return el;
+  }
+  if (p.kind === "voice") {
+    const s = st.state, word = { listening: "Listening", processing: "Thinking", responding: "Speaking" }[s] || (off ? "Offline" : "Ready");
+    el.classList.add("v-" + (off ? "off" : s));
+    el.innerHTML = `<div class="wave">${"<i></i>".repeat(7)}</div><small>${word}</small>`;
+    el.title = `${a.friendly_name || m.name}: ${word}`;
+    return el;
+  }
+  if (p.kind === "map") {
+    const r = p.robot, bat = r.attributes.battery_level;
+    el.innerHTML = `<img alt=""><span class="live">${esc(fstate(hass, r))}${bat != null ? ` · ${Math.round(bat)}%` : ""}</span>`;
+    el.querySelector("img").src = a.entity_picture;
+    el.title = `${m.name}: map`;
+    return el;
+  }
+  return el;
+}
 function deviceModel(hass, key, primaryId) {
   const p = hass.states[primaryId];
   if (!p) return null;
@@ -1944,7 +2012,7 @@ function deviceModel(hass, key, primaryId) {
     .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
   const pshort = shortName(hass, primaryId, dname);
   const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
-  return { key, upd: hscUpdates(hass, key).length, id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+  return { key, upd: hscUpdates(hass, key).length, ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
            raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
            off: p.state === "unavailable" };
 }
@@ -2083,6 +2151,51 @@ const SHORTCUT_CSS = `
   /* the area of a favorite: a quiet line over its name (not a pill, which reads as a link to the area) */
   .darea { display:flex; min-width:0; font-size:12px; line-height:16px; color: var(--secondary-text-color); }
   .dcard2.witharea { height:140px; }
+  /* the device's window: right side, full height; on a narrow card it takes the top right, beside the drawing */
+  .dcard2 { position:relative; container-type:inline-size; }
+  .dcard2.haspanel { --pw:48%; } .dcard2.haspanel.cam-w { --pw:54%; }
+  .dcard2.haspanel .dtop2, .dcard2.haspanel .dbot { margin-right: calc(var(--pw) - 6px); }
+  .dcard2.haspanel .dtop2 { justify-content:flex-start; }
+  .dpanel { position:absolute; top:8px; right:8px; bottom:8px; width:var(--pw); border-radius:14px; overflow:hidden; display:grid; place-items:center; align-content:center; gap:4px;
+            background: color-mix(in srgb, var(--primary-text-color, #212121) 6%, transparent); color: var(--secondary-text-color); --mdc-icon-size:22px; }
+  .dpanel > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .dpanel.map { background:#1f2328; } .dpanel.map > img { object-fit:contain; }
+  .dpanel small { font-size:12px; line-height:14px; }
+  .dpanel.none { gap:2px; }
+  .dpanel .live { position:absolute; left:6px; top:6px; display:flex; align-items:center; gap:4px; padding:2px 7px 2px 6px; border-radius:999px; font-size:11px; font-weight:600; line-height:14px;
+                  color:#fff; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .dpanel .live i { width:6px; height:6px; border-radius:50%; background:#ff453a; animation: hsc-blink 2s ease-in-out infinite; }
+  .dpanel.media::after { content:""; position:absolute; inset:auto 0 0 0; height:50%; background: linear-gradient(transparent, rgba(0,0,0,.45)); pointer-events:none; }
+  .dpanel .pp { all:unset; box-sizing:border-box; cursor:pointer; position:absolute; right:6px; bottom:10px; z-index:1; display:grid; place-items:center; width:32px; height:32px; border-radius:50%;
+                color:#111; background: rgba(255,255,255,.9); --mdc-icon-size:20px; box-shadow:0 1px 4px rgba(0,0,0,.25); }
+  .dpanel .pp:focus-visible { outline:2px solid #fff; }
+  .dpanel .prog { position:absolute; left:8px; right:8px; bottom:4px; z-index:1; height:3px; border-radius:2px; background: rgba(255,255,255,.35); overflow:hidden; }
+  .dpanel .prog i { display:block; height:100%; background:#fff; transform-origin:left; transform: scaleX(0); }
+  .dpanel .eq { display:flex; align-items:flex-end; gap:3px; height:28px; color: var(--state-media_player-active-color, var(--primary-color)); }
+  .dpanel .eq i, .dpanel .wave i { width:4px; border-radius:2px; background: currentColor; }
+  .dpanel .eq i { height:30%; } .dpanel .eq.on i { animation: hsc-eq 1s ease-in-out infinite alternate; }
+  .dpanel .eq i:nth-child(2) { animation-delay:-.4s; } .dpanel .eq i:nth-child(3) { animation-delay:-.7s; } .dpanel .eq i:nth-child(4) { animation-delay:-.2s; } .dpanel .eq i:nth-child(5) { animation-delay:-.9s; }
+  .dpanel.media .app { max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dpanel .wave { display:flex; align-items:center; gap:3px; height:30px; color: color-mix(in srgb, var(--primary-text-color, #212121) 30%, transparent); }
+  .dpanel .wave i { height:4px; transition: height .3s; }
+  .dpanel.voice:not(.v-idle):not(.v-off) .wave { color: var(--primary-color, #03a9f4); }
+  .dpanel.v-idle .wave i { animation: hsc-breathe 3s ease-in-out infinite; } .dpanel.v-idle .wave i:nth-child(odd) { animation-delay:-1.5s; }
+  .dpanel.v-listening .wave i, .dpanel.v-responding .wave i { animation: hsc-eq .7s ease-in-out infinite alternate; }
+  .dpanel.v-responding .wave i { animation-duration:.45s; }
+  .dpanel.v-processing .wave i { animation: hsc-dots 1.1s ease-in-out infinite; }
+  .dpanel .wave i:nth-child(2) { animation-delay:-.3s !important; } .dpanel .wave i:nth-child(3) { animation-delay:-.6s !important; } .dpanel .wave i:nth-child(4) { animation-delay:-.15s !important; }
+  .dpanel .wave i:nth-child(5) { animation-delay:-.45s !important; } .dpanel .wave i:nth-child(6) { animation-delay:-.75s !important; } .dpanel .wave i:nth-child(7) { animation-delay:-.9s !important; }
+  @keyframes hsc-eq { from { height:20%; } to { height:100%; } }
+  @keyframes hsc-breathe { 0%, 100% { height:4px; } 50% { height:8px; } }
+  @keyframes hsc-dots { 0%, 100% { height:4px; opacity:.4; } 50% { height:12px; opacity:1; } }
+  @keyframes hsc-blink { 50% { opacity:.3; } }
+  @keyframes hsc-prog { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @media (prefers-reduced-motion: reduce) { .dpanel i { animation:none !important; } }
+  @container (max-width: 219px) {
+    .dcard2.haspanel .dtop2, .dcard2.haspanel .dbot { margin-right:0; }
+    .dpanel { left:68px; width:auto; bottom:auto; height: calc(100% - 66px); }
+    .dcard2.witharea .dpanel { height: calc(100% - 80px); }
+  }
   .dupd { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background: color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent); color: var(--primary-color, #03a9f4); --mdc-icon-size:16px; }
   .darea span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
@@ -2253,6 +2366,14 @@ function buildDeviceCard(host, m, opts = {}) {
     b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(!!col));
     b.addEventListener("click", (e) => { e.stopPropagation(); runShortcut(host, m.key, one); });
     c.querySelector(".dbot").appendChild(b);
+  }
+  // the device's window, on the right: it takes the button's and the reading's place
+  const pnl = !lead && devPanel(hass, m.key, m.id);
+  if (pnl) {
+    c.querySelectorAll(".dbot > .sc, .dbot > .rv").forEach((x) => x.remove());
+    c.classList.add("haspanel"); if (pnl.kind === "camera") c.classList.add("cam-w"); c.appendChild(devPanelEl(host, hass, m, pnl));
+    const a = pnl.st.attributes;
+    if (pnl.kind === "media" && a.media_title) c.querySelector(".ds").textContent = [a.media_title, a.media_artist].filter(Boolean).join(" · ");
   }
   if (showArea) {
     const aId = entityArea(hass, m.id), area = aId && hass.areas && hass.areas[aId];
@@ -3973,7 +4094,7 @@ function openKindDialog(host, kind, areaId, ids) {
 
   function render() {
     const hs = h(), list = kindAreas(hs, kind, areaId, ids), devs = list.flatMap(([, d]) => d);
-    const sig = JSON.stringify(devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position])));
+    const sig = JSON.stringify(devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.attributes.entity_picture])));
     if (sig === lastSig) return;
     lastSig = sig;
     const body = $(".kd-body"), top = body.scrollTop;
@@ -4062,7 +4183,7 @@ class KindDeviceGrid extends HTMLElement {
     // all: true lists every device, whatever its kind (a test page for the cards)
     const devs = this._config.all ? hscDevices(hass).filter((v) => !only || v.area === only) : hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
-    const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position])]);
+    const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.attributes.entity_picture])]);
     const sig = JSON.stringify([kind, from, only, devs.map(cardSig)]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
