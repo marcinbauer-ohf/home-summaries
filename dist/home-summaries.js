@@ -1,5 +1,5 @@
-// Home Summaries 0.7.49 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.49";
+// Home Summaries 0.7.50 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.50";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -311,18 +311,18 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 // The main entity a person picked for a device (device settings > Entities). Home Assistant has no place for it, so it is
 // kept in their user data on the server ("home-summaries"), and every card puts it first. Cards redraw on "hsc-prefs".
-const HSC_PREFS = { main: {}, loaded: false, loading: false };
+const HSC_PREFS = { main: {}, size: {}, loaded: false, loading: false };  // size: device id -> "wide" | "normal"
 function hscPrefsLoad(hass) {
   if (HSC_PREFS.loaded || HSC_PREFS.loading || !hass || !hass.callWS) return;
   HSC_PREFS.loading = true;
   hass.callWS({ type: "frontend/get_user_data", key: "home-summaries" })
-    .then((r) => { const v = (r && r.value) || {}; HSC_PREFS.main = v.main || {}; })
+    .then((r) => { const v = (r && r.value) || {}; HSC_PREFS.main = v.main || {}; HSC_PREFS.size = v.size || {}; })
     .catch(() => {})
     .finally(() => { HSC_PREFS.loaded = true; window.dispatchEvent(new Event("hsc-prefs")); });
 }
 function hscPrefsSave(hass) {
   window.dispatchEvent(new Event("hsc-prefs"));
-  return hass.callWS({ type: "frontend/set_user_data", key: "home-summaries", value: { main: HSC_PREFS.main } })
+  return hass.callWS({ type: "frontend/set_user_data", key: "home-summaries", value: { main: HSC_PREFS.main, size: HSC_PREFS.size } })
     .catch((err) => console.warn("home-summaries: could not save the main entity", err));
 }
 // the picked main entity of a device, while it still shows
@@ -330,6 +330,13 @@ function hscMain(hass, key) {
   hscPrefsLoad(hass);
   const id = HSC_PREFS.main[key], reg = id && hass.entities[id];
   return id && hass.states[id] && !(reg && reg.hidden) ? id : null;
+}
+// a device card two columns wide: as the person set it, or on its own for a camera (its picture needs the room)
+function hscWide(hass, key, mainId) {
+  hscPrefsLoad(hass);
+  const v = HSC_PREFS.size[key]; if (v) return v === "wide";
+  if (!hass.devices || !hass.devices[key]) return false;
+  return Object.values(hass.entities).some((e) => e.device_id === key && !e.hidden && e.entity_id.startsWith("camera.") && hass.states[e.entity_id] && hass.states[e.entity_id].state !== "unavailable");
 }
 // sts sorted by rank: the picked main entity moves to the front
 function hscPickFirst(hass, key, sts) {
@@ -1551,7 +1558,8 @@ class AreaDeviceGrid extends HTMLElement {
         h2 .kl ha-icon { color: var(--secondary-text-color); }
         h2 .kl:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
-        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
+        .grid > .dcard2.wide { grid-column: span 2; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -2137,7 +2145,7 @@ function deviceModel(hass, key, primaryId) {
     .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
   const pshort = shortName(hass, primaryId, dname);
   const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
-  return { key, upd: hscUpdates(hass, key).length, cm: JSON.stringify(devCorner(hass, key, primaryId)), ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+  return { key, wide: hscWide(hass, key, primaryId), upd: hscUpdates(hass, key).length, cm: JSON.stringify(devCorner(hass, key, primaryId)), ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
            raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
            off: p.state === "unavailable" };
 }
@@ -2182,7 +2190,10 @@ function makeControl(host, st, big) {
 }
 const DEVICE_CSS = `
   :host { font-family: ${HSC_FONT}; }
-  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
+  /* a wide card takes two columns; the others fill in around it */
+  .dcard2.wide { grid-column: span 2; }
+  .rows2 > .dcard2.wide { grid-column:auto; }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -2486,7 +2497,7 @@ window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h
 function buildDeviceCard(host, m, opts = {}) {
   const hass = host._hass;
   const c = document.createElement("div");
-  c.className = "dcard2" + (m.off ? " off" : "");
+  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide ? " wide" : "");
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
@@ -3013,6 +3024,10 @@ const MI_CSS = `
   .ds-sec { margin:10px 0 -4px; font-size:13px; font-weight:600; color: var(--sub); text-transform:none; }
   /* the device's name, area and labels: one grouped list, each row says how it changes (pencil, a picker, a tag) */
   .ds-list.ds-fields { overflow:visible; }
+  .mi-form .ds-size { cursor:default; flex-wrap:wrap; }
+  .mi-form .ds-f > .ds-seg { flex:none; display:flex; gap:2px; padding:3px; border-radius:12px; background: var(--well); }
+  .ds-seg button { min-width:58px; height:30px; padding:0 10px; border-radius:9px; font-size:13px; font-weight:600; color: var(--sub); }
+  .ds-seg button[aria-checked=true] { background: var(--card); color: var(--txt); box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .mi-form .ds-f { box-sizing:border-box; margin:0; position:relative; display:flex !important; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 10px 8px 14px; text-align:left; color: var(--sub); cursor:pointer; --mdc-icon-size:20px; }
   .ds-f > span { flex:1; min-width:0; display:grid; gap:2px; }
   .ds-f small { font-size:12px; color: var(--sub); }
@@ -3541,6 +3556,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-label="Labels: add or remove" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
           ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? `<span class="ds-plus" aria-hidden="true">${miIcon("plus")}</span>` : ""}</button>
           ${labOpen ? `<div class="es-menu ds-ldrop" role="menu" aria-label="Labels">${labels.length ? labels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<button role="menuitemcheckbox" aria-checked="${mine.includes(l.label_id)}" data-act="dlabel-tog:${esc(l.label_id)}" style="--lc:${esc(lc(l.color))}"><i></i><span>${esc(l.name)}</span>${mine.includes(l.label_id) ? miIcon("check") : ""}</button>`).join("") : `<small class="mi-hm-t">No labels yet. Make them in Settings › Areas, labels & zones.</small>`}</div>` : ""}</div>
+        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic${hscWide(h, key, primaryId) ? " (wide)" : ""}`, normal: "Normal", wide: "Wide" }[HSC_PREFS.size[key] || "auto"]}</b></span>
+          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Auto"], ["normal", "Normal"], ["wide", "Wide"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}">${l}</button>`).join("")}</span></div>
       </div>
 `;
     // what can grow gets its own view: device info, entities, and each kind of relationship, as one row each with a count
@@ -3681,7 +3698,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -3817,6 +3834,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("dlabel-tog:")) { const dev = h.devices[key], id = name.slice(11), cur = dev.labels || []; return upd({ labels: cur.includes(id) ? cur.filter((l) => l !== id) : [...cur, id] }); }
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
     if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
+    if (name.startsWith("dsize:")) { const v = name.slice(6); if (v === "auto") delete HSC_PREFS.size[key]; else HSC_PREFS.size[key] = v; hscPrefsSave(h); lastSig = ""; return render(); }
     if (name === "ddel") { confirmDel = true; delErr = ""; lastSig = ""; render(); const c = [...sh.querySelectorAll(".ds-confirm")].pop(); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
     if (name === "ddel-no") { confirmDel = false; lastSig = ""; return render(); }
     if (name === "ddel-yes") {
@@ -4299,7 +4317,7 @@ const KD_CSS = `
   @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } .kd-sheet .mi-head { padding-top:22px !important; } .kd-foot { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .kd-sheet > .mi-head, .kd-foot { flex:none; }
   .kd-body { flex:1 1 auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
-  .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-flow: row dense; }
   .kd-body .dcard2 { --ha-card-background: var(--card); }
   .kd-area { display:flex; margin:16px 0 8px; }
   .kd-area:first-child { margin-top:8px; }

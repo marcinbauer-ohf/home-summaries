@@ -99,18 +99,18 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 // The main entity a person picked for a device (device settings > Entities). Home Assistant has no place for it, so it is
 // kept in their user data on the server ("home-summaries"), and every card puts it first. Cards redraw on "hsc-prefs".
-const HSC_PREFS = { main: {}, loaded: false, loading: false };
+const HSC_PREFS = { main: {}, size: {}, loaded: false, loading: false };  // size: device id -> "wide" | "normal"
 function hscPrefsLoad(hass) {
   if (HSC_PREFS.loaded || HSC_PREFS.loading || !hass || !hass.callWS) return;
   HSC_PREFS.loading = true;
   hass.callWS({ type: "frontend/get_user_data", key: "home-summaries" })
-    .then((r) => { const v = (r && r.value) || {}; HSC_PREFS.main = v.main || {}; })
+    .then((r) => { const v = (r && r.value) || {}; HSC_PREFS.main = v.main || {}; HSC_PREFS.size = v.size || {}; })
     .catch(() => {})
     .finally(() => { HSC_PREFS.loaded = true; window.dispatchEvent(new Event("hsc-prefs")); });
 }
 function hscPrefsSave(hass) {
   window.dispatchEvent(new Event("hsc-prefs"));
-  return hass.callWS({ type: "frontend/set_user_data", key: "home-summaries", value: { main: HSC_PREFS.main } })
+  return hass.callWS({ type: "frontend/set_user_data", key: "home-summaries", value: { main: HSC_PREFS.main, size: HSC_PREFS.size } })
     .catch((err) => console.warn("home-summaries: could not save the main entity", err));
 }
 // the picked main entity of a device, while it still shows
@@ -118,6 +118,13 @@ function hscMain(hass, key) {
   hscPrefsLoad(hass);
   const id = HSC_PREFS.main[key], reg = id && hass.entities[id];
   return id && hass.states[id] && !(reg && reg.hidden) ? id : null;
+}
+// a device card two columns wide: as the person set it, or on its own for a camera (its picture needs the room)
+function hscWide(hass, key, mainId) {
+  hscPrefsLoad(hass);
+  const v = HSC_PREFS.size[key]; if (v) return v === "wide";
+  if (!hass.devices || !hass.devices[key]) return false;
+  return Object.values(hass.entities).some((e) => e.device_id === key && !e.hidden && e.entity_id.startsWith("camera.") && hass.states[e.entity_id] && hass.states[e.entity_id].state !== "unavailable");
 }
 // sts sorted by rank: the picked main entity moves to the front
 function hscPickFirst(hass, key, sts) {

@@ -201,6 +201,10 @@ const MI_CSS = `
   .ds-sec { margin:10px 0 -4px; font-size:13px; font-weight:600; color: var(--sub); text-transform:none; }
   /* the device's name, area and labels: one grouped list, each row says how it changes (pencil, a picker, a tag) */
   .ds-list.ds-fields { overflow:visible; }
+  .mi-form .ds-size { cursor:default; flex-wrap:wrap; }
+  .mi-form .ds-f > .ds-seg { flex:none; display:flex; gap:2px; padding:3px; border-radius:12px; background: var(--well); }
+  .ds-seg button { min-width:58px; height:30px; padding:0 10px; border-radius:9px; font-size:13px; font-weight:600; color: var(--sub); }
+  .ds-seg button[aria-checked=true] { background: var(--card); color: var(--txt); box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .mi-form .ds-f { box-sizing:border-box; margin:0; position:relative; display:flex !important; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 10px 8px 14px; text-align:left; color: var(--sub); cursor:pointer; --mdc-icon-size:20px; }
   .ds-f > span { flex:1; min-width:0; display:grid; gap:2px; }
   .ds-f small { font-size:12px; color: var(--sub); }
@@ -729,6 +733,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-label="Labels: add or remove" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
           ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? `<span class="ds-plus" aria-hidden="true">${miIcon("plus")}</span>` : ""}</button>
           ${labOpen ? `<div class="es-menu ds-ldrop" role="menu" aria-label="Labels">${labels.length ? labels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<button role="menuitemcheckbox" aria-checked="${mine.includes(l.label_id)}" data-act="dlabel-tog:${esc(l.label_id)}" style="--lc:${esc(lc(l.color))}"><i></i><span>${esc(l.name)}</span>${mine.includes(l.label_id) ? miIcon("check") : ""}</button>`).join("") : `<small class="mi-hm-t">No labels yet. Make them in Settings › Areas, labels & zones.</small>`}</div>` : ""}</div>
+        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic${hscWide(h, key, primaryId) ? " (wide)" : ""}`, normal: "Normal", wide: "Wide" }[HSC_PREFS.size[key] || "auto"]}</b></span>
+          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Auto"], ["normal", "Normal"], ["wide", "Wide"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}">${l}</button>`).join("")}</span></div>
       </div>
 `;
     // what can grow gets its own view: device info, entities, and each kind of relationship, as one row each with a count
@@ -869,7 +875,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -1005,6 +1011,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("dlabel-tog:")) { const dev = h.devices[key], id = name.slice(11), cur = dev.labels || []; return upd({ labels: cur.includes(id) ? cur.filter((l) => l !== id) : [...cur, id] }); }
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
     if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
+    if (name.startsWith("dsize:")) { const v = name.slice(6); if (v === "auto") delete HSC_PREFS.size[key]; else HSC_PREFS.size[key] = v; hscPrefsSave(h); lastSig = ""; return render(); }
     if (name === "ddel") { confirmDel = true; delErr = ""; lastSig = ""; render(); const c = [...sh.querySelectorAll(".ds-confirm")].pop(); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
     if (name === "ddel-no") { confirmDel = false; lastSig = ""; return render(); }
     if (name === "ddel-yes") {

@@ -76,7 +76,8 @@ class AreaDeviceGrid extends HTMLElement {
         h2 .kl ha-icon { color: var(--secondary-text-color); }
         h2 .kl:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
-        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
+        .grid > .dcard2.wide { grid-column: span 2; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
