@@ -1,5 +1,5 @@
-// Home Summaries 0.7.21 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.21";
+// Home Summaries 0.7.22 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.22";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2827,9 +2827,12 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     // in a view of the settings, the header is the way back: the device and Settings over the view's name
     const SUBS = { entities: "Device features", info: "Device info", "rel:automation": "Automations", "rel:script": "Scripts", "rel:scene": "Scenes", "rel:group": "Groups", "rel:devices": "Connected devices" };
     const inSub = tab === "settings" && sub && SUBS[sub], inBrowse = false;
-    $(".mi-hback").hidden = !inSub && !inBrowse;
-    $(".mi-head small").textContent = inSub ? `${dname} › Settings` : inBrowse ? dname : areaNameOf(h, primaryId) || "No area";
-    $(".mi-head h2").textContent = inSub ? SUBS[sub] : inBrowse ? "All features" : dname;
+    // on another feature than the main one, the header is the way back, as in the settings: the device over the feature's name
+    const away = !inSub && sel !== primaryId && tab !== "settings", hb = $(".mi-hback"), mainName = shortName(h, primaryId, dname);
+    hb.hidden = !inSub && !away; hb.dataset.act = away ? "pick-main" : "sub:";
+    hb.title = away ? `Back to ${mainName}` : "Back"; hb.setAttribute("aria-label", hb.title);
+    $(".mi-head small").textContent = inSub ? `${dname} › Settings` : away ? dname : areaNameOf(h, primaryId) || "No area";
+    $(".mi-head h2").textContent = inSub ? SUBS[sub] : away ? shortName(h, sel, dname) : dname;
     const hm = $(".mi-hmenu"); hm.hidden = !hdrMenu; $("[data-act=hdr-menu]").setAttribute("aria-expanded", String(hdrMenu));
     hm.innerHTML = `<small class="mi-hm-t">Entity picker · prototype</small>` + PICKERS.map(([k, l, d]) =>
       `<button role="menuitemradio" aria-checked="${k === pickLayout}" data-act="hdr-layout:${k}"><span class="mi-hm-c">${k === pickLayout ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("");
@@ -2920,6 +2923,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("hdr-layout:")) { pickLayout = name.slice(11); try { localStorage.setItem("hsc-picker", pickLayout); } catch (e) {} pickOpen = browse = hdrMenu = false; lastSig = ""; return render(); }
     if (name.startsWith("span:")) { span = Number(name.slice(5)); lastSig = ""; return render(); }
     if (name === "pick-edit") { pickOpen = false; tab = "settings"; sub = "entities"; esInfo = esMenu = esArm = ""; loadRegs(true); lastSig = ""; return render(true); }
+    if (name === "pick-main") { sel = primaryId; pickOpen = false; lastSig = ""; return render(true); }
     if (name === "pick-open") { pickOpen = !pickOpen; lastSig = ""; return render(); }
     if (name === "pick-browse") { browse = !browse; lastSig = ""; return render(true); }
     if (name.startsWith("pick-step:")) { const l = ents(), i = l.indexOf(sel); sel = l[(i + Number(name.slice(10)) + l.length) % l.length]; lastSig = ""; return render(true); }
