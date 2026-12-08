@@ -257,7 +257,7 @@ const MI_CSS = `
   }
 `;
 
-function openDeviceDialog(host, key, primaryId) {
+function openDeviceDialog(host, key, primaryId, pickId) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
   const sh = root.attachShadow({ mode: "open" });
@@ -272,7 +272,7 @@ function openDeviceDialog(host, key, primaryId) {
     </div></div>`;
   artCss(sh);
   const $ = (s) => sh.querySelector(s);
-  let sel = primaryId, tab = "control", lastSig = "", dragging = false;
+  let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
   const hist = new Map();  // entity id -> [[ms, state], …] over the last day, null while loading
   const hass = () => host._hass;
 

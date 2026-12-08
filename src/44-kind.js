@@ -96,7 +96,7 @@ function kindOn(hass, kind, v) {
 function kindAreas(hass, kind, areaId, ids) {
   const K = KINDS[kind] || {};
   let devs = hscDevices(hass);
-  if (K.pick) devs = devs.map((v) => { const id = K.pick(v); return id ? { ...v, id } : null; }).filter(Boolean);
+  if (K.pick) devs = devs.map((v) => { const id = K.pick(v); return id ? { ...v, main: v.id, id } : null; }).filter(Boolean);
   if (!K.pick) {
     const want = new Set((ids || []).map((id) => (hass.entities[id] && hass.entities[id].device_id) || id));
     const have = new Set(devs.map((v) => v.key));
@@ -170,7 +170,7 @@ function openKindDialog(host, kind, areaId, ids) {
       hd.querySelector(".kd-al > span").textContent = a ? a.name : "No area";
       body.appendChild(hd);
       const grid = document.createElement("div"); grid.className = "dgrid";
-      for (const v of ds) { const m = deviceModel(hs, v.key, v.id); if (m) grid.appendChild(buildDeviceCard(host, m, { root: sh })); }
+      for (const v of ds) { const m = deviceModel(hs, v.key, v.main || v.id); if (m) grid.appendChild(buildDeviceCard(host, m, { root: sh, lead: v.id !== m.id ? v.id : null })); }
       body.appendChild(grid);
     }
     body.scrollTop = top;
@@ -239,7 +239,7 @@ class KindDeviceGrid extends HTMLElement {
     if (this._config.hide_header) hscHeader(this, true);
     const q = new URLSearchParams(location.search), kind = q.get("kind") || "", from = q.get("from") || "", only = q.get("area") || "";
     const doms = (GROUPS.find(([g]) => g === kind) || [, []])[1];
-    const devs = hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, id } : null; })
+    const devs = hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
     const sig = JSON.stringify([kind, from, only, devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action]))]);
     if (sig === this._sig) return;
@@ -281,7 +281,7 @@ class KindDeviceGrid extends HTMLElement {
       this.shadowRoot.appendChild(hd);
       const grid = document.createElement("div"); grid.className = "dgrid";
       for (const v of by.get(aId).sort((x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id)))) {
-        const m = deviceModel(hass, v.key, v.id); if (m) grid.appendChild(buildDeviceCard(this, m));
+        const m = deviceModel(hass, v.key, v.main || v.id); if (m) grid.appendChild(buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null }));
       }
       this.shadowRoot.appendChild(grid);
     }

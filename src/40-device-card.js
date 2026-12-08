@@ -192,6 +192,11 @@ const SHORTCUT_CSS = `
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
   .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:16px; --mdc-icon-size:24px; }
+  /* one of the device's other entities, on its card: a chip in the state line, like the chips in the device sheet */
+  .dlead { display:inline-flex; align-items:center; gap:4px; max-width:100%; margin-top:2px; padding:1px 8px 1px 4px; border-radius:999px; box-sizing:border-box;
+           font-size:12px; line-height:18px; color: var(--primary-text-color); background: color-mix(in srgb, var(--lc, var(--primary-text-color)) 14%, transparent); --mdc-icon-size:14px; }
+  .dlead ha-state-icon { flex:none; color: var(--lc, var(--secondary-text-color)); }
+  .dlead span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* the reading of a read-only main entity, in the button's place and size */
   .rv { flex:none; display:flex; align-items:baseline; justify-content:center; gap:3px; box-sizing:border-box; height:44px; min-width:44px; max-width:62%; padding:11px 12px 0;
         border-radius:16px; background: color-mix(in srgb, var(--rvc, var(--primary-text-color, #212121)) 9%, transparent); color: var(--primary-text-color); overflow:hidden; }
@@ -302,12 +307,23 @@ function buildDeviceCard(host, m, opts = {}) {
   if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
   c.querySelector(".ds").textContent = m.state;
+  // A card shown for one of the device's other entities (the Lights dialog showing a speaker for its LED matrix): the device
+  // stays itself (drawing, name, main entity); that entity takes the state line as a chip, as in the device sheet, and the button
+  const lead = opts.lead && hass.states[opts.lead] ? opts.lead : null;
+  if (lead) {
+    const ls = hass.states[lead], chip = document.createElement("span");
+    chip.className = "dlead"; const col = activeColor(ls); if (col) chip.style.setProperty("--lc", col); else chip.setAttribute("hai-stroked", "");
+    const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = ls; chip.appendChild(si);
+    const t = document.createElement("span"); t.textContent = `${shortName(hass, lead, m.name)} · ${fstate(hass, ls)}`; chip.appendChild(t);
+    c.querySelector(".ds").replaceChildren(chip);
+    c.title = `${m.name}: ${shortName(hass, lead, m.name)}`;
+  }
   // One shortcut, on the right of the name row. The multi-shortcut row below is kept but off.
-  const one = deviceShortcuts(hass, m.key, m.id)[0];
+  const one = lead ? (SHORTCUT_DOMAINS.includes(domainOf(lead)) ? lead : null) : deviceShortcuts(hass, m.key, m.id)[0];
   // A read-only main entity (a CO2 sensor, a thermometer) has no button: its reading takes the button's place, as big as
   // the button, and the line under the name says what is measured instead of repeating the value
   const pst = hass.states[m.id];
-  if (!one && pst && ["sensor", "binary_sensor"].includes(domainOf(m.id)) && !["unavailable", "unknown"].includes(pst.state)) {
+  if (!lead && !one && pst && ["sensor", "binary_sensor"].includes(domainOf(m.id)) && !["unavailable", "unknown"].includes(pst.state)) {
     const unit = pst.attributes.unit_of_measurement || "", n0 = parseFloat(pst.state), isNum = domainOf(m.id) === "sensor" && !isNaN(n0) && isFinite(pst.state);
     const full = fstate(hass, pst);
     const val = isNum ? full.replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : full;
@@ -375,8 +391,9 @@ function buildDeviceCard(host, m, opts = {}) {
   const nowOn = !!m.color, wasOn = host._dcOn.get(m.key);
   if (wasOn !== undefined && wasOn !== nowOn) c.classList.add("settle");
   host._dcOn.set(m.key, nowOn);
-  c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id));
-  c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id); } });
+  // the sheet opens on the device with its main entity pinned; a card shown for another entity opens with that one picked
+  c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id, lead));
+  c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id, lead); } });
   return c;
 }
 // Collapsible section header, remembered per browser

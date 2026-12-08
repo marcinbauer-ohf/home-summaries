@@ -101,7 +101,9 @@ class AreaSummaryGrid extends HTMLElement {
 }
 
 // Devices of an area, one tile per device, grouped by what the device is for
-const DOMAIN_RANK = ["light", "climate", "media_player", "cover", "fan", "lock", "vacuum", "humidifier", "water_heater", "switch", "camera", "binary_sensor", "sensor"];
+// The main entity of a device is what the device is: a thermostat or a speaker with a status light leads with the thermostat
+// or the speaker (a voice assistant's LED rings are lights, but it is a speaker), a lamp with its light
+const DOMAIN_RANK = ["climate", "media_player", "light", "cover", "fan", "lock", "vacuum", "humidifier", "water_heater", "switch", "camera", "binary_sensor", "sensor"];
 const GROUPS = [
   ["Lights", ["light"]], ["Climate", ["climate", "humidifier", "water_heater", "fan"]], ["Media", ["media_player", "camera"]],
   ["Covers and locks", ["cover", "lock"]], ["Switches and plugs", ["switch", "vacuum"]], ["Sensors", ["binary_sensor", "sensor"]],

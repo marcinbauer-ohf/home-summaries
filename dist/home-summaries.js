@@ -1,5 +1,5 @@
-// Home Summaries 0.6.12 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.6.12";
+// Home Summaries 0.7.0 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.0";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1107,7 +1107,9 @@ class AreaSummaryGrid extends HTMLElement {
 }
 
 // Devices of an area, one tile per device, grouped by what the device is for
-const DOMAIN_RANK = ["light", "climate", "media_player", "cover", "fan", "lock", "vacuum", "humidifier", "water_heater", "switch", "camera", "binary_sensor", "sensor"];
+// The main entity of a device is what the device is: a thermostat or a speaker with a status light leads with the thermostat
+// or the speaker (a voice assistant's LED rings are lights, but it is a speaker), a lamp with its light
+const DOMAIN_RANK = ["climate", "media_player", "light", "cover", "fan", "lock", "vacuum", "humidifier", "water_heater", "switch", "camera", "binary_sensor", "sensor"];
 const GROUPS = [
   ["Lights", ["light"]], ["Climate", ["climate", "humidifier", "water_heater", "fan"]], ["Media", ["media_player", "camera"]],
   ["Covers and locks", ["cover", "lock"]], ["Switches and plugs", ["switch", "vacuum"]], ["Sensors", ["binary_sensor", "sensor"]],
@@ -1529,6 +1531,11 @@ const SHORTCUT_CSS = `
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
   .sc.one { flex:none; width:44px; height:44px; padding:0; border-radius:16px; --mdc-icon-size:24px; }
+  /* one of the device's other entities, on its card: a chip in the state line, like the chips in the device sheet */
+  .dlead { display:inline-flex; align-items:center; gap:4px; max-width:100%; margin-top:2px; padding:1px 8px 1px 4px; border-radius:999px; box-sizing:border-box;
+           font-size:12px; line-height:18px; color: var(--primary-text-color); background: color-mix(in srgb, var(--lc, var(--primary-text-color)) 14%, transparent); --mdc-icon-size:14px; }
+  .dlead ha-state-icon { flex:none; color: var(--lc, var(--secondary-text-color)); }
+  .dlead span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* the reading of a read-only main entity, in the button's place and size */
   .rv { flex:none; display:flex; align-items:baseline; justify-content:center; gap:3px; box-sizing:border-box; height:44px; min-width:44px; max-width:62%; padding:11px 12px 0;
         border-radius:16px; background: color-mix(in srgb, var(--rvc, var(--primary-text-color, #212121)) 9%, transparent); color: var(--primary-text-color); overflow:hidden; }
@@ -1639,12 +1646,23 @@ function buildDeviceCard(host, m, opts = {}) {
   if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
   c.querySelector(".ds").textContent = m.state;
+  // A card shown for one of the device's other entities (the Lights dialog showing a speaker for its LED matrix): the device
+  // stays itself (drawing, name, main entity); that entity takes the state line as a chip, as in the device sheet, and the button
+  const lead = opts.lead && hass.states[opts.lead] ? opts.lead : null;
+  if (lead) {
+    const ls = hass.states[lead], chip = document.createElement("span");
+    chip.className = "dlead"; const col = activeColor(ls); if (col) chip.style.setProperty("--lc", col); else chip.setAttribute("hai-stroked", "");
+    const si = document.createElement("ha-state-icon"); si.hass = hass; si.stateObj = ls; chip.appendChild(si);
+    const t = document.createElement("span"); t.textContent = `${shortName(hass, lead, m.name)} · ${fstate(hass, ls)}`; chip.appendChild(t);
+    c.querySelector(".ds").replaceChildren(chip);
+    c.title = `${m.name}: ${shortName(hass, lead, m.name)}`;
+  }
   // One shortcut, on the right of the name row. The multi-shortcut row below is kept but off.
-  const one = deviceShortcuts(hass, m.key, m.id)[0];
+  const one = lead ? (SHORTCUT_DOMAINS.includes(domainOf(lead)) ? lead : null) : deviceShortcuts(hass, m.key, m.id)[0];
   // A read-only main entity (a CO2 sensor, a thermometer) has no button: its reading takes the button's place, as big as
   // the button, and the line under the name says what is measured instead of repeating the value
   const pst = hass.states[m.id];
-  if (!one && pst && ["sensor", "binary_sensor"].includes(domainOf(m.id)) && !["unavailable", "unknown"].includes(pst.state)) {
+  if (!lead && !one && pst && ["sensor", "binary_sensor"].includes(domainOf(m.id)) && !["unavailable", "unknown"].includes(pst.state)) {
     const unit = pst.attributes.unit_of_measurement || "", n0 = parseFloat(pst.state), isNum = domainOf(m.id) === "sensor" && !isNaN(n0) && isFinite(pst.state);
     const full = fstate(hass, pst);
     const val = isNum ? full.replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : full;
@@ -1712,8 +1730,9 @@ function buildDeviceCard(host, m, opts = {}) {
   const nowOn = !!m.color, wasOn = host._dcOn.get(m.key);
   if (wasOn !== undefined && wasOn !== nowOn) c.classList.add("settle");
   host._dcOn.set(m.key, nowOn);
-  c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id));
-  c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id); } });
+  // the sheet opens on the device with its main entity pinned; a card shown for another entity opens with that one picked
+  c.addEventListener("click", () => openDeviceDialog(host, m.key, m.id, lead));
+  c.addEventListener("keydown", (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDeviceDialog(host, m.key, m.id, lead); } });
   return c;
 }
 // Collapsible section header, remembered per browser
@@ -2144,7 +2163,7 @@ const MI_CSS = `
   }
 `;
 
-function openDeviceDialog(host, key, primaryId) {
+function openDeviceDialog(host, key, primaryId, pickId) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
   const sh = root.attachShadow({ mode: "open" });
@@ -2159,7 +2178,7 @@ function openDeviceDialog(host, key, primaryId) {
     </div></div>`;
   artCss(sh);
   const $ = (s) => sh.querySelector(s);
-  let sel = primaryId, tab = "control", lastSig = "", dragging = false;
+  let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
   const hist = new Map();  // entity id -> [[ms, state], …] over the last day, null while loading
   const hass = () => host._hass;
 
@@ -3011,7 +3030,7 @@ function kindOn(hass, kind, v) {
 function kindAreas(hass, kind, areaId, ids) {
   const K = KINDS[kind] || {};
   let devs = hscDevices(hass);
-  if (K.pick) devs = devs.map((v) => { const id = K.pick(v); return id ? { ...v, id } : null; }).filter(Boolean);
+  if (K.pick) devs = devs.map((v) => { const id = K.pick(v); return id ? { ...v, main: v.id, id } : null; }).filter(Boolean);
   if (!K.pick) {
     const want = new Set((ids || []).map((id) => (hass.entities[id] && hass.entities[id].device_id) || id));
     const have = new Set(devs.map((v) => v.key));
@@ -3085,7 +3104,7 @@ function openKindDialog(host, kind, areaId, ids) {
       hd.querySelector(".kd-al > span").textContent = a ? a.name : "No area";
       body.appendChild(hd);
       const grid = document.createElement("div"); grid.className = "dgrid";
-      for (const v of ds) { const m = deviceModel(hs, v.key, v.id); if (m) grid.appendChild(buildDeviceCard(host, m, { root: sh })); }
+      for (const v of ds) { const m = deviceModel(hs, v.key, v.main || v.id); if (m) grid.appendChild(buildDeviceCard(host, m, { root: sh, lead: v.id !== m.id ? v.id : null })); }
       body.appendChild(grid);
     }
     body.scrollTop = top;
@@ -3154,7 +3173,7 @@ class KindDeviceGrid extends HTMLElement {
     if (this._config.hide_header) hscHeader(this, true);
     const q = new URLSearchParams(location.search), kind = q.get("kind") || "", from = q.get("from") || "", only = q.get("area") || "";
     const doms = (GROUPS.find(([g]) => g === kind) || [, []])[1];
-    const devs = hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, id } : null; })
+    const devs = hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
     const sig = JSON.stringify([kind, from, only, devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action]))]);
     if (sig === this._sig) return;
@@ -3196,7 +3215,7 @@ class KindDeviceGrid extends HTMLElement {
       this.shadowRoot.appendChild(hd);
       const grid = document.createElement("div"); grid.className = "dgrid";
       for (const v of by.get(aId).sort((x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id)))) {
-        const m = deviceModel(hass, v.key, v.id); if (m) grid.appendChild(buildDeviceCard(this, m));
+        const m = deviceModel(hass, v.key, v.main || v.id); if (m) grid.appendChild(buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null }));
       }
       this.shadowRoot.appendChild(grid);
     }
