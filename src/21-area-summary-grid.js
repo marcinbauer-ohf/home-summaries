@@ -18,7 +18,7 @@ class AreaSummaryGrid extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${D01_CSS}
         :host { display:block; container-type:inline-size; }
-        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         @container (max-width: 599px) {

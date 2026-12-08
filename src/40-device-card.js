@@ -109,7 +109,7 @@ function makeControl(host, st, big) {
 }
 const DEVICE_CSS = `
   :host { font-family: ${HSC_FONT}; }
-  .dgrid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -189,7 +189,7 @@ function runShortcut(host, key, id) {
 const SHORTCUT_CSS = `
   /* The device card (ha-icons): artwork top left, name and state bottom left, the main entity's control bottom right.
      Artwork and control share the state colour; the card opens the more-info sheet, the control switches the device. */
-  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:128px; padding:14px; min-width:0;
+  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:132px; padding:16px; min-width:0;
             border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border: 1px solid var(--divider-color, #e0e0e0); }
   .dcard2:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
   .dcard2:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }

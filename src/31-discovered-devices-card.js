@@ -41,7 +41,7 @@ class DiscoveredDevicesCard extends HTMLElement {
         .title { display:flex; align-items:baseline; gap:8px; margin:0 4px 10px; font-size:16px; color: var(--primary-text-color); }
         .title .c { font-size:14px; color: var(--secondary-text-color); }
         .hint { margin:-6px 4px 12px; font-size:14px; color: var(--secondary-text-color); }
-        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }

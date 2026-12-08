@@ -8,6 +8,7 @@
 const HSC_HEADER = new Set();
 let hscHeaderRoot = null, hscHeaderT = 0;
 const HSC_HEADER_CSS = `
+  :host { --ha-section-grid-row-gap:12px; --ha-section-grid-column-gap:12px; }  /* 12 between the cards of a section, as in the cards' own grids */
   div:not(.edit-mode):not(.narrow) > .header { display:none !important; }
   div:not(.edit-mode):not(.narrow) > hui-view-container:not(.has-tab-bar) { padding-top: calc(var(--safe-area-inset-top, 0px) + var(--view-container-padding-top, 0px)) !important; }`;
 function hscHuiRoot(el) {

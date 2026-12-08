@@ -109,16 +109,16 @@ class AreaSummaryCard extends HTMLElement {
           /* a quiet room's reading: secondary, like the status line of an active room, so the area name stays the strongest text */
           .bigv { font-size:30px; font-weight:400; line-height:36px; letter-spacing:-.5px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           .bigs { font-size:14px; line-height:18px; color: var(--secondary-text-color); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-          ha-card { border-radius:40px; }
+          ha-card { border-radius:28px; }
           /* The well keeps its rounded shape; the summaries scroll inside it on their own track */
-          .well { display:flex; padding:6px; height:var(--body-h); box-sizing:border-box; border-radius:24px; min-width:0; overflow:hidden; background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
-          .track { display:flex; flex:1; flex-wrap:nowrap; gap:4px; min-width:0; border-radius:18px;
+          .well { display:flex; padding:6px; height:var(--body-h); box-sizing:border-box; border-radius:18px; min-width:0; overflow:hidden; background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
+          .track { display:flex; flex:1; flex-wrap:nowrap; gap:4px; min-width:0; border-radius:12px;
                   overflow-x:auto; overflow-y:hidden; scrollbar-width:none; scroll-snap-type:x proximity; overscroll-behavior-x:contain; }
           .track::-webkit-scrollbar { display:none; }
           /* Overflow: only the summaries fade out, into the well's own tone, so the well's edge stays crisp */
           .well.more .track { -webkit-mask-image: linear-gradient(to right, #000 62%, rgba(0,0,0,.25) 88%, transparent); mask-image: linear-gradient(to right, #000 62%, rgba(0,0,0,.25) 88%, transparent); }
           .well.more.end .track { -webkit-mask-image:none; mask-image:none; }
-          .sum { display:flex; align-items:center; gap:8px; padding:6px 14px 6px 8px; border-radius:18px; flex:none; scroll-snap-align:start;
+          .sum { display:flex; align-items:center; gap:8px; padding:6px 14px 6px 8px; border-radius:12px; flex:none; scroll-snap-align:start;
                  box-sizing:border-box; min-width:0; overflow:hidden; white-space:nowrap; }
           /* Compact summaries: icon and number on one line, no category label (set show_labels: true to bring it back) */
           .sum { gap:4px; } .sum .chip { height:24px; width:24px; }

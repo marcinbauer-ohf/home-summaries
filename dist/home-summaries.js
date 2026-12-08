@@ -1,5 +1,5 @@
-// Home Summaries 0.7.15 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.15";
+// Home Summaries 0.7.16 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.16";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -408,6 +408,7 @@ const D01_CSS = `
 const HSC_HEADER = new Set();
 let hscHeaderRoot = null, hscHeaderT = 0;
 const HSC_HEADER_CSS = `
+  :host { --ha-section-grid-row-gap:12px; --ha-section-grid-column-gap:12px; }  /* 12 between the cards of a section, as in the cards' own grids */
   div:not(.edit-mode):not(.narrow) > .header { display:none !important; }
   div:not(.edit-mode):not(.narrow) > hui-view-container:not(.has-tab-bar) { padding-top: calc(var(--safe-area-inset-top, 0px) + var(--view-container-padding-top, 0px)) !important; }`;
 function hscHuiRoot(el) {
@@ -678,7 +679,7 @@ class HomeSummaryCard extends HTMLElement {
                 border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
         .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
         .back:focus-visible { outline:2px solid var(--primary-color); }
-        ha-card { height:auto; padding:12px 16px; display:flex; flex-wrap:wrap; gap:4px 24px; }
+        ha-card { height:auto; padding:16px; display:flex; flex-wrap:wrap; gap:4px 24px; }
         .item { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:6px 12px 6px 10px; margin:0 -8px; border-radius:16px; min-width:0; }
         .item:hover, .item:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
         .wrap { position:relative; }
@@ -931,16 +932,16 @@ class AreaSummaryCard extends HTMLElement {
           /* a quiet room's reading: secondary, like the status line of an active room, so the area name stays the strongest text */
           .bigv { font-size:30px; font-weight:400; line-height:36px; letter-spacing:-.5px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           .bigs { font-size:14px; line-height:18px; color: var(--secondary-text-color); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-          ha-card { border-radius:40px; }
+          ha-card { border-radius:28px; }
           /* The well keeps its rounded shape; the summaries scroll inside it on their own track */
-          .well { display:flex; padding:6px; height:var(--body-h); box-sizing:border-box; border-radius:24px; min-width:0; overflow:hidden; background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
-          .track { display:flex; flex:1; flex-wrap:nowrap; gap:4px; min-width:0; border-radius:18px;
+          .well { display:flex; padding:6px; height:var(--body-h); box-sizing:border-box; border-radius:18px; min-width:0; overflow:hidden; background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
+          .track { display:flex; flex:1; flex-wrap:nowrap; gap:4px; min-width:0; border-radius:12px;
                   overflow-x:auto; overflow-y:hidden; scrollbar-width:none; scroll-snap-type:x proximity; overscroll-behavior-x:contain; }
           .track::-webkit-scrollbar { display:none; }
           /* Overflow: only the summaries fade out, into the well's own tone, so the well's edge stays crisp */
           .well.more .track { -webkit-mask-image: linear-gradient(to right, #000 62%, rgba(0,0,0,.25) 88%, transparent); mask-image: linear-gradient(to right, #000 62%, rgba(0,0,0,.25) 88%, transparent); }
           .well.more.end .track { -webkit-mask-image:none; mask-image:none; }
-          .sum { display:flex; align-items:center; gap:8px; padding:6px 14px 6px 8px; border-radius:18px; flex:none; scroll-snap-align:start;
+          .sum { display:flex; align-items:center; gap:8px; padding:6px 14px 6px 8px; border-radius:12px; flex:none; scroll-snap-align:start;
                  box-sizing:border-box; min-width:0; overflow:hidden; white-space:nowrap; }
           /* Compact summaries: icon and number on one line, no category label (set show_labels: true to bring it back) */
           .sum { gap:4px; } .sum .chip { height:24px; width:24px; }
@@ -1105,7 +1106,7 @@ class AreaSummaryGrid extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${D01_CSS}
         :host { display:block; container-type:inline-size; }
-        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         @container (max-width: 599px) {
@@ -1283,7 +1284,7 @@ class AreaDeviceGrid extends HTMLElement {
         h2 .kl ha-icon { color: var(--secondary-text-color); }
         h2 .kl:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
-        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -1376,7 +1377,7 @@ class DiscoveredDevicesCard extends HTMLElement {
         .title { display:flex; align-items:baseline; gap:8px; margin:0 4px 10px; font-size:16px; color: var(--primary-text-color); }
         .title .c { font-size:14px; color: var(--secondary-text-color); }
         .hint { margin:-6px 4px 12px; font-size:14px; color: var(--secondary-text-color); }
-        .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         @container (min-width: 1150px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -1530,7 +1531,7 @@ function makeControl(host, st, big) {
 }
 const DEVICE_CSS = `
   :host { font-family: ${HSC_FONT}; }
-  .dgrid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dgrid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -1610,7 +1611,7 @@ function runShortcut(host, key, id) {
 const SHORTCUT_CSS = `
   /* The device card (ha-icons): artwork top left, name and state bottom left, the main entity's control bottom right.
      Artwork and control share the state colour; the card opens the more-info sheet, the control switches the device. */
-  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:128px; padding:14px; min-width:0;
+  .dcard2 { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:132px; padding:16px; min-width:0;
             border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border: 1px solid var(--divider-color, #e0e0e0); }
   .dcard2:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
   .dcard2:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }

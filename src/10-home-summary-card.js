@@ -110,7 +110,7 @@ class HomeSummaryCard extends HTMLElement {
                 border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
         .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
         .back:focus-visible { outline:2px solid var(--primary-color); }
-        ha-card { height:auto; padding:12px 16px; display:flex; flex-wrap:wrap; gap:4px 24px; }
+        ha-card { height:auto; padding:16px; display:flex; flex-wrap:wrap; gap:4px 24px; }
         .item { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; padding:6px 12px 6px 10px; margin:0 -8px; border-radius:16px; min-width:0; }
         .item:hover, .item:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.05); }
         .wrap { position:relative; }
