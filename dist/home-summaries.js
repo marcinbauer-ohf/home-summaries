@@ -1,5 +1,5 @@
-// Home Summaries 0.7.40 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.40";
+// Home Summaries 0.7.41 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.41";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1948,8 +1948,8 @@ function controlType(st) {
   return null;
 }
 // ---------------------------------------------------------------------------
-// Devices with more to offer than a control or a reading get a window on the card's right: a camera its picture, a
-// player what it plays, a voice assistant what it is doing, a robot its map. Which one, and what to draw it from:
+// Devices with more to offer than a control or a reading show it: a camera its live picture and a player what it plays,
+// in place of the device's drawing; a voice assistant what it is doing, in a window on the card's right.
 function devPanel(hass, key, mainId) {
   const sts = devEntities(hass, key).map((id) => hass.states[id]).filter(Boolean), of = (d) => sts.filter((x) => domainOf(x.entity_id) === d);
   const cams = of("camera"), main = hass.states[mainId];
@@ -1958,8 +1958,6 @@ function devPanel(hass, key, mainId) {
   if (playing) return { kind: "media", st: playing };
   const sat = of("assist_satellite")[0];
   if (sat) return { kind: "voice", st: sat };
-  const robot = of("vacuum")[0] || of("lawn_mower")[0], map = of("image").find((x) => /map/i.test(x.entity_id + (x.attributes.friendly_name || ""))) || (robot && of("image")[0]);
-  if (robot && map && map.attributes.entity_picture) return { kind: "map", st: map, robot };
   if (cams.length) return { kind: "camera", st: cams.find((x) => x.state !== "unavailable") || cams[0] };
   return null;
 }
@@ -2171,7 +2169,14 @@ const SHORTCUT_CSS = `
   .dcard2.witharea { height:140px; }
   /* the device's window: right side, full height; on a narrow card it takes the top right, beside the drawing */
   .dcard2 { position:relative; container-type:inline-size; }
-  .dcard2.haspanel { --pw:48%; } .dcard2.haspanel.cam-w { --pw:54%; }
+  .dcard2.haspanel { --pw:44%; }
+  /* the picture in the drawing's place: a camera's in 16:9 with a live dot, a player's art square with its progress */
+  .dthumb { position:relative; flex:none; height:48px; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, transparent); }
+  .dthumb.media { aspect-ratio:1; }
+  .dthumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .dthumb .dot { position:absolute; top:5px; left:5px; width:7px; height:7px; border-radius:50%; background:#ff453a; box-shadow:0 0 0 2px rgba(255,255,255,.85); animation: hsc-blink 2s ease-in-out infinite; }
+  .dthumb .prog { position:absolute; left:0; right:0; bottom:0; height:3px; background: rgba(0,0,0,.35); }
+  .dthumb .prog i { display:block; height:100%; background:#fff; transform-origin:left; transform: scaleX(0); }
   .dcard2.haspanel .dtop2, .dcard2.haspanel .dbot { margin-right: calc(var(--pw) - 6px); }
   .dcard2.haspanel .dtop2 { justify-content:flex-start; }
   .dpanel { position:absolute; top:8px; right:8px; bottom:8px; width:var(--pw); border-radius:14px; overflow:hidden; display:grid; place-items:center; align-content:center; gap:4px;
@@ -2385,13 +2390,29 @@ function buildDeviceCard(host, m, opts = {}) {
     b.addEventListener("click", (e) => { e.stopPropagation(); runShortcut(host, m.key, one); });
     c.querySelector(".dbot").appendChild(b);
   }
-  // the device's window, on the right: it takes the button's and the reading's place
+  // a camera's picture, or what a player plays, takes the drawing's place; the voice window sits on the right instead of
+  // the button and the reading
   const pnl = !lead && devPanel(hass, m.key, m.id);
-  if (pnl) {
+  const pic = pnl && pnl.st.attributes.entity_picture && !["unavailable", "unknown"].includes(pnl.st.state) && (pnl.kind === "camera" || pnl.kind === "media") ? pnl : null;
+  if (pic) {
+    const a = pic.st.attributes, t = document.createElement("div");
+    t.className = "dthumb " + pic.kind;
+    t.innerHTML = `<img alt="">${pic.kind === "camera" ? `<i class="dot" title="Live"></i>` : ""}`;
+    const img = t.querySelector("img"); img.src = a.entity_picture; img.decoding = "async";
+    if (pic.kind === "camera") { img.dataset.src = a.entity_picture; HSC_CAMS.add(img); t.title = "Live picture"; }
+    else {
+      const play = pic.st.state === "playing", dur = +a.media_duration || 0;
+      let pos = +a.media_position || 0; if (play && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
+      if (dur) { t.insertAdjacentHTML("beforeend", `<span class="prog"><i></i></span>`); const bar = t.querySelector(".prog i");
+        if (play && dur > pos) bar.style.animation = `hsc-prog ${dur.toFixed(1)}s linear ${(-pos).toFixed(1)}s forwards`; else bar.style.transform = `scaleX(${Math.max(0, Math.min(1, pos / dur)).toFixed(3)})`; }
+      if (a.media_title) c.querySelector(".ds").textContent = [a.media_title, a.media_artist].filter(Boolean).join(" · ");
+      t.title = [a.media_title, a.media_artist].filter(Boolean).join(" · ");
+    }
+    img.onerror = () => { t.remove(); };
+    const art = c.querySelector(".dart, .dglyph"); if (art) art.replaceWith(t);
+  } else if (pnl && pnl.kind === "voice") {
     c.querySelectorAll(".dbot > .sc, .dbot > .rv").forEach((x) => x.remove());
-    c.classList.add("haspanel"); if (pnl.kind === "camera") c.classList.add("cam-w"); c.appendChild(devPanelEl(host, hass, m, pnl));
-    const a = pnl.st.attributes;
-    if (pnl.kind === "media" && a.media_title) c.querySelector(".ds").textContent = [a.media_title, a.media_artist].filter(Boolean).join(" · ");
+    c.classList.add("haspanel"); c.appendChild(devPanelEl(host, hass, m, pnl));
   }
   if (showArea) {
     const aId = entityArea(hass, m.id), area = aId && hass.areas && hass.areas[aId];
