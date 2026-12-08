@@ -179,6 +179,7 @@ const MI_CSS = `
   .ds-back { display:flex !important; align-items:center; gap:8px; justify-self:start; margin:-4px 0 0 -8px; padding:6px 12px 6px 8px; border-radius:999px; font-size:16px; font-weight:600; color: var(--txt); }
   .ds-back:hover { background: var(--well); }
   .ds-sec span { margin-left:6px; font-weight:400; }
+  .ds-n { font-weight:400; color: var(--sub); font-size:14px; }
   .es-sec { display:grid; gap:6px; border-radius:18px; transition: background .12s; }
   .es-sec.es-over { background: color-mix(in srgb, var(--primary-color, #009ac7) 10%, transparent); outline:2px dashed color-mix(in srgb, var(--primary-color, #009ac7) 50%, transparent); outline-offset:2px; }
   .es-hint { font-size:12px; color: var(--sub); margin-top:-2px; }
@@ -442,6 +443,34 @@ function openDeviceDialog(host, key, primaryId) {
         <button class="mi-ib" data-act="eset:${esc(id)}" aria-label="Settings of ${esc(shortName(h, id, ""))}" title="Entity settings">${miIcon("cog-outline")}</button></div>`;
     }).join("");
   }
+  // [kind, icon, label, [[icon, name, small, action]]]: what uses the device, and the devices that connect through it
+  function relLists(h) {
+    const rel = dinfo.related || {}, list = (k, path) => (rel[k] || []).map((e) => h.states[e]).filter(Boolean)
+      .map((s2) => [null, s2.attributes.friendly_name || s2.entity_id, "", path(s2)]).sort((a2, b2) => a2[1].localeCompare(b2[1]));
+    const kids = Object.values(h.devices).filter((d) => d.via_device_id === key)
+      .map((d) => [null, d.name_by_user || d.name, [d.manufacturer, d.model].filter(Boolean).join(" "), "dev:" + d.id]).sort((a2, b2) => a2[1].localeCompare(b2[1]));
+    return [["automation", "robot", "Automations", list("automation", (s2) => s2.attributes.id ? `go:/config/automation/edit/${s2.attributes.id}` : `eset:${s2.entity_id}`)],
+      ["script", "script-text", "Scripts", list("script", (s2) => `go:/config/script/edit/${s2.entity_id.split(".")[1]}`)],
+      ["scene", "palette", "Scenes", list("scene", (s2) => s2.attributes.id ? `go:/config/scene/edit/${s2.attributes.id}` : `eset:${s2.entity_id}`)],
+      ["group", "google-circles-communities", "Groups", list("group", (s2) => `eset:${s2.entity_id}`)],
+      ["devices", "lan", "Connected devices", kids]];
+  }
+  const back = (label) => `<button class="ds-back" data-act="sub:">${miIcon("arrow-left")}${esc(label)}</button>`;
+  function infoView(h, dev) {
+    const via = dev.via_device_id && h.devices[dev.via_device_id], conn = (dev.connections || [])[0], e = dinfo.entry;
+    const kv = [["Manufacturer", dev.manufacturer], ["Model", [dev.model, dev.model_id && dev.model_id !== dev.model ? `(${dev.model_id})` : ""].filter(Boolean).join(" ")],
+      ["Firmware", dev.sw_version], ["Hardware", dev.hw_version], ["Serial number", dev.serial_number], [conn ? conn[0].toUpperCase().replace("ZIGBEE", "Zigbee").replace("BLUETOOTH", "Bluetooth") : "", conn && conn[1]]]
+      .filter(([k, v]) => k && v).map(([k, v]) => `<div class="ds-kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`);
+    if (via) kv.push(`<div class="ds-kv"><span>Connected via</span><button data-act="via">${esc(via.name_by_user || via.name)}</button></div>`);
+    if (e) kv.push(`<div class="ds-kv"><span>Integration</span><button data-act="go:/config/integrations/integration/${esc(e.domain)}"><img src="https://brands.home-assistant.io/_/${esc(e.domain)}/icon.png" alt="" onerror="this.remove()">${esc(e.title || e.domain)}</button></div>`);
+    return `<div class="mi-form">${back("Device info")}${kv.length ? `<div class="ds-list">${kv.join("")}</div>` : `<p class="mi-empty">The integration tells nothing more about this device.</p>`}</div>`;
+  }
+  function relView(h, k) {
+    const r = relLists(h).find(([x]) => x === k); if (!r) return "";
+    const [, icon, label, items] = r;
+    return `<div class="mi-form">${back(label)}<div class="ds-list">${items.length ? items.map(([, n, small, act]) =>
+      `<button class="ds-go" data-act="${esc(act)}">${miIcon(icon)}<span>${esc(n)}${small ? `<small>${esc(small)}</small>` : ""}</span>${miIcon("chevron-right")}</button>`).join("") : `<div class="es-drop">None</div>`}</div></div>`;
+  }
   function settings(id, st) {
     const h = hass(), dev = h.devices && h.devices[key];
     if (!dev) return entitySettings(id, st);
@@ -453,34 +482,24 @@ function openDeviceDialog(host, key, primaryId) {
     const lab = (lid) => labels.find((l) => l.label_id === lid) || { label_id: lid, name: lid };
     const lc = (c) => (c ? (/^#|rgb/.test(c) ? c : `var(--${c}-color, ${c})`) : "");
     if (sub === "entities") return entitiesView(h, admin);
+    if (sub === "info") return infoView(h, dev);
+    if (sub.startsWith("rel:")) return relView(h, sub.slice(4));
     let out = `<div class="mi-form">
       <label>Name<input data-dname value="${esc(dev.name_by_user || "")}" placeholder="${esc(dev.name || "")}" autocomplete="off"${dis}></label>
       <label>Area<select data-darea${dis}><option value="">No area</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === dev.area_id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
       <label>Labels<div class="ds-labels">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}${admin ? `<button data-act="dlabel-rm:${esc(lid)}" aria-label="Remove ${esc(l.name)}">${miIcon("close")}</button>` : ""}</span>`; }).join("")}
         ${admin && labels.some((l) => !mine.includes(l.label_id)) ? `<select data-dlabel aria-label="Add a label"><option value="">+ Add label</option>${labels.filter((l) => !mine.includes(l.label_id)).sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<option value="${esc(l.label_id)}">${esc(l.name)}</option>`).join("")}</select>` : mine.length ? "" : `<small style="font-size:14px">None</small>`}</div></label>
 `;
-    // the entities: one row, to their own view
-    const vis = devEntities(h, key), cnt = regs ? regs.length : vis.length;
+    // what can grow gets its own view: device info, entities, and each kind of relationship, as one row each with a count
+    const vis = devEntities(h, key);
     const parts = regs ? [[1, "main"], [vis.length - 1, "shown"], [regs.filter((r) => !r.disabled_by && r.hidden_by).length, "hidden"], [regs.filter((r) => r.disabled_by).length, "disabled"]]
       .filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`).join(" · ") : `${vis.length} shown`;
-    out += `<div class="ds-list" style="margin-top:6px"><button class="ds-go" data-act="sub:entities">${miIcon("format-list-bulleted")}<span>Entities<small>${esc(parts)}</small></span><b style="font-weight:400;color:var(--sub)">${cnt}</b>${miIcon("chevron-right")}</button></div>`;
-    // used in
-    const rel = dinfo.related || {}, used = [];
-    for (const [k, icon, path] of [["automation", "robot", (s) => s.attributes.id && `/config/automation/edit/${s.attributes.id}`], ["script", "script-text", (s) => `/config/script/edit/${s.entity_id.split(".")[1]}`],
-      ["scene", "palette", (s) => s.attributes.id && `/config/scene/edit/${s.attributes.id}`]])
-      for (const e of rel[k] || []) { const s = h.states[e]; if (s) used.push([icon, s.attributes.friendly_name || e, k[0].toUpperCase() + k.slice(1), path(s)]); }
-    if (used.length) out += `<p class="ds-sec">Used in</p><div class="ds-list">${used.slice(0, 8).map(([icon, n, k, path]) => `<button class="ds-go"${path ? ` data-act="go:${esc(path)}"` : " disabled"}>${miIcon(icon)}<span>${esc(n)}<small>${k}</small></span>${path ? miIcon("chevron-right") : ""}</button>`).join("")}
-      ${used.length > 8 ? `<button class="ds-go" data-act="dsettings">${miIcon("dots-horizontal")}<span>${used.length - 8} more on the device page</span>${miIcon("chevron-right")}</button>` : ""}</div>`;
-    // what it is
-    const via = dev.via_device_id && h.devices[dev.via_device_id];
-    const conn = (dev.connections || [])[0];
-    const e = dinfo.entry;
-    const kv = [["Manufacturer", dev.manufacturer], ["Model", [dev.model, dev.model_id && dev.model_id !== dev.model ? `(${dev.model_id})` : ""].filter(Boolean).join(" ")],
-      ["Firmware", dev.sw_version], ["Hardware", dev.hw_version], ["Serial number", dev.serial_number], [conn ? conn[0].toUpperCase().replace("ZIGBEE", "Zigbee").replace("BLUETOOTH", "Bluetooth") : "", conn && conn[1]]]
-      .filter(([k, v]) => k && v).map(([k, v]) => `<div class="ds-kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`);
-    if (via) kv.push(`<div class="ds-kv"><span>Connected via</span><button data-act="via">${esc(via.name_by_user || via.name)}</button></div>`);
-    if (e) kv.push(`<div class="ds-kv"><span>Integration</span><button data-act="go:/config/integrations/integration/${esc(e.domain)}"><img src="https://brands.home-assistant.io/_/${esc(e.domain)}/icon.png" alt="" onerror="this.remove()">${esc(e.title || e.domain)}</button></div>`);
-    if (kv.length) out += `<p class="ds-sec">Device info</p><div class="ds-list">${kv.join("")}</div>`;
+    const go = (sv, icon, label, small, n) => `<button class="ds-go" data-act="sub:${sv}">${miIcon(icon)}<span>${esc(label)}${small ? `<small>${esc(small)}</small>` : ""}</span>${n != null ? `<b class="ds-n">${n}</b>` : ""}${miIcon("chevron-right")}</button>`;
+    const rels = relLists(h).filter(([, , , items]) => items.length);
+    out += `<div class="ds-list" style="margin-top:6px">
+      ${go("info", "information-outline", "Device info", [dev.manufacturer, dev.model].filter(Boolean).join(" ") || "Model, firmware, integration")}
+      ${go("entities", "format-list-bulleted", "Entities", parts, regs ? regs.length : vis.length)}</div>`;
+    if (rels.length) out += `<p class="ds-sec">Used in and connected to</p><div class="ds-list">${rels.map(([k, icon, label, items]) => go("rel:" + k, icon, label, "", items.length)).join("")}</div>`;
     // the way to the rest
     const url = dev.configuration_url;
     out += `<div class="ds-list" style="margin-top:6px">
@@ -635,6 +654,11 @@ function openDeviceDialog(host, key, primaryId) {
     if (name === "ddisable") { confirmOff = true; lastSig = ""; render(); const c = sh.querySelector(".ds-confirm"); if (c) { c.scrollIntoView({ block: "nearest" }); c.querySelector("button").focus(); } return; }
     if (name === "ddisable-no") { confirmOff = false; lastSig = ""; return render(); }
     if (name === "ddisable-yes") { confirmOff = false; return upd({ disabled_by: "user" }); }
+    if (name.startsWith("dev:")) {
+      const v = name.slice(4), p = typeof hscDevices === "function" && hscDevices(h).find((x) => x.key === v);
+      if (p) return openDeviceDialog(host, v, p.id);
+      close(); return history_push(`/config/devices/device/${v}`);
+    }
     if (name === "via") {
       const v = h.devices[key].via_device_id, p = typeof hscDevices === "function" && hscDevices(h).find((x) => x.key === v);
       if (p) return openDeviceDialog(host, v, p.id);
