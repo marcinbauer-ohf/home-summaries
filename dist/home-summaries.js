@@ -1,5 +1,5 @@
-// Home Summaries 0.7.36 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.36";
+// Home Summaries 0.7.37 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.37";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -546,8 +546,7 @@ function hscTabbar(root) {
     if (tab === "home") {
       const here = seg(), vs = views(), area = (v) => { const id = v.path && v.path.startsWith("area-") ? v.path.slice(5) : null; return id && h.areas && h.areas[id]; };
       const place = (path, title, icon) => `<button class="place" data-go="${esc(path)}"${path === here ? ' aria-current="page"' : ""}><ha-icon icon="${esc(icon)}"></ha-icon><span>${esc(title)}</span></button>`;
-      const top = vs.filter((v) => !v.subview).map((v, i) => place(v.path || String(i), v.title || "Home", v.icon || "mdi:home-outline")).join("")
-        + (vs.some((v) => v.path === "all-devices") ? place("all-devices", "Devices", "mdi:devices") : "");
+      const top = vs.filter((v) => !v.subview).map((v, i) => place(v.path || String(i), v.title || "Home", v.icon || "mdi:home-outline")).join("");
       const rooms = vs.filter((v) => v.subview && area(v)).map((v) => place(v.path, v.title || area(v).name, area(v).icon || "mdi:texture-box")).join("");
       return `<div class="scroll"><h3>This dashboard</h3><div class="places">${top}</div>${rooms ? `<h3>Rooms</h3><div class="places">${rooms}</div>` : ""}
         <h3>More</h3><div class="list"><button class="row" data-act="sidebar"><span class="ic"><ha-icon icon="mdi:view-dashboard-outline"></ha-icon></span><span class="lb"><b>Other dashboards</b><small>Energy, map, logbook and the rest</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>
