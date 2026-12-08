@@ -20,7 +20,15 @@ function d01Patch(C) {
     const outer = this.getRootNode() && this.getRootNode().host;
     if (!(outer && d01Hosts.has(outer)) && this.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       this.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+    // a new main entity for a device: draw again
+    if (!this._hscPrefs) this._hscPrefs = () => { if (this._hass) { this._sig = null; this.hass = this._hass; } };
+    window.addEventListener("hsc-prefs", this._hscPrefs);
     if (orig) return orig.call(this);
+  };
+  const origOff = C.prototype.disconnectedCallback;
+  C.prototype.disconnectedCallback = function () {
+    if (this._hscPrefs) window.removeEventListener("hsc-prefs", this._hscPrefs);
+    if (origOff) return origOff.call(this);
   };
   return C;
 }

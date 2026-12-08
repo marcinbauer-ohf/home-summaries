@@ -60,6 +60,8 @@ sections:
 | `area-device-grid` | `area` or `unassigned: true`, `title`, `hint`, `collapsible`, `flat`, `hide_when_empty`, `tiles`, `kind_path` (the subview with `kind-device-grid`), `navigation_base` |
 | `kind-device-grid` | `navigation_base` (where an area's page is, for the area names) |
 
+In a device's more-info sheet, Settings > Entities sorts its entities into Main, Shown, Hidden and Disabled (drag, or use each row's menu). Hidden and Disabled are Home Assistant's own entity settings; the main entity is kept in your Home Assistant user data under `home-summaries`, and every card follows it.
+
 Tapping a summary (in the summary bar or on an area card) opens its kind in a dialog: the device cards in every area or the one area, a count, and an action for all of them (turn all off or on, pause or play all, lock all). Area names in it link to the area when a card has `navigation_base`.
 | `favorite-devices-card` | `title`, `suggested_count`, `limit`, `limit_mobile`, `mobile_rows`, `hide_when_empty` |
 | `discovered-devices-card` | `title`, `hint`, `simulate` (adds example discoveries, for trying the layout) |

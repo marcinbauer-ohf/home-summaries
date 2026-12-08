@@ -175,6 +175,27 @@ const MI_CSS = `
   .er .en small { display:block; font-size:12px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .er .ei { color: var(--sub); } .er.on .ei { color: var(--state); }
   .er select { height:36px; width:auto; max-width:150px; font-size:13px; padding:0 30px 0 10px; background-position: right 6px center; background-size:18px; }
+  /* Settings > Entities */
+  .ds-back { display:flex !important; align-items:center; gap:8px; justify-self:start; margin:-4px 0 0 -8px; padding:6px 12px 6px 8px; border-radius:999px; font-size:16px; font-weight:600; color: var(--txt); }
+  .ds-back:hover { background: var(--well); }
+  .ds-sec span { margin-left:6px; font-weight:400; }
+  .es-sec { display:grid; gap:6px; border-radius:18px; transition: background .12s; }
+  .es-sec.es-over { background: color-mix(in srgb, var(--primary-color, #009ac7) 10%, transparent); outline:2px dashed color-mix(in srgb, var(--primary-color, #009ac7) 50%, transparent); outline-offset:2px; }
+  .es-hint { font-size:12px; color: var(--sub); margin-top:-2px; }
+  .es-list { display:grid; border:1px solid var(--edge); border-radius:16px; overflow:hidden; }
+  .es-list > * + * { border-top:1px solid var(--edge); }
+  .es-row { display:grid; grid-template-columns:16px auto minmax(0,1fr) auto auto; align-items:center; gap:8px; min-height:52px; padding:0 4px 0 6px; background: var(--card); --mdc-icon-size:22px; }
+  .es-row[draggable=true] { cursor:grab; }
+  .es-row.dragging { opacity:.4; }
+  .es-row .es-h { color: var(--sub); --mdc-icon-size:16px; opacity:.6; }
+  .es-row .ei { color: var(--sub); }
+  .es-row.main .ei { color: var(--state); }
+  .es-row .en { min-width:0; } .es-row .en b { display:block; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .es-row .en small { display:block; font-size:12px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .es-row .en em { font-style:normal; padding:0 6px; border-radius:6px; background: color-mix(in srgb, var(--txt) 7%, transparent); }
+  .es-row select { height:34px; width:auto; font-size:13px; padding:0 28px 0 10px; line-height:32px; background-position: right 6px center; background-size:18px; }
+  .es-row select:disabled { opacity:1; background-image:none; padding-right:10px; border-color:transparent; color: var(--sub); }
+  .es-drop { display:grid; place-items:center; min-height:52px; font-size:13px; color: var(--sub); }
   /* a small switch for the settings rows */
   .ds-sw { position:relative; flex:none; width:44px; height:26px; margin:0 6px; border-radius:999px; background: color-mix(in srgb, var(--txt) 22%, transparent); transition: background .15s; }
   .ds-sw::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
@@ -330,6 +351,55 @@ function openDeviceDialog(host, key, primaryId) {
   // are with each one's settings behind a cog, where it is used, what it is, and the way to the full device page.
   // A lone entity (no device) keeps its entity settings.
   const dinfo = { loaded: false, labels: null, entry: null, related: null, diag: null };
+  // Settings > Entities: one flat list in four sections. Main: the device card's button and drawing follow it (kept in the
+  // person's user data). Shown: chips in this sheet. Hidden and Disabled: Home Assistant's own entity settings.
+  let sub = "", regs = null, regsLoading = false, regVer = 0;
+  function loadRegs(force) {
+    if ((regs && !force) || regsLoading) return; regsLoading = true;
+    hass().callWS({ type: "config/entity_registry/list" })
+      .then((list) => { regs = list.filter((e) => e.device_id === key); })
+      .catch(() => { regs = Object.values(hass().entities).filter((e) => e.device_id === key).map((e) => ({ ...e, hidden_by: e.hidden ? "user" : null, disabled_by: null })); })
+      .finally(() => { regsLoading = false; regVer++; lastSig = ""; render(); });
+  }
+  const ES = [["main", "Main entity", "The device card's button and drawing follow it. Drop another entity here to change it."],
+    ["shown", "Shown", "Chips in this sheet, under the device."], ["hidden", "Hidden", "Out of sight, still working."],
+    ["disabled", "Disabled", "Turned off in Home Assistant: no state, no history."]];
+  const esOf = (r) => (r.entity_id === primaryId ? "main" : r.disabled_by ? "disabled" : r.hidden_by ? "hidden" : "shown");
+  const esType = (r) => (r.entity_category === "config" ? "Setting" : r.entity_category === "diagnostic" ? "Diagnostic" : ER_CTRL.has(domainOf(r.entity_id)) ? "Control" : "Sensor");
+  const esName = (h, r) => r.name || r.original_name || (h.states[r.entity_id] && shortName(h, r.entity_id, devName(h, key, primaryId))) || devName(h, key, primaryId);
+  function entitiesView(h, admin) {
+    if (!regs) return `<button class="ds-back" data-act="sub:">${miIcon("arrow-left")}Entities</button><div class="mi-wait" style="height:240px"></div>`;
+    const dis = admin ? "" : " disabled";
+    const rows = (k) => regs.filter((r) => esOf(r) === k).sort((a, b) => esName(h, a).localeCompare(esName(h, b))).map((r) => {
+      const st = h.states[r.entity_id], id = r.entity_id;
+      const opts = ES.filter(([v]) => k === "main" ? v === "main" : !(v === "main" && (r.disabled_by || !st))).map(([v, l]) => `<option value="${v}"${v === k ? " selected" : ""}>${l}</option>`).join("");
+      return `<div class="es-row${k === "main" ? " main" : ""}" draggable="${admin && k !== "main"}" data-eid="${esc(id)}">
+        <span class="es-h" aria-hidden="true">${admin && k !== "main" ? miIcon("drag-vertical") : ""}</span>
+        <span class="ei">${st ? `<ha-state-icon data-sid="${esc(id)}"></ha-state-icon>` : miIcon((r.icon || r.original_icon || "mdi:shape-outline").replace(/^mdi:/, ""))}</span>
+        <span class="en"><b>${esc(esName(h, r))}</b><small><em>${esType(r)}</em>${st ? ` · ${esc(fstate(h, st))}` : ""}</small></span>
+        <select data-emove="${esc(id)}" aria-label="Move ${esc(esName(h, r))}"${dis}${k === "main" ? " disabled" : ""}>${opts}</select>
+        ${st ? `<button class="mi-ib" data-act="eset:${esc(id)}" aria-label="Settings of ${esc(esName(h, r))}" title="Entity settings">${miIcon("cog-outline")}</button>` : `<span style="width:40px"></span>`}</div>`;
+    }).join("");
+    return `<div class="mi-form"><button class="ds-back" data-act="sub:">${miIcon("arrow-left")}Entities</button>
+      ${ES.map(([k, l, hint]) => { const n = regs.filter((r) => esOf(r) === k).length;
+        return `<section class="es-sec" data-sec="${k}"><p class="ds-sec">${l}<span>${n}</span></p><small class="es-hint">${hint}</small>
+          <div class="es-list">${rows(k) || `<div class="es-drop">${admin ? "Drag entities here" : "None"}</div>`}</div></section>`; }).join("")}
+      ${regs.some((r) => r.disabled_by) ? `<small class="es-hint">Enabling an entity reloads its integration, about 30 seconds.</small>` : ""}</div>`;
+  }
+  // move an entity to a section
+  function esMove(id, to) {
+    const h = hass(), r = regs.find((x) => x.entity_id === id); if (!r) return;
+    const from = esOf(r); if (from === to || from === "main") return;
+    const upd = (data) => { Object.assign(r, data); return h.callWS({ type: "config/entity_registry/update", entity_id: id, ...data }).catch((err) => { console.warn("home-summaries: entity update failed", err); loadRegs(true); }); };
+    if (to === "main") {
+      if (r.disabled_by || !h.states[id]) return;
+      if (r.hidden_by) upd({ hidden_by: null });
+      HSC_PREFS.main[key] = id; primaryId = id; hscPrefsSave(h);
+    } else if (to === "shown") upd({ hidden_by: null, disabled_by: null });
+    else if (to === "hidden") upd(r.disabled_by ? { hidden_by: "user", disabled_by: null } : { hidden_by: "user" });
+    else if (to === "disabled") upd({ disabled_by: "user" });
+    regVer++; lastSig = ""; render();
+  }
   let confirmOff = false;
   async function loadDinfo() {
     if (dinfo.loaded) return; dinfo.loaded = true;
@@ -370,17 +440,15 @@ function openDeviceDialog(host, key, primaryId) {
   function settings(id, st) {
     const h = hass(), dev = h.devices && h.devices[key];
     if (!dev) return entitySettings(id, st);
-    loadDinfo();
+    loadDinfo(); loadRegs();
     const admin = !!(h.user && h.user.is_admin), dis = admin ? "" : " disabled";
-    const art = devArt(h, key, primaryId, 48);
-    const what = [dev.manufacturer, dev.model].filter(Boolean).join(" ");
     // name, area, labels, enabled
     const areas = Object.values(h.areas).sort((a, b) => a.name.localeCompare(b.name));
     const labels = dinfo.labels || [], mine = dev.labels || [];
     const lab = (lid) => labels.find((l) => l.label_id === lid) || { label_id: lid, name: lid };
     const lc = (c) => (c ? (/^#|rgb/.test(c) ? c : `var(--${c}-color, ${c})`) : "");
+    if (sub === "entities") return entitiesView(h, admin);
     let out = `<div class="mi-form">
-      <div class="ds-top">${art || `<span style="flex:none">${miIcon("devices")}</span>`}<span><b>${esc(devName(h, key, primaryId))}</b><small>${esc(what || "Device")}</small></span></div>
       <label>Name<input data-dname value="${esc(dev.name_by_user || "")}" placeholder="${esc(dev.name || "")}" autocomplete="off"${dis}></label>
       <label>Area<select data-darea${dis}><option value="">No area</option>${areas.map((a) => `<option value="${esc(a.area_id)}"${a.area_id === dev.area_id ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
       <label>Labels<div class="ds-labels">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}${admin ? `<button data-act="dlabel-rm:${esc(lid)}" aria-label="Remove ${esc(l.name)}">${miIcon("close")}</button>` : ""}</span>`; }).join("")}
@@ -388,12 +456,11 @@ function openDeviceDialog(host, key, primaryId) {
       ${confirmOff ? `<div class="ds-confirm"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
           <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
         : `<div class="row"><span style="flex:none">${miIcon("power")}</span><span>Enabled<small>A disabled device's entities stop working</small></span><button class="ds-sw" role="switch" aria-checked="true" aria-label="Enabled" data-act="ddisable"${dis}></button></div>`}`;
-    // entities, by what they are
-    const all = devEntities(h, key).filter((e) => h.states[e]);
-    const cat = (e) => (h.entities[e] && h.entities[e].entity_category) || "";
-    const groups = [["Controls", all.filter((e) => !cat(e) && ER_CTRL.has(domainOf(e)))], ["Sensors", all.filter((e) => !cat(e) && !ER_CTRL.has(domainOf(e)))],
-      ["Configuration", all.filter((e) => cat(e) === "config")], ["Diagnostic", all.filter((e) => cat(e) === "diagnostic")]];
-    for (const [g, ids] of groups) if (ids.length) out += `<p class="ds-sec">${g}</p><div class="ds-list">${entityRows(h, ids)}</div>`;
+    // the entities: one row, to their own view
+    const vis = devEntities(h, key), cnt = regs ? regs.length : vis.length;
+    const parts = regs ? [[1, "main"], [vis.length - 1, "shown"], [regs.filter((r) => !r.disabled_by && r.hidden_by).length, "hidden"], [regs.filter((r) => r.disabled_by).length, "disabled"]]
+      .filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`).join(" · ") : `${vis.length} shown`;
+    out += `<div class="ds-list" style="margin-top:6px"><button class="ds-go" data-act="sub:entities">${miIcon("format-list-bulleted")}<span>Entities<small>${esc(parts)}</small></span><b style="font-weight:400;color:var(--sub)">${cnt}</b>${miIcon("chevron-right")}</button></div>`;
     // used in
     const rel = dinfo.related || {}, used = [];
     for (const [k, icon, path] of [["automation", "robot", (s) => s.attributes.id && `/config/automation/edit/${s.attributes.id}`], ["script", "script-text", (s) => `/config/script/edit/${s.entity_id.split(".")[1]}`],
@@ -508,7 +575,7 @@ function openDeviceDialog(host, key, primaryId) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, hist.has(sel) && !!hist.get(sel), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, regVer, primaryId, hist.has(sel) && !!hist.get(sel), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -556,6 +623,7 @@ function openDeviceDialog(host, key, primaryId) {
     if (name.startsWith("etoggle:")) return h.callService("homeassistant", "toggle", { entity_id: name.slice(8) });
     if (name.startsWith("epress:")) { const e = name.slice(7); return h.callService(domainOf(e), "press", { entity_id: e }); }
     if (name.startsWith("go:")) { close(); return history_push(name.slice(3)); }
+    if (name.startsWith("sub:")) { sub = name.slice(4); if (sub) loadRegs(true); lastSig = ""; return render(true); }
     const upd = (data) => h.callWS({ type: "config/device_registry/update", device_id: key, ...data }).catch((err) => console.warn("home-summaries: device update failed", err));
     if (name.startsWith("dlabel-rm:")) { const dev = h.devices[key]; return upd({ labels: (dev.labels || []).filter((l) => l !== name.slice(10)) }); }
     if (name === "ddisable") { confirmOff = true; lastSig = ""; return render(); }
@@ -606,9 +674,14 @@ function openDeviceDialog(host, key, primaryId) {
     if (!t) return;
     // an entity row in the settings opens that entity's control; a chip keeps the view
     if (t.dataset.ent) { const row = t.closest(".er"); if (t.dataset.ent !== sel || row) { sel = t.dataset.ent; if (row) tab = "control"; lastSig = ""; render(true); } return; }
-    if (t.dataset.tab) { if (t.dataset.tab !== tab) { tab = t.dataset.tab; lastSig = ""; render(true); } return; }
+    if (t.dataset.tab) { if (t.dataset.tab !== tab || sub) { tab = t.dataset.tab; sub = ""; lastSig = ""; render(true); } return; }
     act(t.dataset.act, t);
   });
+  let dragId = null;
+  sheet.addEventListener("dragstart", (e) => { const r = e.target.closest && e.target.closest(".es-row[draggable=true]"); if (!r) return; dragId = r.dataset.eid; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId); r.classList.add("dragging"); });
+  sheet.addEventListener("dragend", () => { dragId = null; sh.querySelectorAll(".dragging, .es-over").forEach((x) => x.classList.remove("dragging", "es-over")); });
+  sheet.addEventListener("dragover", (e) => { const s2 = dragId && e.target.closest && e.target.closest(".es-sec"); if (!s2) return; e.preventDefault(); sh.querySelectorAll(".es-over").forEach((x) => x !== s2 && x.classList.remove("es-over")); s2.classList.add("es-over"); });
+  sheet.addEventListener("drop", (e) => { const s2 = dragId && e.target.closest && e.target.closest(".es-sec"); if (!s2) return; e.preventDefault(); const id = dragId; dragId = null; esMove(id, s2.dataset.sec); });
   sheet.addEventListener("pointermove", (e) => { const g = e.target.closest && e.target.closest(".mi-graph"); if (g) point(g, e); });
   sheet.addEventListener("pointerdown", (e) => { const g = e.target.closest && e.target.closest(".mi-graph"); if (g) point(g, e); });
   sheet.addEventListener("pointerout", (e) => { const g = e.target.closest && e.target.closest(".mi-graph"); if (g && !g.contains(e.relatedTarget)) unpoint(g); });
@@ -629,6 +702,7 @@ function openDeviceDialog(host, key, primaryId) {
     if (t.matches("[data-dname]")) { t.blur(); upd({ name_by_user: t.value.trim() || null }); }
     if (t.matches("[data-darea]")) { t.blur(); upd({ area_id: t.value || null }); }
     if (t.matches("[data-dlabel]") && t.value) { const v = t.value; t.blur(); upd({ labels: [...(h.devices[key].labels || []), v] }); }
+    if (t.matches("[data-emove]")) { t.blur(); return esMove(t.dataset.emove, t.value); }
     if (t.matches("[data-esel]")) { t.blur(); const id = t.dataset.esel; h.callService(domainOf(id), "select_option", { entity_id: id, option: t.value }); }
     if (t.matches("[data-lv]")) { dragging = false; lastSig = ""; setLevel(+t.value); }
     if (t.matches("[data-vol]")) { dragging = false; lastSig = ""; hass().callService("media_player", "volume_set", { entity_id: sel, volume_level: +t.value / 100 }); }

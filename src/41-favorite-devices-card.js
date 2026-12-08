@@ -42,7 +42,7 @@ class FavoriteDevicesCard extends HTMLElement {
     if (short) state = `${short} · ${state}`;
     const a = entityArea(hass, id);
     return { id, key: reg.device_id || id, name: devName || full, state, more: Math.max(0, siblings - 1), area: a && hass.areas[a] ? hass.areas[a].name : "",
-             color: activeColor(st), toggle: TOGGLE.has(domainOf(id)), off: st.state === "unavailable", kind, m: deviceModel(hass, reg.device_id || id, id) };
+             color: activeColor(st), toggle: TOGGLE.has(domainOf(id)), off: st.state === "unavailable", kind, m: deviceModel(hass, reg.device_id || id, (reg.device_id && hscMain(hass, reg.device_id)) || id) };
   }
   _update() {
     if (!this._hass || this._fav === null) return;

@@ -34,6 +34,7 @@ class AreaDeviceGrid extends HTMLElement {
     for (const [key, sts] of groups) {
       sts.sort((a, b) => DOMAIN_RANK.indexOf(domainOf(a.entity_id)) - DOMAIN_RANK.indexOf(domainOf(b.entity_id))
         || Number(a.state === "unavailable") - Number(b.state === "unavailable"));
+      hscPickFirst(hass, key, sts);
       const p = sts[0];
       const dev = hass.devices[key];
       const devName = dev ? dev.name_by_user || dev.name : null;

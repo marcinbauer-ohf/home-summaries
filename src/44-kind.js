@@ -28,6 +28,7 @@ function hscDevices(hass) {
   for (const [key, sts] of groups) {
     sts.sort((a, b) => DOMAIN_RANK.indexOf(domainOf(a.entity_id)) - DOMAIN_RANK.indexOf(domainOf(b.entity_id))
       || Number(a.state === "unavailable") - Number(b.state === "unavailable"));
+    hscPickFirst(hass, key, sts);
     const p = sts[0], d = domainOf(p.entity_id);
     out.push({ key, id: p.entity_id, sts, area: entityArea(hass, p.entity_id) || "", group: (GROUPS.find(([, ds]) => ds.includes(d)) || ["Other"])[0] });
   }

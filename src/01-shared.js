@@ -96,3 +96,32 @@ const num = (hass, id) => {
 };
 const fmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString(undefined, { maximumFractionDigits: d });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// The main entity a person picked for a device (device settings > Entities). Home Assistant has no place for it, so it is
+// kept in their user data on the server ("home-summaries"), and every card puts it first. Cards redraw on "hsc-prefs".
+const HSC_PREFS = { main: {}, loaded: false, loading: false };
+function hscPrefsLoad(hass) {
+  if (HSC_PREFS.loaded || HSC_PREFS.loading || !hass || !hass.callWS) return;
+  HSC_PREFS.loading = true;
+  hass.callWS({ type: "frontend/get_user_data", key: "home-summaries" })
+    .then((r) => { const v = (r && r.value) || {}; HSC_PREFS.main = v.main || {}; })
+    .catch(() => {})
+    .finally(() => { HSC_PREFS.loaded = true; window.dispatchEvent(new Event("hsc-prefs")); });
+}
+function hscPrefsSave(hass) {
+  window.dispatchEvent(new Event("hsc-prefs"));
+  return hass.callWS({ type: "frontend/set_user_data", key: "home-summaries", value: { main: HSC_PREFS.main } })
+    .catch((err) => console.warn("home-summaries: could not save the main entity", err));
+}
+// the picked main entity of a device, while it still shows
+function hscMain(hass, key) {
+  hscPrefsLoad(hass);
+  const id = HSC_PREFS.main[key], reg = id && hass.entities[id];
+  return id && hass.states[id] && !(reg && reg.hidden) ? id : null;
+}
+// sts sorted by rank: the picked main entity moves to the front
+function hscPickFirst(hass, key, sts) {
+  const m = hscMain(hass, key); if (!m) return;
+  const i = sts.findIndex((s) => s.entity_id === m);
+  if (i > 0) sts.unshift(sts.splice(i, 1)[0]);
+}
