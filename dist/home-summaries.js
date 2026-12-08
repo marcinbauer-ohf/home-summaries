@@ -1,5 +1,5 @@
-// Home Summaries 0.7.48 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.48";
+// Home Summaries 0.7.49 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.49";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2301,7 +2301,12 @@ const SHORTCUT_CSS = `
   .hasfeed:not(.fit) .cm { color:#fff; background: rgba(0,0,0,.35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } .hasfeed:not(.fit) .cm b { color:#fff; }
   /* another shape: whole, on the right, fading into the card */
   .dbg.fit { left:auto !important; width: var(--fw, 132px); max-width:56%; }
-  .dbg.fit img { object-fit:cover; -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%); mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%); }
+  .dbg.camera img:not(.blur) { position:absolute; inset:0; object-fit:contain;
+     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent), linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); -webkit-mask-composite: source-in;
+     mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent), linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); mask-composite: intersect; }
+  .dbg.camera img.blur { position:absolute; inset:0; object-fit:cover; filter: blur(16px) brightness(.7) saturate(1.2); transform: scale(1.2); }
+  .dbg.fit img { object-fit:contain; object-position: right center; -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent); -webkit-mask-composite: source-in;
+     mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent); mask-composite: intersect; }
   .dbg.fit.loading::before { -webkit-mask-image: linear-gradient(to right, transparent, #000 55%); mask-image: linear-gradient(to right, transparent, #000 55%); }
   .dcard2.hasfeed.fit .dbot .dt, .dcard2.hasfeed.fit .dtop2 { max-width:60%; }
   /* the button over a picture: frosted, white */
@@ -2566,14 +2571,16 @@ function buildDeviceCard(host, m, opts = {}) {
     mode(pic.kind === "media");  // a guess until the picture is in: covers are square
     img.onload = () => {
       const fit = pic.kind === "media" && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
-      if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132) * 1.15) + "px");
+      if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132)) + "px");
       bg.classList.remove("loading");
     };
     img.onerror = () => { bg.remove(); c.classList.remove("hasfeed", "fit"); };
     img.src = a.entity_picture;
     c.classList.add("hasfeed"); c.classList.remove("off"); c.prepend(bg);
     if (pic.kind === "camera") {
-      img.dataset.src = a.entity_picture; HSC_CAMS.add(img);
+      // the whole picture, never cropped: over a blurred copy of itself that fills what it leaves of the card
+      const blur = document.createElement("img"); blur.className = "blur"; blur.alt = ""; blur.src = a.entity_picture; bg.prepend(blur);
+      img.dataset.src = a.entity_picture; HSC_CAMS.add(img); blur.dataset.src = a.entity_picture; HSC_CAMS.add(blur);
       const art = c.querySelector(".dart, .dglyph"), live = document.createElement("span");
       live.className = "dlive"; live.innerHTML = `<i></i>${pic.st.state === "recording" ? "Recording" : "Live"}`;
       if (art) art.replaceWith(live);
