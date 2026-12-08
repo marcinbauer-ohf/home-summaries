@@ -40,10 +40,9 @@ function hscHeader(el, hide) {
 
 // ---------------------------------------------------------------------------
 // The bottom bar on a phone, in place of Home Assistant's top bar, after ha-next's mobile nav: one pill with a grab
-// handle and four tabs, icons only: Home, Search, Notifications, Settings. Each of the last three (and Home, when you
+// handle and four tabs, icons only: Home, Search, Notifications, and you (your picture: profile and settings). Each of the last three (and Home, when you
 // are already home) pulls the pill up into a sheet with its surface, the tabs staying along its foot; tapping the same
-// tab again, the scrim, or dragging the handle down closes it. Add rides above the bar in the right corner, and you sit
-// in the top right corner of the screen.
+// tab again, the scrim, or dragging the handle down closes it. Add rides above the bar in the right corner.
 let hscBar = null;
 const HSC_BAR_CSS = `
   :host { position:fixed; left:0; right:0; bottom:0; z-index:8; display:none; pointer-events:none; padding:0 12px calc(env(safe-area-inset-bottom, 0px) + 8px);
@@ -110,11 +109,10 @@ const HSC_BAR_CSS = `
   .tab:active { transform: scale(.94); }
   .tab .badge { position:absolute; top:4px; left:calc(50% + 6px); min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; border-radius:9px; display:grid; place-items:center;
                 font-size:11px; font-weight:700; background: var(--error-color, #ff3b30); color:#fff; }
-  /* you, in the top right corner, always there */
-  .me { position:fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); right:14px; width:40px; height:40px; border-radius:50%; overflow:hidden; display:grid; place-items:center;
-        font-size:15px; font-weight:600; background-size:cover; background-position:center; transition: opacity .2s; }
-  :host([open]) .me { opacity:0; pointer-events:none; }
-  .me:active { transform: scale(.94); }
+  /* you, as the last tab */
+  .me { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; letter-spacing:.02em; background-size:cover; background-position:center;
+        background-color: color-mix(in srgb, var(--t) 12%, transparent); color: var(--t); box-shadow: 0 0 0 2px transparent; transition: box-shadow .2s; }
+  .tab[aria-expanded=true] .me { box-shadow: 0 0 0 2px var(--acc); }
   @media (prefers-reduced-motion: reduce) { .sheet, .scrim, .pill { transition:none; } }`;
 function hscTabbar(root) {
   if (!root) { if (hscBar) { hscBar.el.remove(); hscBar.off(); hscBar = null; } return; }
@@ -123,8 +121,7 @@ function hscTabbar(root) {
   const el = document.createElement("hsc-tabbar"), sh = el.attachShadow({ mode: "open" });
   sh.innerHTML = `<style>${HSC_BAR_CSS}</style><div class="scrim" data-act="close"></div>
     <nav class="bar" aria-label="Dashboard"><div class="fabs"><button class="fab glass" data-act="add" aria-label="Add device or service" title="Add device or service"><ha-icon icon="mdi:plus"></ha-icon></button></div>
-      <div class="pill glass"><button class="grab" data-act="grab" aria-label="Open panel"></button><div class="sheet"><div class="surface"></div></div><div class="tabs" role="tablist"></div></div></nav>
-    <button class="me glass" data-act="profile" aria-label="Your profile" title="Your profile"></button>`;
+      <div class="pill glass"><button class="grab" data-act="grab" aria-label="Open panel"></button><div class="sheet"><div class="surface"></div></div><div class="tabs" role="tablist"></div></div></nav>`;
   document.body.appendChild(el);
   const $ = (q) => sh.querySelector(q);
   const H = () => root.hass;
@@ -188,23 +185,27 @@ function hscTabbar(root) {
       + (out.length ? `<h3>In your home</h3><div class="list">${out.slice(0, 40).map(([k, id, n, sub, ic]) => `<button class="row" data-hit="${k}:${esc(id)}"><span class="ic"><ha-icon icon="${esc(ic)}"></ha-icon></span><span class="lb"><b>${esc(n)}</b><small>${esc(sub)}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>`
         : `<div class="empty">Nothing called “${esc(q.trim())}”</div>`);
   }
+  // your picture from your person, or your initials
+  const me = () => {
+    const h = H(), u = h && h.user; if (!u) return `<span class="me">?</span>`;
+    const p = Object.values(h.states).find((x) => x.entity_id.startsWith("person.") && x.attributes.user_id === u.id), pic = p && p.attributes.entity_picture;
+    const ini = (u.name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    return pic ? `<span class="me" style="background-image:url('${esc(pic)}')"></span>` : `<span class="me">${esc(ini)}</span>`;
+  };
   let drawnOpen = null;
   function draw() {
     const h = H();
     el.toggleAttribute("editing", !!(root.lovelace && root.lovelace.editMode));
     el.toggleAttribute("open", !!open);
     const onHome = seg() === homePath(), n = Object.keys(notes).length + updates().length;
-    const tab = (key, icon, label, extra = "") => `<button class="tab" data-tab="${key}" aria-label="${label}"${key === "home" && !open ? ` aria-current="page"` : ""} aria-expanded="${open === key}">${extra}<ha-icon icon="${icon}"></ha-icon></button>`;
+    const tab = (key, icon, label, extra = "") => `<button class="tab" data-tab="${key}" aria-label="${esc(label)}"${key === "home" && !open ? ` aria-current="page"` : ""} aria-expanded="${open === key}">${extra}${icon ? `<ha-icon icon="${icon}"></ha-icon>` : ""}</button>`;
     const tabs = tab("home", onHome ? "mdi:home" : "mdi:home-outline", onHome ? "Browse this dashboard" : "Home") + tab("search", "mdi:magnify", "Search or ask anything")
-      + tab("notes", "mdi:bell-outline", `Notifications${n ? `, ${n}` : ""}`, n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : "") + tab("settings", "mdi:cog-outline", "Settings");
+      + tab("notes", "mdi:bell-outline", `Notifications${n ? `, ${n}` : ""}`, n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : "") + tab("settings", "", `${(h && h.user && h.user.name) || "You"}: profile and settings`, me());
     if ($(".tabs").innerHTML !== tabs) $(".tabs").innerHTML = tabs;
     $(".grab").setAttribute("aria-label", open ? "Close panel" : "Open panel");
     // the open surface: redrawn when it changes, except search, whose field keeps its focus and only its results move
     if (open !== drawnOpen) { drawnOpen = open; $(".surface").innerHTML = open ? surface(open) : ""; if (open === "search") { results(); setTimeout(() => { const i = $(".search input"); if (i) i.focus(); }, 300); } }
     else if (open && open !== "search") { const html = surface(open); if ($(".surface").dataset.h !== html) { const sc = $(".scroll"), top = sc ? sc.scrollTop : 0; $(".surface").innerHTML = html; const s2 = $(".scroll"); if (s2) s2.scrollTop = top; } $(".surface").dataset.h = html; }
-    if (h && h.user) { const me = $(".me"), u = h.user, p = Object.values(h.states).find((x) => x.entity_id.startsWith("person.") && x.attributes.user_id === u.id), pic = p && p.attributes.entity_picture;
-      const ini = (u.name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase(), k = pic || ini;
-      if (me.dataset.k !== k) { me.dataset.k = k; me.style.backgroundImage = pic ? `url("${pic}")` : ""; me.textContent = pic ? "" : ini; } me.title = u.name || "Your profile"; }
   }
   const setOpen = (v) => { open = v; if (!v) q = ""; draw(); };
   sh.addEventListener("input", (e) => { if (e.target.matches(".search input")) { q = e.target.value; results(); } });
