@@ -68,6 +68,44 @@ function devPanel(hass, key, mainId) {
   if (cams.length) return { kind: "camera", st: cams.find((x) => x.state !== "unavailable") || cams[0] };
   return null;
 }
+// The corner marks, most urgent first, two at most
+const HSC_COLOR_MODES = ["hs", "rgb", "rgbw", "rgbww", "xy"];
+function hscKelvin(k) {  // a white light's colour temperature, as a colour
+  const t = Math.max(0, Math.min(1, (k - 2000) / 4500));
+  const mix = (a, b) => Math.round(a + (b - a) * t);
+  return `rgb(${mix(255, 214)}, ${mix(166, 230)}, ${mix(87, 255)})`;
+}
+function devCorner(hass, key, mainId) {
+  const sts = devEntities(hass, key).map((id) => hass.states[id]).filter(Boolean), out = [];
+  const dc = (x) => x.attributes.device_class, d = (x) => domainOf(x.entity_id), main = hass.states[mainId];
+  const prob = sts.find((x) => d(x) === "binary_sensor" && dc(x) === "problem" && x.state === "on");
+  if (prob || (main && main.state === "jammed") || (main && d(main) === "vacuum" && main.state === "error"))
+    out.push({ icon: "mdi:alert-circle", color: "var(--error-color, #db4437)", title: prob ? `Problem: ${prob.attributes.friendly_name || prob.entity_id}` : `${main.attributes.friendly_name || ""}: ${main.state}` });
+  const bat = sts.find((x) => d(x) === "sensor" && dc(x) === "battery" && !isNaN(parseFloat(x.state)));
+  const batLow = sts.find((x) => d(x) === "binary_sensor" && dc(x) === "battery" && x.state === "on");
+  if (bat && parseFloat(bat.state) <= 20) out.push({ icon: "mdi:battery-alert-variant-outline", text: `${Math.round(parseFloat(bat.state))}%`, color: parseFloat(bat.state) <= 10 ? "var(--error-color, #db4437)" : "var(--warning-color, #ffa600)", title: `Battery ${Math.round(parseFloat(bat.state))}%` });
+  else if (batLow) out.push({ icon: "mdi:battery-alert-variant-outline", color: "var(--warning-color, #ffa600)", title: "Battery low" });
+  const conn = sts.find((x) => d(x) === "binary_sensor" && dc(x) === "connectivity" && x.state === "off");
+  if (conn) out.push({ icon: "mdi:wifi-off", title: "Not connected" });
+  const ups = hscUpdates(hass, key);
+  if (ups.length) { const a = ups[0].attributes; out.push({ icon: "mdi:arrow-up-bold", color: "var(--primary-color, #03a9f4)", title: `Update available${a.latest_version ? `: ${a.installed_version || "?"} → ${a.latest_version}` : ""}` }); }
+  if (main && main.state !== "unavailable") {
+    const a = main.attributes, dm = d(main);
+    if (dm === "light" && main.state === "on") {
+      if (HSC_COLOR_MODES.includes(a.color_mode) && Array.isArray(a.rgb_color)) out.push({ dot: `rgb(${a.rgb_color.join(",")})`, title: `Colour: rgb ${a.rgb_color.join(", ")}` });
+      else if (a.color_mode === "color_temp" && a.color_temp_kelvin) out.push({ dot: hscKelvin(a.color_temp_kelvin), title: `White, ${a.color_temp_kelvin} K` });
+    }
+    if (dm === "climate" && ["heating", "cooling", "drying", "preheating", "defrosting"].includes(a.hvac_action)) {
+      const heat = ["heating", "preheating"].includes(a.hvac_action), cool = a.hvac_action === "cooling";
+      out.push({ icon: heat ? "mdi:fire" : cool ? "mdi:snowflake" : "mdi:water-percent", text: a.temperature != null ? `${a.temperature}°` : "", color: heat ? "var(--state-climate-heat-color, #ff8100)" : cool ? "var(--state-climate-cool-color, #2b9af9)" : "var(--state-climate-dry-color, #efbd07)", title: `${a.hvac_action[0].toUpperCase()}${a.hvac_action.slice(1)}${a.temperature != null ? ` to ${a.temperature}°` : ""}` });
+    }
+    if ((dm === "cover" || dm === "valve") && a.current_position > 0 && a.current_position < 100) out.push({ text: `${a.current_position}%`, title: `Open ${a.current_position}%` });
+    if (dm === "fan" && main.state === "on" && a.percentage > 0 && a.percentage < 100) out.push({ icon: "mdi:fan", text: `${a.percentage}%`, title: `Speed ${a.percentage}%` });
+    if (dm === "media_player" && a.is_volume_muted) out.push({ icon: "mdi:volume-off", title: "Muted" });
+    if (dm === "lock" && main.state === "open") out.push({ icon: "mdi:lock-open-variant", color: "var(--warning-color, #ffa600)", title: "Open" });
+  }
+  return out.slice(0, 2);
+}
 function devPanelSig(hass, key, mainId) {
   const p = devPanel(hass, key, mainId); if (!p) return "";
   const a = p.st.attributes;
@@ -135,7 +173,7 @@ function deviceModel(hass, key, primaryId) {
     .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
   const pshort = shortName(hass, primaryId, dname);
   const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
-  return { key, upd: hscUpdates(hass, key).length, ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+  return { key, upd: hscUpdates(hass, key).length, cm: JSON.stringify(devCorner(hass, key, primaryId)), ps: devPanelSig(hass, key, primaryId), id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
            raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
            off: p.state === "unavailable" };
 }
@@ -326,6 +364,12 @@ const SHORTCUT_CSS = `
     .dpanel { left:68px; width:auto; bottom:auto; height: calc(100% - 66px); }
     .dcard2.witharea .dpanel { height: calc(100% - 80px); }
   }
+  .dcorner { flex:none; display:flex; align-items:center; gap:4px; min-width:0; }
+  .cm { flex:none; overflow:hidden; box-sizing:border-box; display:inline-flex; align-items:center; gap:3px; height:22px; padding:0 7px; border-radius:11px; font-size:11px; font-weight:600; line-height:1; white-space:nowrap;
+        color: var(--cc); background: color-mix(in srgb, var(--cc) 14%, transparent); --mdc-icon-size:14px; font-variant-numeric:tabular-nums; }
+  .cm.ic { width:22px; padding:0; justify-content:center; }
+  .cm b { font-weight:600; color: color-mix(in srgb, var(--cc) 70%, var(--primary-text-color, #212121)); }
+  .cm.dot { width:12px; height:12px; padding:0; margin:5px; border-radius:50%; background: var(--cc); box-shadow: 0 0 0 2px var(--ha-card-background, var(--card-background-color, #fff)), 0 0 0 3px rgba(0,0,0,.12); }
   .dupd { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background: color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent); color: var(--primary-color, #03a9f4); --mdc-icon-size:16px; }
   .darea span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
@@ -444,11 +488,14 @@ function buildDeviceCard(host, m, opts = {}) {
   const showArea = !!opts.showArea;
   c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon></div><div class="dbot"><div class="dt">${showArea ? `<div class="darea"><span></span></div>` : ""}<div class="dn"></div><div class="ds"></div></div></div>`;
   if (showArea) c.classList.add("witharea");
-  // an update waits for this device: a small mark in the corner, the details and the button are in its sheet
-  const ups = hscUpdates(hass, m.key);
-  if (ups.length) { const u = document.createElement("span"); u.className = "dupd"; u.innerHTML = `<ha-icon icon="mdi:arrow-up-bold"></ha-icon>`;
-    const a = ups[0].attributes; u.title = `Update available${a.latest_version ? `: ${a.installed_version || "?"} → ${a.latest_version}` : ""}`; u.setAttribute("aria-label", u.title); u.setAttribute("role", "img");
-    c.querySelector(".dtop2").appendChild(u); }
+  // the corner: at most two small marks for what is worth a glance (a problem, a low battery, an update, a light's colour…)
+  const marks = devCorner(hass, m.key, m.id);
+  if (marks.length) {
+    const w = document.createElement("span"); w.className = "dcorner";
+    w.innerHTML = marks.map((k) => k.dot ? `<span class="cm dot" style="--cc:${esc(k.dot)}" title="${esc(k.title)}" role="img" aria-label="${esc(k.title)}"></span>`
+      : `<span class="cm${k.icon && !k.text ? " ic" : ""}" style="--cc:${esc(k.color || "var(--secondary-text-color, #727272)")}" title="${esc(k.title)}" role="img" aria-label="${esc(k.title)}">${k.icon ? `<ha-icon icon="${k.icon}"></ha-icon>` : ""}${k.text ? `<b>${esc(k.text)}</b>` : ""}</span>`).join("");
+    c.querySelector(".dtop2").appendChild(w);
+  }
   const artSvg = devArt(hass, m.key, m.id, 48);
   if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
