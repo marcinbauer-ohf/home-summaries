@@ -8,6 +8,11 @@ class AreaDeviceGrid extends HTMLElement {
   getGridOptions() { return { columns: "full", rows: "auto" }; }
   set hass(hass) {
     this._hass = hass;
+    // the area's automations, at the foot: an element of its own that keeps its state across redraws of the devices
+    if (this._config.area && this._config.automations !== false) {
+      if (!this._autos) this._autos = document.createElement("hsc-area-automations");
+      this._autos.area = this._config.area; this._autos.hass = hass;
+    }
     const m = this._model(hass);
     const sig = JSON.stringify(m);
     if (sig === this._sig) return;
@@ -117,5 +122,6 @@ class AreaDeviceGrid extends HTMLElement {
       }
       this.shadowRoot.appendChild(g);
     }
+    if (this._autos) this.shadowRoot.appendChild(this._autos);
   }
 }

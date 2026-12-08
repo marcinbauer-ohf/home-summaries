@@ -1,5 +1,5 @@
-// Home Summaries 0.7.31 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.31";
+// Home Summaries 0.7.32 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.32";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1355,6 +1355,11 @@ class AreaDeviceGrid extends HTMLElement {
   getGridOptions() { return { columns: "full", rows: "auto" }; }
   set hass(hass) {
     this._hass = hass;
+    // the area's automations, at the foot: an element of its own that keeps its state across redraws of the devices
+    if (this._config.area && this._config.automations !== false) {
+      if (!this._autos) this._autos = document.createElement("hsc-area-automations");
+      this._autos.area = this._config.area; this._autos.hass = hass;
+    }
     const m = this._model(hass);
     const sig = JSON.stringify(m);
     if (sig === this._sig) return;
@@ -1464,6 +1469,7 @@ class AreaDeviceGrid extends HTMLElement {
       }
       this.shadowRoot.appendChild(g);
     }
+    if (this._autos) this.shadowRoot.appendChild(this._autos);
   }
 }
 
@@ -1552,6 +1558,191 @@ class DiscoveredDevicesCard extends HTMLElement {
   }
 }
 if (!customElements.get("discovered-devices-card")) customElements.define("discovered-devices-card", d01Patch(DiscoveredDevicesCard));
+
+// ---- src/32-area-automations.js
+// ---------------------------------------------------------------------------
+// The automations of an area, at the foot of its devices: everything Home Assistant relates to the area (it targets the
+// area, its devices or their entities). A section of its own colour that folds; each automation as a small recipe:
+// When … Then …, with its switch and when it last ran. Tapping one opens it in the automation editor.
+
+const AU_CFG = new Map();   // entity id -> config, or null while loading
+const AU_REL = new Map();   // area id -> { at, ids }
+let AU_FOLD = (() => { try { return localStorage.getItem("hsc-autos-folded") === "1"; } catch (e) { return false; } })();
+
+const auList = (xs) => (Array.isArray(xs) ? xs : xs == null ? [] : [xs]);
+const auHuman = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+function auNames(hass, t) {
+  const ent = (id) => (hass.states[id] && hass.states[id].attributes.friendly_name) || id;
+  const dev = (id) => (hass.devices && hass.devices[id] && (hass.devices[id].name_by_user || hass.devices[id].name)) || "a device";
+  const area = (id) => (hass.areas && hass.areas[id] && hass.areas[id].name) || id;
+  const n = [...auList(t && t.entity_id).map(ent), ...auList(t && t.device_id).map(dev), ...auList(t && t.area_id).map(area)];
+  return n.length <= 2 ? n.join(" and ") : `${n.slice(0, 2).join(", ")} and ${n.length - 2} more`;
+}
+const auTime = (v) => (typeof v === "string" && /^\d\d:\d\d/.test(v) ? v.slice(0, 5) : "a set time");
+function auOffset(o) {
+  if (!o) return "";
+  const neg = String(o).startsWith("-"), [h, m] = String(o).replace("-", "").split(":").map(Number);
+  const mins = (h || 0) * 60 + (m || 0);
+  return mins ? `${mins >= 60 ? `${Math.round(mins / 6) / 10} h` : `${mins} min`} ${neg ? "before" : "after"} ` : "";
+}
+function auTrigger(hass, t) {
+  const p = t.trigger || t.platform, who = auNames(hass, t) || "something";
+  if (p === "state") {
+    const to = auList(t.to)[0], from = auList(t.from)[0];
+    if (to === "on" || to === "off") return `${who} turns ${to}`;
+    if (to != null) return `${who} becomes ${auHuman(to)}`;
+    if (from != null) return `${who} stops being ${auHuman(from)}`;
+    return `${who} changes`;
+  }
+  if (p === "numeric_state") return `${who} goes ${t.above != null ? `above ${t.above}` : `below ${t.below}`}`;
+  if (p === "time") return `At ${auList(t.at).map(auTime).join(" or ")}`;
+  if (p === "time_pattern") return t.minutes != null ? `Every ${String(t.minutes).replace("/", "")} min` : t.hours != null ? `Every ${String(t.hours).replace("/", "")} h` : "On a schedule";
+  if (p === "sun") return `At ${auOffset(t.offset)}${t.event || "sunset"}`;
+  if (p === "device") return `${auNames(hass, { device_id: t.device_id })} ${auHuman(t.subtype || t.type).toLowerCase()}`;
+  if (p === "zone") return `${who} ${t.event === "leave" ? "leaves" : "enters"} ${auNames(hass, { entity_id: t.zone })}`;
+  if (p === "homeassistant") return `Home Assistant ${t.event === "shutdown" ? "stops" : "starts"}`;
+  if (p === "conversation") return `You say “${auList(t.command)[0] || "…"}”`;
+  if (p === "event") return `${auHuman(t.event_type)} happens`;
+  if (p === "tag") return "A tag is scanned";
+  if (p === "webhook") return "A webhook is called";
+  if (p === "mqtt") return "An MQTT message arrives";
+  if (p === "template") return "A template becomes true";
+  if (p === "calendar") return `A calendar event ${t.event === "end" ? "ends" : "starts"}`;
+  return auHuman(p) || "Something happens";
+}
+const AU_VERB = { turn_on: "Turn on", turn_off: "Turn off", toggle: "Toggle", open_cover: "Open", close_cover: "Close", lock: "Lock", unlock: "Unlock",
+  media_play: "Play", media_pause: "Pause", play_media: "Play on", volume_set: "Set volume of", set_temperature: "Set the temperature of", select_option: "Choose an option of", press: "Press" };
+function auAction(hass, a) {
+  if (!a || typeof a !== "object") return "";
+  const svc = a.action || a.service;
+  if (svc) {
+    const [dom, name] = svc.split("."), who = auNames(hass, { ...(a.target || {}), ...(a.data && a.data.entity_id ? { entity_id: a.data.entity_id } : {}), ...(a.entity_id ? { entity_id: a.entity_id } : {}) });
+    if (dom === "notify" || dom === "persistent_notification") return "Send a notification";
+    if (dom === "scene" && name === "turn_on") return `Set the scene ${who}`.trim();
+    if (dom === "script") return `Run ${who || auHuman(name)}`;
+    const verb = AU_VERB[name] || auHuman(name);
+    return who ? `${verb} ${who}` : `${verb} (${dom})`;
+  }
+  if (a.choose) return auList(a.choose).slice(0, 2).map((o) => auAction(hass, auList(o.sequence)[0])).filter(Boolean).join(" or ") || "Pick what to do";
+  if (a.if) return auAction(hass, auList(a.then)[0]) || "Check, then act";
+  if (a.delay) return "Wait a while";
+  if (a.wait_template || a.wait_for_trigger) return "Wait for something";
+  if (a.scene) return `Set the scene ${auNames(hass, { entity_id: a.scene })}`;
+  if (a.device_id) return `${auNames(hass, { device_id: a.device_id })}: ${auHuman(a.type).toLowerCase()}`;
+  if (a.repeat) return `Repeat: ${auAction(hass, auList(a.repeat.sequence)[0])}`;
+  if (a.parallel || a.sequence) return auAction(hass, auList(a.parallel || a.sequence)[0]);
+  if (a.event) return `Fire ${auHuman(a.event)}`;
+  if (a.stop) return "Stop";
+  return "Do something";
+}
+function auSteps(hass, list, one) {
+  const xs = auList(list).filter((x) => !x || x.enabled !== false);
+  if (!xs.length) return "";
+  const first = one(hass, xs[0]);
+  return xs.length > 1 ? `${first}, ${one === auTrigger ? "or" : "then"} ${xs.length - 1} more` : first;
+}
+
+const AU_CSS = `
+  .au { --au: var(--hsc-automation-color, #6b5bd2); margin-top:12px; padding:6px 12px 12px; border-radius:28px; background: color-mix(in srgb, var(--au) 9%, transparent); }
+  .au-h { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:10px 6px; font-size:16px; font-weight:500; color: var(--primary-text-color); --mdc-icon-size:20px; }
+  .au-h .ic { display:grid; place-items:center; width:32px; height:32px; border-radius:12px; background: color-mix(in srgb, var(--au) 18%, transparent); color: var(--au); }
+  .au-h .c { color: var(--secondary-text-color); font-weight:400; }
+  .au-h .ch { margin-left:auto; color: var(--secondary-text-color); transition: transform .25s; }
+  .au.folded .au-h .ch { transform: rotate(-90deg); }
+  .au-b { display:grid; grid-template-rows:1fr; transition: grid-template-rows .3s cubic-bezier(.2,.8,.2,1); } .au.folded .au-b { grid-template-rows:0fr; }
+  .au-g { min-height:0; overflow:hidden; display:grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap:12px; }
+  .au.folded .au-g { visibility:hidden; transition: visibility 0s .3s; }
+  .au-x { font-size:14px; color: var(--secondary-text-color); padding:4px 8px 6px; }
+  /* one automation: a recipe card, its two steps joined by a dashed rail */
+  .ac { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:10px; padding:14px 14px 12px 16px; min-width:0; border-radius:20px;
+        background: var(--ha-card-background, var(--card-background-color, #fff)); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .ac:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--au) 40%, transparent), 0 1px 2px rgba(0,0,0,.06); }
+  .ac:focus-visible { outline:2px solid var(--au); outline-offset:2px; }
+  .ac-t { display:flex; align-items:flex-start; gap:10px; }
+  .ac-n { flex:1; min-width:0; font-size:15px; font-weight:600; line-height:20px; color: var(--primary-text-color); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .sw { flex:none; width:40px; height:24px; padding:2px; box-sizing:border-box; border-radius:12px; background: color-mix(in srgb, var(--primary-text-color) 18%, transparent); display:flex; transition: background-color .2s; }
+  .sw i { width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); transition: transform .2s; }
+  .sw.on { background: var(--au); } .sw.on i { transform: translateX(16px); }
+  .steps { position:relative; display:grid; gap:8px; }
+  .steps::before { content:""; position:absolute; left:11px; top:22px; bottom:22px; border-left:2px dashed color-mix(in srgb, var(--au) 35%, transparent); }
+  .st { position:relative; display:grid; grid-template-columns:24px minmax(0,1fr); gap:10px; align-items:start; }
+  .st .d { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; --mdc-icon-size:14px; background: color-mix(in srgb, var(--au) 16%, var(--ha-card-background, var(--card-background-color, #fff))); color: var(--au); }
+  .st.then .d { background: var(--au); color:#fff; }
+  .st small { display:block; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color: var(--au); line-height:14px; }
+  .st span { display:block; font-size:13px; line-height:18px; color: var(--primary-text-color); overflow-wrap:anywhere; }
+  .ac-f { display:flex; gap:6px; flex-wrap:wrap; font-size:12px; color: var(--secondary-text-color); }
+  .ac-f b { font-weight:500; padding:1px 8px; border-radius:999px; background: color-mix(in srgb, var(--au) 10%, transparent); color: var(--au); }
+  .ac.off .steps, .ac.off .ac-n { opacity:.5; }
+  .wait { height:12px; border-radius:6px; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }`;
+
+class HscAreaAutomations extends HTMLElement {
+  set area(a) { if (a !== this._area) { this._area = a; this._sig = null; } }
+  set hass(h) {
+    this._h = h;
+    if (!this._area) return;
+    const rel = AU_REL.get(this._area);
+    if (!rel || (Date.now() - rel.at > 60000 && !rel.loading)) {
+      const next = { at: Date.now(), ids: rel ? rel.ids : null, loading: true };
+      AU_REL.set(this._area, next);
+      h.callWS({ type: "search/related", item_type: "area", item_id: this._area })
+        .then((r) => { next.ids = (r && r.automation) || []; }).catch(() => { next.ids = next.ids || []; })
+        .finally(() => { next.loading = false; this._sig = null; if (this._h) this.hass = this._h; });
+    }
+    const ids = ((AU_REL.get(this._area) || {}).ids || []).filter((id) => h.states[id]);
+    for (const id of ids) if (!AU_CFG.has(id)) {
+      AU_CFG.set(id, null);
+      h.callWS({ type: "automation/config", entity_id: id }).then((r) => AU_CFG.set(id, (r && r.config) || {})).catch(() => AU_CFG.set(id, {}))
+        .finally(() => { this._sig = null; clearTimeout(this._t); this._t = setTimeout(() => this._h && (this.hass = this._h), 50); });
+    }
+    const sig = JSON.stringify([ids.map((id) => [id, h.states[id].state, h.states[id].attributes.last_triggered, !!AU_CFG.get(id)]), AU_FOLD, !!(AU_REL.get(this._area) || {}).ids]);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this._draw(ids);
+  }
+  _draw(ids) {
+    const h = this._h;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" }).addEventListener("click", (e) => this._click(e));
+    const loaded = !!(AU_REL.get(this._area) || {}).ids;
+    this.style.display = loaded && !ids.length ? "none" : "";
+    const sorted = ids.slice().sort((a, b) => Number(h.states[b].state === "on") - Number(h.states[a].state === "on")
+      || (h.states[a].attributes.friendly_name || a).localeCompare(h.states[b].attributes.friendly_name || b));
+    const card = (id) => {
+      const st = h.states[id], cfg = AU_CFG.get(id), on = st.state === "on", last = st.attributes.last_triggered;
+      const when = cfg ? auSteps(h, cfg.triggers || cfg.trigger, auTrigger) : "", then = cfg ? auSteps(h, cfg.actions || cfg.action, auAction) : "";
+      const nCond = cfg ? auList(cfg.conditions || cfg.condition).length : 0;
+      const ran = last ? `Ran ${typeof miAgo === "function" ? miAgo(last) : new Date(last).toLocaleString()}` : "Never ran";
+      return `<div class="ac${on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(st.attributes.friendly_name || id)}">
+        <div class="ac-t"><div class="ac-n">${esc(st.attributes.friendly_name || id)}</div>
+          <button class="sw${on ? " on" : ""}" data-sw="${esc(id)}" role="switch" aria-checked="${on}" aria-label="${on ? "Turn off" : "Turn on"} ${esc(st.attributes.friendly_name || id)}"><i></i></button></div>
+        <div class="steps">
+          <div class="st when"><span class="d"><ha-icon icon="mdi:lightning-bolt"></ha-icon></span><div><small>When</small>${cfg ? `<span>${esc(when || "Started by hand")}</span>` : `<div class="wait"></div>`}</div></div>
+          <div class="st then"><span class="d"><ha-icon icon="mdi:play"></ha-icon></span><div><small>Then</small>${cfg ? `<span>${esc(then || "Nothing yet")}</span>` : `<div class="wait"></div>`}</div></div>
+        </div>
+        <div class="ac-f">${nCond ? `<b>Only if ${nCond} condition${nCond > 1 ? "s" : ""} ${nCond > 1 ? "are" : "is"} met</b>` : ""}<span>${on ? ran : "Turned off"}</span></div></div>`;
+    };
+    const active = ids.filter((id) => h.states[id].state === "on").length;
+    this.shadowRoot.innerHTML = `<style>${AU_CSS}</style><section class="au${AU_FOLD ? " folded" : ""}">
+      <button class="au-h" data-fold aria-expanded="${!AU_FOLD}"><span class="ic"><ha-icon icon="mdi:robot-outline"></ha-icon></span>Automations
+        <span class="c">${loaded ? `${ids.length}${active < ids.length ? ` · ${active} on` : ""}` : ""}</span><ha-icon class="ch" icon="mdi:chevron-down"></ha-icon></button>
+      <div class="au-b"><div class="au-g">${loaded ? sorted.map(card).join("") : `<div class="au-x">Looking for automations…</div>`}</div></div></section>`;
+  }
+  _click(e) {
+    const h = this._h, t = e.target;
+    if (t.closest("[data-fold]")) { AU_FOLD = !AU_FOLD; try { localStorage.setItem("hsc-autos-folded", AU_FOLD ? "1" : "0"); } catch (_) {} this._sig = null; this.hass = h; return; }
+    const sw = t.closest("[data-sw]");
+    if (sw) { e.stopPropagation(); return h.callService("automation", "toggle", { entity_id: sw.dataset.sw }); }
+    const c = t.closest(".ac"); if (!c) return;
+    const st = h.states[c.dataset.id], aid = st && st.attributes.id;
+    if (aid && h.user && h.user.is_admin) { history.pushState(null, "", `/config/automation/edit/${aid}`); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
+    else this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: c.dataset.id }, bubbles: true, composed: true }));
+  }
+  connectedCallback() {
+    if (this._kd) return;
+    this._kd = (e) => { if ((e.key === "Enter" || e.key === " ") && e.composedPath()[0].classList && e.composedPath()[0].classList.contains("ac")) { e.preventDefault(); e.composedPath()[0].click(); } };
+    this.addEventListener("keydown", this._kd);
+  }
+}
+if (!customElements.get("hsc-area-automations")) customElements.define("hsc-area-automations", HscAreaAutomations);
 
 // ---- src/40-device-card.js
 // ---------------------------------------------------------------------------
