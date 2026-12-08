@@ -1,5 +1,5 @@
-// Home Summaries 0.7.9 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.9";
+// Home Summaries 0.7.10 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.10";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2077,7 +2077,8 @@ const MI_CSS = `
   .mi-hero { position:relative; display:flex; justify-content:center; align-items:center; width:100%; height:224px; flex:none; }
   .mi-side { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:10px; min-width:96px; max-width:156px; height:100%; }  /* wider would run into the drawing */
   .mi-side .pill, .mi-side .mi-switch { width:96px; height:100%; }
-  .mi-side .mi-big { text-align:center; font-size:36px; text-wrap:balance; line-height:1.1; }
+  .mi-side .mi-big { text-align:center; font-size:52px; text-wrap:balance; line-height:1.05; }
+  .mi-side .mi-big .u { display:block; margin-top:4px; font-size:17px; font-weight:400; letter-spacing:0; color: var(--sub); }
   .mi-note { font-size:13px; color: var(--sub); text-align:center; }
   /* the device, large and faint, cut by the left edge: strongest at that edge, fading out toward the control so it never sits under it.
      Centred on the control block (the hero and its rows of buttons), not the hero alone: placeStage() sets top */
@@ -2590,9 +2591,11 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const n = parseFloat(st.state);
     if (!isNaN(n) && st.state.trim() !== "") {
       const unit = a.unit_of_measurement || "";
-      const big = `<p class="mi-big"><b data-big="${esc(id)}">${esc(fstate(h, st).replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), ""))}</b> ${esc(unit)}</p>`;
-      return main ? `${hero(stage(), `${big}<small class="mi-note">${esc(label)}<br><span data-note="${esc(id)}">updated ${ago}</span></small>`, 0)}${chart(id, st, 112)}`
-        : `<div class="mi-state">${big}<small>${esc(label)} · <span data-note="${esc(id)}">updated ${ago}</span></small></div>${chart(id, st, 160, true)}`;
+      const txt = fstate(h, st).replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "");
+      const fs = txt.length > 7 ? 32 : txt.length > 5 ? 40 : 52;  // a long number stays inside the column beside the drawing
+      const big = `<p class="mi-big" style="font-size:${fs}px"><b data-big="${esc(id)}">${esc(txt)}</b>${unit ? `<span class="u">${esc(unit)}</span>` : ""}</p>`;
+      // the main reading and any other reading look the same; only the main one has the device drawn behind it
+      return `${hero(main ? stage() : "", `${big}<small class="mi-note">${esc(label)}<br><span data-note="${esc(id)}">updated ${ago}</span></small>`, 0)}${chart(id, st, 112)}`;
     }
     return head(fstate(h, st), `${label} · changed ${ago}`);
   }
