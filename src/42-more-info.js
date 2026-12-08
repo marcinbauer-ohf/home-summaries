@@ -128,10 +128,10 @@ const MI_CSS = `
   .mi-graph.fill { flex:1 1 auto; min-height:160px; }
   /* control views: with a chart, the chart keeps a modest height at the bottom and the reading takes the space above it, so
      the faint drawing never runs into the chart; without one, the controls sit in the middle of the space */
-  .mi-body[data-view=graph] > .mi-hero { flex:1 0 auto; min-height:224px; height:auto; }
-  .mi-body[data-view=graph] > .mi-graph { flex:none; }
-  .mi-body[data-view=center] > :first-child { margin-top:auto; }
-  .mi-body[data-view=center] > :last-child { margin-bottom:auto; }
+  :is(.mi-body, .mi-fold)[data-view=graph] > .mi-hero { flex:1 0 auto; min-height:224px; height:auto; }
+  :is(.mi-body, .mi-fold)[data-view=graph] > .mi-graph { flex:none; }
+  :is(.mi-body, .mi-fold)[data-view=center] > :first-child { margin-top:auto; }
+  :is(.mi-body, .mi-fold)[data-view=center] > :last-child { margin-bottom:auto; }
   .mi-plot { position:relative; flex:1 1 auto; height:var(--h, 120px); min-height:var(--h, 120px); }
   .mi-graph.fill .mi-plot { height:auto; }
   .mi-chart { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; }
@@ -292,7 +292,8 @@ const MI_CSS = `
   .mi-chips[data-layout=summary] .mi-dedit { flex:1 0 100%; margin:0; border-top:0; border-radius:12px; }
   .mi-dock { gap:6px; } .mi-dk { flex:none; width:44px; height:44px; padding:0; justify-content:center; border-radius:50%; } .mi-dk > span { display:none; }
   .mi-dk[aria-selected=true] { width:auto; padding:0 14px 0 10px; border-radius:999px; } .mi-dk[aria-selected=true] > span { display:block; }
-  .mi-fh { margin-top:8px; } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
+  .mi-fold { align-self:stretch; flex:none; display:flex; flex-direction:column; align-items:center; gap:20px; position:relative; }
+  .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-dedit.solo { flex:none; } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
   .mi-allb:hover, .mi-allb[aria-expanded=true] { background: var(--well); color: var(--txt); }
@@ -390,9 +391,8 @@ function openDeviceDialog(host, key, primaryId, pickId) {
   const PICKERS = [["bar", "Features button", "One full-width button; it opens the list of every feature"],
     ["peek", "Peek row", "The other features as chips, one tap each; the arrow opens them all"],
     ["summary", "Summary line", "Their values on one line; tap to unfold them into tiles"],
-    ["dock", "Icon dock", "One round icon per feature; ⋯ opens the list"],
-    ["inbody", "In the page", "No bar: the features are listed under the main control"]];
-  let pickLayout = (() => { let v = "bar"; try { v = localStorage.getItem("hsc-picker") || "bar"; } catch (e) {} return PICKERS.some(([k]) => k === v) ? v : "bar"; })(), pickOpen = false, browse = false, hdrMenu = false;
+    ["inbody", "Below the fold", "No bar: the features peek in under the control; scroll to see them all"]];
+  let pickLayout = (() => { let v = "inbody"; try { v = localStorage.getItem("hsc-picker") || "inbody"; } catch (e) {} return PICKERS.some(([k]) => k === v) ? v : "inbody"; })(), pickOpen = false, browse = false, hdrMenu = false;
   let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
   const hist = new Map();  // "<span ms>|<entity id>" -> [[ms, state], …] over that span, null while loading
   // the spans the history view can show; the reading view keeps the last day
@@ -829,9 +829,13 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const body = $(".mi-body"), top = body.scrollTop;
     const html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
     const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `<p class="mi-h mi-fh">Device features</p>${featureList(list, dname)}${editBtn(h)}` : "";
-    if (swap) body.innerHTML = html + feats;
-    else { const tpl = document.createElement("div"); tpl.innerHTML = html + feats; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
-    body.dataset.view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center";
+    const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : html;
+    if (swap) body.innerHTML = all;
+    else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
+    const view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center", fold = body.querySelector(".mi-fold");
+    body.dataset.view = fold ? "" : view;
+    // below the fold: the control takes the view but for a sliver, where the features' heading and first row peek in
+    if (fold) { fold.dataset.view = view; fold.style.minHeight = Math.max(240, body.clientHeight - 16 - 104) + "px"; }
     body.setAttribute("aria-label", shortName(h, sel, dname));
     body.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = h; si.stateObj = si.dataset.sid ? h.states[si.dataset.sid] : st; });
     placeStage();
@@ -889,12 +893,6 @@ function openDeviceDialog(host, key, primaryId, pickId) {
         chips.appendChild(g);
         if (h.user && h.user.is_admin) chips.appendChild(btnEl(`<button class="mi-dedit" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit features</span></button>`));
       }
-    } else if (pickLayout === "dock") {
-      const row = btnEl(`<div class="mi-peek mi-dock"></div>`);
-      list.forEach((id) => { const c = chip(id, " mi-dk"); c.title = `${name(id)}: ${fstate(h, h.states[id])}`; c.setAttribute("aria-label", c.title); c.querySelector("small").remove(); row.appendChild(c); });
-      chips.appendChild(row);
-      chips.appendChild(btnEl(`<button class="mi-allb" data-act="pick-open" aria-haspopup="listbox" aria-expanded="${pickOpen}" aria-label="All ${list.length} features" title="All features">${miIcon("dots-horizontal")}</button>`));
-      if (pickOpen) chips.appendChild(popList());
     }
     hscMorph(chipsEl, chips); chips = chipsEl;
     chips.querySelectorAll("ha-state-icon[data-sid]").forEach((si) => { si.hass = h; si.stateObj = h.states[si.dataset.sid]; });
@@ -904,6 +902,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"], ["settings", "Settings", "cog-outline"]];
     $(".mi-tabs").hidden = inBrowse;
     { const tb = document.createElement("div"); tb.innerHTML = TABS.map(([t, l, n]) => `<button role="tab" aria-selected="${t === tab}" data-tab="${t}">${miIcon(n)}${l}</button>`).join(""); hscMorph($(".mi-tabs"), tb); }
+    { const fd = body.querySelector(".mi-fold"); if (fd) fd.style.minHeight = Math.max(240, body.clientHeight - 16 - 104) + "px"; }  // again, now that the bar under the body is gone
   }
 
   // what the buttons do
@@ -1046,6 +1045,8 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     setTimeout(done, 180);
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], () => close(), [sh.querySelector(".mi-body")]);
+  // the fold follows the body's height (the sheet opening, the keyboard, a turned phone)
+  if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = Math.max(240, b.clientHeight - 16 - 104) + "px"; }).observe(sh.querySelector(".mi-body"));
   const onKey = (e) => {
     if (e.key === "Enter" && e.target === root && sh.activeElement && sh.activeElement.matches("[data-dname]")) sh.activeElement.blur();
     if (e.key === "Escape") close();
