@@ -1,5 +1,5 @@
-// Home Summaries 0.7.23 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.23";
+// Home Summaries 0.7.24 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.24";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1428,6 +1428,11 @@ function devEntities(hass, key) {
   if (!hass.devices[key]) return hass.states[key] ? [key] : [];
   return Object.values(hass.entities).filter((e) => e.device_id === key && !e.hidden && hass.states[e.entity_id]).map((e) => e.entity_id);
 }
+// The device's pending updates (firmware, mostly): its update entities that are on, hidden ones included
+function hscUpdates(hass, key) {
+  if (!hass.devices || !hass.devices[key]) return [];
+  return Object.values(hass.entities).filter((e) => e.device_id === key && e.entity_id.startsWith("update.") && hass.states[e.entity_id] && hass.states[e.entity_id].state === "on").map((e) => hass.states[e.entity_id]);
+}
 function devName(hass, key, fallbackId) {
   const d = hass.devices[key];
   if (d) return d.name_by_user || d.name;
@@ -1486,7 +1491,7 @@ function deviceModel(hass, key, primaryId) {
     .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
   const pshort = shortName(hass, primaryId, dname);
   const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
-  return { key, id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+  return { key, upd: hscUpdates(hass, key).length, id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
            raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
            off: p.state === "unavailable" };
 }
@@ -1625,6 +1630,7 @@ const SHORTCUT_CSS = `
   /* the area of a favorite: a quiet line over its name (not a pill, which reads as a link to the area) */
   .darea { display:flex; min-width:0; font-size:12px; line-height:16px; color: var(--secondary-text-color); }
   .dcard2.witharea { height:140px; }
+  .dupd { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background: color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent); color: var(--primary-color, #03a9f4); --mdc-icon-size:16px; }
   .darea span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
@@ -1742,6 +1748,11 @@ function buildDeviceCard(host, m, opts = {}) {
   const showArea = !!opts.showArea;
   c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon></div><div class="dbot"><div class="dt">${showArea ? `<div class="darea"><span></span></div>` : ""}<div class="dn"></div><div class="ds"></div></div></div>`;
   if (showArea) c.classList.add("witharea");
+  // an update waits for this device: a small mark in the corner, the details and the button are in its sheet
+  const ups = hscUpdates(hass, m.key);
+  if (ups.length) { const u = document.createElement("span"); u.className = "dupd"; u.innerHTML = `<ha-icon icon="mdi:arrow-up-bold"></ha-icon>`;
+    const a = ups[0].attributes; u.title = `Update available${a.latest_version ? `: ${a.installed_version || "?"} → ${a.latest_version}` : ""}`; u.setAttribute("aria-label", u.title); u.setAttribute("role", "img");
+    c.querySelector(".dtop2").appendChild(u); }
   const artSvg = devArt(hass, m.key, m.id, 48);
   if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
@@ -2309,6 +2320,10 @@ const MI_CSS = `
   .mi-mainb small { font-size:13px; opacity:.85; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .mi-mainb:hover { filter:brightness(1.06); }
   .mi-backp { background: var(--primary-color, #03a9f4) !important; border-color:transparent !important; } .mi-backp b, .mi-backp > ha-icon { color: var(--text-primary-color, #fff) !important; }
+  .mi-upd { flex:none; align-self:stretch; display:flex; align-items:center; gap:10px; min-height:56px; padding:6px 8px 6px 14px; border-radius:16px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 12%, transparent); --mdc-icon-size:20px; }
+  .mi-upd > ha-icon { color: var(--primary-color, #03a9f4); } .mi-upd > span { flex:1; min-width:0; } .mi-upd b { display:block; font-size:14px; font-weight:600; }
+  .mi-upd small { display:block; font-size:12px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-upd .mi-btn { min-width:0; height:40px; border-radius:12px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); } .mi-upd .mi-btn[disabled] { opacity:.5; cursor:default; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-dedit.solo { flex:none; } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
@@ -2827,7 +2842,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -2845,7 +2860,13 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
     // body
     const body = $(".mi-body"), top = body.scrollTop;
-    const html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    let html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    // an update for the device: said once at the top of the control view, with the button to install it
+    const ups = tab === "control" ? hscUpdates(h, key) : [];
+    if (ups.length) { const u = ups[0], ua = u.attributes, busy = !!ua.in_progress, admin = !!(h.user && h.user.is_admin);
+      html = `<div class="mi-upd">${miIcon("arrow-up-bold")}<span><b>${busy ? "Installing update" : "Update available"}</b><small>${esc([ua.title, ua.latest_version ? `${ua.installed_version || "?"} → ${ua.latest_version}` : ""].filter(Boolean).join(" · "))}${ups.length > 1 ? ` · and ${ups.length - 1} more` : ""}</small></span>
+        ${ua.release_url ? `<a class="mi-ib" href="${esc(ua.release_url)}" target="_blank" rel="noreferrer" aria-label="Release notes" title="Release notes">${miIcon("open-in-new")}</a>` : ""}
+        ${admin ? `<button class="mi-btn t" data-act="upd-install:${esc(u.entity_id)}"${busy ? " disabled" : ""}>${busy ? "Installing…" : "Install"}</button>` : ""}</div>${html}`; }
     const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `${sel !== primaryId ? `<button class="mi-mainb" data-act="pick-main">${miIcon("arrow-left")}<span>Back to <b>${esc(shortName(h, primaryId, dname))}</b></span><small>${esc(fstate(h, p))}</small></button>` : ""}<p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap) body.innerHTML = all;
@@ -2929,6 +2950,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("hdr-layout:")) { pickLayout = name.slice(11); try { localStorage.setItem("hsc-picker", pickLayout); } catch (e) {} pickOpen = browse = hdrMenu = false; lastSig = ""; return render(); }
     if (name.startsWith("span:")) { span = Number(name.slice(5)); lastSig = ""; return render(); }
     if (name === "pick-edit") { pickOpen = false; tab = "settings"; sub = "entities"; esInfo = esMenu = esArm = ""; loadRegs(true); lastSig = ""; return render(true); }
+    if (name.startsWith("upd-install:")) return h.callService("update", "install", { entity_id: name.slice(12) });
     if (name === "pick-main") { sel = primaryId; pickOpen = false; lastSig = ""; return render(true); }
     if (name === "pick-open") { pickOpen = !pickOpen; lastSig = ""; return render(); }
     if (name === "pick-browse") { browse = !browse; lastSig = ""; return render(true); }

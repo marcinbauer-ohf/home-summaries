@@ -303,6 +303,10 @@ const MI_CSS = `
   .mi-mainb small { font-size:13px; opacity:.85; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .mi-mainb:hover { filter:brightness(1.06); }
   .mi-backp { background: var(--primary-color, #03a9f4) !important; border-color:transparent !important; } .mi-backp b, .mi-backp > ha-icon { color: var(--text-primary-color, #fff) !important; }
+  .mi-upd { flex:none; align-self:stretch; display:flex; align-items:center; gap:10px; min-height:56px; padding:6px 8px 6px 14px; border-radius:16px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 12%, transparent); --mdc-icon-size:20px; }
+  .mi-upd > ha-icon { color: var(--primary-color, #03a9f4); } .mi-upd > span { flex:1; min-width:0; } .mi-upd b { display:block; font-size:14px; font-weight:600; }
+  .mi-upd small { display:block; font-size:12px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-upd .mi-btn { min-width:0; height:40px; border-radius:12px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); } .mi-upd .mi-btn[disabled] { opacity:.5; cursor:default; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-dedit.solo { flex:none; } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
@@ -821,7 +825,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -839,7 +843,13 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
     // body
     const body = $(".mi-body"), top = body.scrollTop;
-    const html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    let html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    // an update for the device: said once at the top of the control view, with the button to install it
+    const ups = tab === "control" ? hscUpdates(h, key) : [];
+    if (ups.length) { const u = ups[0], ua = u.attributes, busy = !!ua.in_progress, admin = !!(h.user && h.user.is_admin);
+      html = `<div class="mi-upd">${miIcon("arrow-up-bold")}<span><b>${busy ? "Installing update" : "Update available"}</b><small>${esc([ua.title, ua.latest_version ? `${ua.installed_version || "?"} → ${ua.latest_version}` : ""].filter(Boolean).join(" · "))}${ups.length > 1 ? ` · and ${ups.length - 1} more` : ""}</small></span>
+        ${ua.release_url ? `<a class="mi-ib" href="${esc(ua.release_url)}" target="_blank" rel="noreferrer" aria-label="Release notes" title="Release notes">${miIcon("open-in-new")}</a>` : ""}
+        ${admin ? `<button class="mi-btn t" data-act="upd-install:${esc(u.entity_id)}"${busy ? " disabled" : ""}>${busy ? "Installing…" : "Install"}</button>` : ""}</div>${html}`; }
     const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? `${sel !== primaryId ? `<button class="mi-mainb" data-act="pick-main">${miIcon("arrow-left")}<span>Back to <b>${esc(shortName(h, primaryId, dname))}</b></span><small>${esc(fstate(h, p))}</small></button>` : ""}<p class="mi-h mi-fh">Other features</p>${featureList(list.filter((id) => id !== primaryId), dname, true)}${editBtn(h)}` : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : html;
     if (swap) body.innerHTML = all;
@@ -923,6 +933,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("hdr-layout:")) { pickLayout = name.slice(11); try { localStorage.setItem("hsc-picker", pickLayout); } catch (e) {} pickOpen = browse = hdrMenu = false; lastSig = ""; return render(); }
     if (name.startsWith("span:")) { span = Number(name.slice(5)); lastSig = ""; return render(); }
     if (name === "pick-edit") { pickOpen = false; tab = "settings"; sub = "entities"; esInfo = esMenu = esArm = ""; loadRegs(true); lastSig = ""; return render(true); }
+    if (name.startsWith("upd-install:")) return h.callService("update", "install", { entity_id: name.slice(12) });
     if (name === "pick-main") { sel = primaryId; pickOpen = false; lastSig = ""; return render(true); }
     if (name === "pick-open") { pickOpen = !pickOpen; lastSig = ""; return render(); }
     if (name === "pick-browse") { browse = !browse; lastSig = ""; return render(true); }

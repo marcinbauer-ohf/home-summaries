@@ -6,6 +6,11 @@ function devEntities(hass, key) {
   if (!hass.devices[key]) return hass.states[key] ? [key] : [];
   return Object.values(hass.entities).filter((e) => e.device_id === key && !e.hidden && hass.states[e.entity_id]).map((e) => e.entity_id);
 }
+// The device's pending updates (firmware, mostly): its update entities that are on, hidden ones included
+function hscUpdates(hass, key) {
+  if (!hass.devices || !hass.devices[key]) return [];
+  return Object.values(hass.entities).filter((e) => e.device_id === key && e.entity_id.startsWith("update.") && hass.states[e.entity_id] && hass.states[e.entity_id].state === "on").map((e) => hass.states[e.entity_id]);
+}
 function devName(hass, key, fallbackId) {
   const d = hass.devices[key];
   if (d) return d.name_by_user || d.name;
@@ -64,7 +69,7 @@ function deviceModel(hass, key, primaryId) {
     .map((id) => ({ id, label: shortName(hass, id, dname), value: fstate(hass, hass.states[id]) }));
   const pshort = shortName(hass, primaryId, dname);
   const own = pshort && pshort !== dname && !["Light", "Switch"].includes(pshort) ? pshort : "";
-  return { key, id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
+  return { key, upd: hscUpdates(hass, key).length, id: primaryId, name: dname, area: areaNameOf(hass, primaryId), state: (own ? own + " · " : "") + fstate(hass, p),
            raw: p.state, target: p.attributes.temperature, color: activeColor(p), control: controlType(p), rows, count: ents.length,
            off: p.state === "unavailable" };
 }
@@ -203,6 +208,7 @@ const SHORTCUT_CSS = `
   /* the area of a favorite: a quiet line over its name (not a pill, which reads as a link to the area) */
   .darea { display:flex; min-width:0; font-size:12px; line-height:16px; color: var(--secondary-text-color); }
   .dcard2.witharea { height:140px; }
+  .dupd { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background: color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent); color: var(--primary-color, #03a9f4); --mdc-icon-size:16px; }
   .darea span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dbot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .dbot .dt { flex:1; min-width:0; }
@@ -320,6 +326,11 @@ function buildDeviceCard(host, m, opts = {}) {
   const showArea = !!opts.showArea;
   c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon></div><div class="dbot"><div class="dt">${showArea ? `<div class="darea"><span></span></div>` : ""}<div class="dn"></div><div class="ds"></div></div></div>`;
   if (showArea) c.classList.add("witharea");
+  // an update waits for this device: a small mark in the corner, the details and the button are in its sheet
+  const ups = hscUpdates(hass, m.key);
+  if (ups.length) { const u = document.createElement("span"); u.className = "dupd"; u.innerHTML = `<ha-icon icon="mdi:arrow-up-bold"></ha-icon>`;
+    const a = ups[0].attributes; u.title = `Update available${a.latest_version ? `: ${a.installed_version || "?"} → ${a.latest_version}` : ""}`; u.setAttribute("aria-label", u.title); u.setAttribute("role", "img");
+    c.querySelector(".dtop2").appendChild(u); }
   const artSvg = devArt(hass, m.key, m.id, 48);
   if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
