@@ -1,5 +1,5 @@
-// Home Summaries 0.7.0 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.0";
+// Home Summaries 0.7.1 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.1";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1639,7 +1639,8 @@ function buildDeviceCard(host, m, opts = {}) {
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
-  const showArea = opts.showArea && m.area;
+  // every favorite gets the area line, "No area" included, so all favorites are the same height
+  const showArea = !!opts.showArea;
   c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon></div><div class="dbot"><div class="dt">${showArea ? `<div class="darea"><span></span></div>` : ""}<div class="dn"></div><div class="ds"></div></div></div>`;
   if (showArea) c.classList.add("witharea");
   const artSvg = devArt(hass, m.key, m.id, 48);
@@ -1692,8 +1693,8 @@ function buildDeviceCard(host, m, opts = {}) {
   }
   if (showArea) {
     const aId = entityArea(hass, m.id), area = aId && hass.areas && hass.areas[aId];
-    c.querySelector(".darea span").textContent = m.area;
-    c.querySelector(".darea").title = m.area;
+    c.querySelector(".darea span").textContent = m.area || "No area";
+    c.querySelector(".darea").title = m.area || "Not in an area";
   }
   c.querySelector(".dn").textContent = m.name;
   const scIds = SHOW_SHORTCUT_ROW ? deviceShortcuts(hass, m.key, m.id) : [];
