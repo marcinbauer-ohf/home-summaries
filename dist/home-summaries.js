@@ -1,5 +1,5 @@
-// Home Summaries 0.6.4 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.6.4";
+// Home Summaries 0.6.5 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.6.5";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1465,6 +1465,8 @@ function deviceGlyph(hass, m) {
 }
 function deviceShortcuts(hass, key, primaryId) {
   const cat = (id) => hass.entities[id] && hass.entities[id].entity_category;
+  // a main entity picked by the person that has nothing to switch (a CO2 sensor): no button, rather than another entity's
+  if (typeof hscMain === "function" && hscMain(hass, key) === primaryId && !SHORTCUT_DOMAINS.includes(domainOf(primaryId))) return [];
   const ids = devEntities(hass, key).filter((id) => SHORTCUT_DOMAINS.includes(domainOf(id)) && !cat(id) && hass.states[id].state !== "unavailable");
   ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId) || SHORTCUT_DOMAINS.indexOf(domainOf(a)) - SHORTCUT_DOMAINS.indexOf(domainOf(b)));
   return ids.slice(0, 3);

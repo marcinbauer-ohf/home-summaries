@@ -155,6 +155,8 @@ function deviceGlyph(hass, m) {
 }
 function deviceShortcuts(hass, key, primaryId) {
   const cat = (id) => hass.entities[id] && hass.entities[id].entity_category;
+  // a main entity picked by the person that has nothing to switch (a CO2 sensor): no button, rather than another entity's
+  if (typeof hscMain === "function" && hscMain(hass, key) === primaryId && !SHORTCUT_DOMAINS.includes(domainOf(primaryId))) return [];
   const ids = devEntities(hass, key).filter((id) => SHORTCUT_DOMAINS.includes(domainOf(id)) && !cat(id) && hass.states[id].state !== "unavailable");
   ids.sort((a, b) => Number(b === primaryId) - Number(a === primaryId) || SHORTCUT_DOMAINS.indexOf(domainOf(a)) - SHORTCUT_DOMAINS.indexOf(domainOf(b)));
   return ids.slice(0, 3);
