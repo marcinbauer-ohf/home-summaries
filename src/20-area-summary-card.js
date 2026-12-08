@@ -22,14 +22,27 @@ class AreaSummaryCard extends HTMLElement {
     const tl = tally(hass);
     const counts = tl.areas[c.area] || {};
     const idsOf = tl.areaIds[c.area] || {};
-    const sums = AREA_ORDER.filter(([k]) => counts[k]).map(([k, label, icon]) => ({ k: k === "problem" ? "maintenance" : k, label, icon, n: counts[k], ids: idsOf[k] }));
+    let sums = AREA_ORDER.filter(([k]) => counts[k]).map(([k, label, icon]) => ({ k: k === "problem" ? "maintenance" : k, label, icon, n: counts[k], ids: idsOf[k] }));
+    // The last summary lingers: when the room goes quiet, what was on stays a moment (faded) before the card turns to its
+    // reading, so a light switched off and on again, or a track skipped, does not flip the card back and forth
+    let linger = false;
+    if (sums.length) { this._lastSums = sums; this._lingerUntil = 0; clearTimeout(this._lingerT); }
+    else if (this._lastSums) {
+      const now = Date.now();
+      if (!this._lingerUntil) this._lingerUntil = now + AREA_LINGER_MS;
+      if (now < this._lingerUntil) {
+        sums = this._lastSums; linger = true;
+        clearTimeout(this._lingerT);
+        this._lingerT = setTimeout(() => { if (this._hass) this.hass = this._hass; }, this._lingerUntil - now + 20);
+      } else { this._lastSums = null; this._lingerUntil = 0; }
+    }
     this._bigIds = [c.temperature_entity || area.temperature_entity_id, c.humidity_entity || area.humidity_entity_id].filter(Boolean);
     const status = [t !== null ? `${fmt(t)} °` : null, hu !== null ? `${Math.round(hu)} %` : null].filter(Boolean).join(" · ");
     let big, sub;
     if (t !== null) { big = `${fmt(t)}°`; sub = hu !== null ? `Humidity ${Math.round(hu)} %` : "Temperature"; }
     else if (hu !== null) { big = `${Math.round(hu)} %`; sub = "Humidity"; }
     else ({ big, sub } = roomAtRest(hass, c.area));
-    return { name: c.name || area.name || c.area, icon: c.icon || area.icon || "mdi:texture-box", status, big, sub, sums, active: sums.length > 0, nav: c.navigation_path || null };
+    return { name: c.name || area.name || c.area, icon: c.icon || area.icon || "mdi:texture-box", status, big, sub, sums, active: sums.length > 0, linger, nav: c.navigation_path || null };
   }
   _render(m) {
     if (!this.shadowRoot) {
@@ -108,6 +121,8 @@ class AreaSummaryCard extends HTMLElement {
           .sum.lbl { gap:8px; } .sum.lbl .chip { height:40px; width:28px; } .sum.lbl .val { margin-top:4px; font-weight:400; color: var(--secondary-text-color); }
           .sum.only { flex:1 0 auto; }
           .quiet .well { opacity:0; transform: translateY(24px); pointer-events:none; }
+          /* what was on, lingering a moment after it went off */
+          .linger .well .sum { opacity:.45; transition: opacity .3s ease; }
           ha-card.quiet .status { opacity:0 !important; }
           .active .big { opacity:0; transform: translateY(-16px); pointer-events:none; position:absolute; left:0; right:0; top:0; }
           @media (prefers-reduced-motion: reduce) { .big, .well, .status { transition:none; } }
@@ -146,6 +161,7 @@ class AreaSummaryCard extends HTMLElement {
     const h0 = this._drawn ? body.offsetHeight : 0;
     card.classList.toggle("active", m.active);
     card.classList.toggle("quiet", !m.active);
+    card.classList.toggle("linger", !!m.linger);
     card.classList.toggle("nav", !!m.nav);
     card.classList.toggle("labels", !!this._config.show_labels);
     r.querySelector(".name").textContent = m.name;

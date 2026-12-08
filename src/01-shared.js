@@ -125,3 +125,6 @@ function hscPickFirst(hass, key, sts) {
   const i = sts.findIndex((s) => s.entity_id === m);
   if (i > 0) sts.unshift(sts.splice(i, 1)[0]);
 }
+
+// how long an area card keeps its last summary after the room goes quiet
+const AREA_LINGER_MS = 1800;
