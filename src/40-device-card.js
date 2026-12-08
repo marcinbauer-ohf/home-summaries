@@ -197,12 +197,12 @@ const SHORTCUT_CSS = `
            font-size:12px; line-height:18px; color: var(--primary-text-color); background: color-mix(in srgb, var(--lc, var(--primary-text-color)) 14%, transparent); --mdc-icon-size:14px; }
   .dlead ha-state-icon { flex:none; color: var(--lc, var(--secondary-text-color)); }
   .dlead span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  /* the reading of a read-only main entity, in the button's place and size */
-  .rv { flex:none; display:flex; align-items:baseline; justify-content:center; gap:3px; box-sizing:border-box; height:44px; min-width:44px; max-width:62%; padding:11px 12px 0;
-        border-radius:16px; background: color-mix(in srgb, var(--rvc, var(--primary-text-color, #212121)) 9%, transparent); color: var(--primary-text-color); overflow:hidden; }
-  .rv b { font-size:20px; font-weight:600; line-height:22px; letter-spacing:-.3px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* the reading of a read-only main entity, in the button's corner but not shaped like one: plain text, nothing to press */
+  .rv { flex:none; display:flex; align-items:baseline; justify-content:flex-end; gap:3px; max-width:62%; padding:0 2px 1px; align-self:flex-end;
+        color: var(--primary-text-color); overflow:hidden; pointer-events:none; }
+  .rv b { font-size:22px; font-weight:600; line-height:26px; letter-spacing:-.4px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .rv small { font-size:12px; line-height:14px; color: var(--secondary-text-color); white-space:nowrap; }
-  .rv.txt { align-items:center; padding-top:0; } .rv.txt b { font-size:14px; line-height:18px; letter-spacing:0; }
+  .rv.txt b { font-size:15px; line-height:20px; letter-spacing:0; color: var(--rvc, var(--secondary-text-color)); }
   .sc.one::before { opacity:.2; }
   .sc.one ha-state-icon { color: var(--sc); }
   @keyframes dc-fade { from { opacity:0 } }

@@ -1,5 +1,5 @@
-// Home Summaries 0.7.1 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.1";
+// Home Summaries 0.7.2 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.2";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1536,12 +1536,12 @@ const SHORTCUT_CSS = `
            font-size:12px; line-height:18px; color: var(--primary-text-color); background: color-mix(in srgb, var(--lc, var(--primary-text-color)) 14%, transparent); --mdc-icon-size:14px; }
   .dlead ha-state-icon { flex:none; color: var(--lc, var(--secondary-text-color)); }
   .dlead span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  /* the reading of a read-only main entity, in the button's place and size */
-  .rv { flex:none; display:flex; align-items:baseline; justify-content:center; gap:3px; box-sizing:border-box; height:44px; min-width:44px; max-width:62%; padding:11px 12px 0;
-        border-radius:16px; background: color-mix(in srgb, var(--rvc, var(--primary-text-color, #212121)) 9%, transparent); color: var(--primary-text-color); overflow:hidden; }
-  .rv b { font-size:20px; font-weight:600; line-height:22px; letter-spacing:-.3px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* the reading of a read-only main entity, in the button's corner but not shaped like one: plain text, nothing to press */
+  .rv { flex:none; display:flex; align-items:baseline; justify-content:flex-end; gap:3px; max-width:62%; padding:0 2px 1px; align-self:flex-end;
+        color: var(--primary-text-color); overflow:hidden; pointer-events:none; }
+  .rv b { font-size:22px; font-weight:600; line-height:26px; letter-spacing:-.4px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .rv small { font-size:12px; line-height:14px; color: var(--secondary-text-color); white-space:nowrap; }
-  .rv.txt { align-items:center; padding-top:0; } .rv.txt b { font-size:14px; line-height:18px; letter-spacing:0; }
+  .rv.txt b { font-size:15px; line-height:20px; letter-spacing:0; color: var(--rvc, var(--secondary-text-color)); }
   .sc.one::before { opacity:.2; }
   .sc.one ha-state-icon { color: var(--sc); }
   @keyframes dc-fade { from { opacity:0 } }
@@ -2031,6 +2031,12 @@ const MI_CSS = `
   /* a graph: fills the space it is given; pointing at it shows the value at that moment, where the current value was */
   .mi-graph { position:relative; align-self:stretch; display:flex; flex-direction:column; gap:6px; touch-action:pan-y; cursor:crosshair; }
   .mi-graph.fill { flex:1 1 auto; min-height:160px; }
+  /* control views: with a chart, the chart keeps a modest height at the bottom and the reading takes the space above it, so
+     the faint drawing never runs into the chart; without one, the controls sit in the middle of the space */
+  .mi-body[data-view=graph] > .mi-hero { flex:1 0 auto; min-height:224px; height:auto; }
+  .mi-body[data-view=graph] > .mi-graph { flex:none; }
+  .mi-body[data-view=center] > :first-child { margin-top:auto; }
+  .mi-body[data-view=center] > :last-child { margin-bottom:auto; }
   .mi-plot { position:relative; flex:1 1 auto; height:var(--h, 120px); min-height:var(--h, 120px); }
   .mi-graph.fill .mi-plot { height:auto; }
   .mi-chart { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; }
@@ -2289,7 +2295,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
       .catch(() => { regs = Object.values(hass().entities).filter((e) => e.device_id === key).map((e) => ({ ...e, hidden_by: e.hidden ? "user" : null, disabled_by: null })); })
       .finally(() => { regsLoading = false; regVer++; lastSig = ""; render(); });
   }
-  const ES = [["main", "Main entity", "The device card's button and drawing follow it. Drop another entity here to change it."],
+  const ES = [["main", "Main feature", "The device card's button and drawing follow it. Drop another feature here to change it."],
     ["shown", "Shown", "Chips in this sheet, under the device."], ["hidden", "Hidden", "Out of sight, still working."],
     ["disabled", "Disabled", "Turned off in Home Assistant: no state, no history."]];
   const esOf = (r) => (r.entity_id === primaryId ? "main" : r.disabled_by ? "disabled" : r.hidden_by ? "hidden" : "shown");
@@ -2416,7 +2422,9 @@ function openDeviceDialog(host, key, primaryId, pickId) {
       .filter(([k, v]) => k && v).map(([k, v]) => `<div class="ds-kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`);
     if (via) kv.push(`<div class="ds-kv"><span>Connected via</span><button data-act="via">${esc(via.name_by_user || via.name)}</button></div>`);
     if (e) kv.push(`<div class="ds-kv"><span>Integration</span><button data-act="go:/config/integrations/integration/${esc(e.domain)}"><img src="https://brands.home-assistant.io/_/${esc(e.domain)}/icon.png" alt="" onerror="this.remove()">${esc(e.title || e.domain)}</button></div>`);
-    return `<div class="mi-form">${kv.length ? `<div class="ds-list">${kv.join("")}</div>` : `<p class="mi-empty">The integration tells nothing more about this device.</p>`}</div>`;
+    // diagnostics are for an issue report: here with the device's details, not on the settings themselves
+    const diag = dinfo.diag ? `<div class="ds-list"><button class="ds-go" data-act="diag"><span>Download diagnostics<small>For an issue report</small></span>${miIcon("download")}</button></div>` : "";
+    return `<div class="mi-form">${kv.length ? `<div class="ds-list">${kv.join("")}</div>` : `<p class="mi-empty">The integration tells nothing more about this device.</p>`}${diag}</div>`;
   }
   function relView(h, k) {
     const r = relLists(h).find(([x]) => x === k); if (!r) return "";
@@ -2447,19 +2455,18 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     const vis = devEntities(h, key);
     const parts = regs ? [[1, "main"], [vis.length - 1, "shown"], [regs.filter((r) => !r.disabled_by && r.hidden_by).length, "hidden"], [regs.filter((r) => r.disabled_by).length, "disabled"]]
       .filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`).join(" · ") : `${vis.length} shown`;
-    const go = (sv, icon, label, small, n) => `<button class="ds-go" data-act="sub:${sv}">${miIcon(icon)}<span>${esc(label)}${small ? `<small>${esc(small)}</small>` : ""}</span>${n != null ? `<b class="ds-n">${n}</b>` : ""}${miIcon("chevron-right")}</button>`;
+    const go = (sv, icon, label, small, n) => `<button class="ds-go" data-act="sub:${sv}"><span>${esc(label)}${small ? `<small>${esc(small)}</small>` : ""}</span>${n != null ? `<b class="ds-n">${n}</b>` : ""}${miIcon("chevron-right")}</button>`;
     const rels = relLists(h).filter(([, , , items]) => items.length);
     out += `<div class="ds-list" style="margin-top:6px">
       ${go("info", "information-outline", "Device info", [dev.manufacturer, dev.model].filter(Boolean).join(" ") || "Model, firmware, integration")}
-      ${go("entities", "format-list-bulleted", "Entities", parts, regs ? regs.length : vis.length)}</div>`;
+      ${go("entities", "format-list-bulleted", "Device features", parts, regs ? regs.length : vis.length)}</div>`;
     if (rels.length) out += `<p class="ds-sec">Used in and connected to</p><div class="ds-list">${rels.map(([k, icon, label, items]) => go("rel:" + k, icon, label, "", items.length)).join("")}</div>`;
     // the way to the rest
     const url = dev.configuration_url;
-    out += `<div class="ds-list" style="margin-top:6px">
-      ${url ? `<button class="ds-go" data-act="visit">${miIcon("open-in-new")}<span>Visit device<small>${esc(url.replace(/^homeassistant:\/\//, "").replace(/^https?:\/\//, ""))}</small></span></button>` : ""}
-      ${dinfo.diag ? `<button class="ds-go" data-act="diag">${miIcon("download")}<span>Download diagnostics<small>For an issue report</small></span></button>` : ""}
-</div>
-    ${!admin ? "" : confirmOff ? `<div class="ds-confirm" role="alertdialog" aria-label="Disable this device?"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
+    if (url) out += `<div class="ds-list" style="margin-top:6px">
+      ${url ? `<button class="ds-go" data-act="visit"><span>Visit device<small>${esc(url.replace(/^homeassistant:\/\//, "").replace(/^https?:\/\//, ""))}</small></span>${miIcon("open-in-new")}</button>` : ""}
+</div>`;
+    out += `${!admin ? "" : confirmOff ? `<div class="ds-confirm" role="alertdialog" aria-label="Disable this device?"><span><b>Disable this device?</b> Its entities stop working and leave your dashboards until you enable it again on the device page.</span>
         <div><button class="mi-btn t" data-act="ddisable-no">Cancel</button><button class="mi-btn t warn" data-act="ddisable-yes">Disable</button></div></div>`
       : `<button class="ds-danger" data-act="ddisable">${miIcon("power")}Disable device</button>`}
     </div>`;
@@ -2524,7 +2531,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     if (!isNaN(n) && st.state.trim() !== "") {
       const unit = a.unit_of_measurement || "";
       const big = `<p class="mi-big"><b data-big="${esc(id)}">${esc(fstate(h, st).replace(new RegExp(`\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), ""))}</b> ${esc(unit)}</p>`;
-      return main ? `${hero(stage(), `${big}<small class="mi-note">${esc(label)}<br><span data-note="${esc(id)}">updated ${ago}</span></small>`, 0)}${chart(id, st, 120, true)}`
+      return main ? `${hero(stage(), `${big}<small class="mi-note">${esc(label)}<br><span data-note="${esc(id)}">updated ${ago}</span></small>`, 0)}${chart(id, st, 112)}`
         : `<div class="mi-state">${big}<small>${esc(label)} · <span data-note="${esc(id)}">updated ${ago}</span></small></div>${chart(id, st, 160, true)}`;
     }
     return head(fstate(h, st), `${label} · changed ${ago}`);
@@ -2560,7 +2567,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     lastSig = sig;
     const dname = devName(h, key, primaryId);
     // in a view of the settings, the header is the way back: the device and Settings over the view's name
-    const SUBS = { entities: "Entities", info: "Device info", "rel:automation": "Automations", "rel:script": "Scripts", "rel:scene": "Scenes", "rel:group": "Groups", "rel:devices": "Connected devices" };
+    const SUBS = { entities: "Device features", info: "Device info", "rel:automation": "Automations", "rel:script": "Scripts", "rel:scene": "Scenes", "rel:group": "Groups", "rel:devices": "Connected devices" };
     const inSub = tab === "settings" && sub && SUBS[sub];
     $(".mi-hback").hidden = !inSub;
     $(".mi-head small").textContent = inSub ? `${dname} › Settings` : areaNameOf(h, primaryId) || "No area";
@@ -2569,6 +2576,7 @@ function openDeviceDialog(host, key, primaryId, pickId) {
     // body
     const body = $(".mi-body"), top = body.scrollTop;
     body.innerHTML = tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    body.dataset.view = tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center";
     body.setAttribute("aria-label", shortName(h, sel, dname));
     body.querySelectorAll("ha-state-icon").forEach((si) => { si.hass = h; si.stateObj = si.dataset.sid ? h.states[si.dataset.sid] : st; });
     placeStage();
