@@ -1,5 +1,5 @@
-// Home Summaries 0.7.52 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.52";
+// Home Summaries 0.7.53 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.53";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2883,7 +2883,7 @@ const MI_CSS = `
         --edge: var(--divider-color, rgba(0,0,0,.12)); --well: rgba(var(--rgb-primary-text-color, 0,0,0), .05);
         position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0,.44); overflow:hidden; font-family: ${HSC_FONT}; }
   :where(.mi button) { all:unset; box-sizing:border-box; cursor:pointer; }
-  .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(560px, calc(100% - 32px));
+  .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(680px, calc(100% - 32px));
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
   @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { position:relative; width:100%; height:90%; border-radius:28px 28px 0 0; } .mi-head { padding-top:22px; } .mi-tabs { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .mi-body { min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
