@@ -118,7 +118,7 @@ const KD_CSS = `
   /* a column, so the list scrolls inside the sheet's max height (a grid row of 1fr does not, without a set height) */
   .kd-sheet { --panel: var(--card); position:relative; display:flex; flex-direction:column; width:min(880px, calc(100% - 32px)); max-height:min(760px, calc(100% - 48px));
               background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
-  @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } .kd-sheet .mi-head { padding-top:22px !important; } }
+  @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } .kd-sheet .mi-head { padding-top:22px !important; } .kd-foot { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .kd-sheet > .mi-head, .kd-foot { flex:none; }
   .kd-body { flex:1 1 auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
   .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }

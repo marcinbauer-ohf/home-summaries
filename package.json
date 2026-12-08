@@ -1,6 +1,6 @@
 {
   "name": "home-summaries",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "description": "A device-first home dashboard for Home Assistant: home and area summaries, area cards and device cards.",
   "private": true,
   "type": "module",
