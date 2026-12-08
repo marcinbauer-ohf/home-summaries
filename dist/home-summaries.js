@@ -1,5 +1,5 @@
-// Home Summaries 0.7.55 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.55";
+// Home Summaries 0.7.56 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.56";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3139,7 +3139,7 @@ const MI_CSS = `
   .mi-chips[data-layout=summary] .mi-dedit { flex:1 0 100%; margin:0; border-top:0; border-radius:12px; }
   .mi-dock { gap:6px; } .mi-dk { flex:none; width:44px; height:44px; padding:0; justify-content:center; border-radius:50%; } .mi-dk > span { display:none; }
   .mi-dk[aria-selected=true] { width:auto; padding:0 14px 0 10px; border-radius:999px; } .mi-dk[aria-selected=true] > span { display:block; }
-  @media (prefers-reduced-motion: no-preference) { .mi-fold { transition: min-height .26s cubic-bezier(.2,.8,.2,1); } .mi-ftile { transition: border-color .2s, background-color .2s; } .mi-mainb { animation: mi-fade .2s ease-out; } }
+  @media (prefers-reduced-motion: no-preference) { .mi-fold { transition: min-height .26s cubic-bezier(.2,.8,.2,1); } .mi-ftile { transition: background-color .2s; } .mi-mainb { animation: mi-fade .2s ease-out; } }
   .mi-fold { align-self:stretch; flex:none; display:flex; flex-direction:column; align-items:center; gap:20px; position:relative; }
   /* the features run on under the edge: the body fades out at the bottom */
   .mi-body[data-fold] { padding-bottom:56px; -webkit-mask-image:linear-gradient(#000 calc(100% - 64px), transparent); mask-image:linear-gradient(#000 calc(100% - 64px), transparent); }
@@ -3179,7 +3179,14 @@ const MI_CSS = `
   .mi-ftile .fn { flex:1; min-width:0; } .mi-ftile .fn b { font-size:14px; font-weight:500; line-height:20px; }
   .mi-ftile .fn small { display:block; font-size:12px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
   .mi-ftile > ha-icon { flex:none; color: var(--sub); --mdc-icon-size:18px; }
-  .mi-ftile[aria-pressed=true] { border-color: var(--txt); } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
+  /* the ring: the selected feature, the keyboard's focus, and (later) what an assistant is working on all look the same */
+  .hsc-ringable { outline: 2px solid transparent; outline-offset:-1px; }
+  .hsc-ringable[aria-pressed=true], .hsc-ringable:focus-visible, .hsc-ringable[data-ai] { outline-color: var(--primary-text-color, #212121); }
+  .mi-ftile { cursor:pointer; } .mi-frow.mi-ftile.on { background: var(--card); }
+  .mi-ftile .fi.tg { all:unset; box-sizing:border-box; cursor:pointer; flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%;
+                     background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; transition: background-color .2s, transform .1s; }
+  .mi-ftile .fi.tg:hover { background: color-mix(in srgb, var(--fc) 28%, transparent); } .mi-ftile .fi.tg:active { transform: scale(.92); }
+  .mi-ftile .fi.tg:focus-visible { outline:2px solid var(--primary-text-color, #212121); outline-offset:2px; } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
   .mi-allb:hover, .mi-allb[aria-expanded=true] { background: var(--well); color: var(--txt); }
@@ -3258,6 +3265,9 @@ const MI_CSS = `
   }
 `;
 
+// how a feature's icon works it, where it can: toggle, press, or turn on
+const HSC_TOGGLE = { light: "toggle", switch: "toggle", fan: "toggle", input_boolean: "toggle", siren: "toggle", humidifier: "toggle", automation: "toggle", remote: "toggle",
+  cover: "toggle", valve: "toggle", button: "press", input_button: "press", scene: "on", script: "on" };
 const HSC_CONTROLLABLE = new Set(["light", "switch", "fan", "cover", "lock", "media_player", "climate", "button", "input_boolean", "input_button", "input_number", "input_select", "input_text",
   "input_datetime", "number", "select", "text", "date", "time", "datetime", "siren", "vacuum", "lawn_mower", "valve", "humidifier", "water_heater", "alarm_control_panel", "scene", "script", "automation", "remote", "update", "camera", "assist_satellite"]);
 // the card sizes, drawn small: a cell of the grid, one card in it
@@ -3714,10 +3724,12 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     // under the control: the features as tiles in the tile card's manner, which people know for entities: a round tinted
     // icon, the name over the state. (The device card's layout stays the device's alone.)
     if (toggle) return `<div class="mi-fgrid">${list.map((id) => {
-      const st = h.states[id], col = activeColor(st), ro = !HSC_CONTROLLABLE.has(domainOf(id));
-      return `<button class="mi-frow mi-ftile${id === sel ? " on" : ""}${ro ? " ro" : ""}" data-ent="${esc(id)}" aria-pressed="${id === sel}"${col ? "" : " hai-stroked"} style="--fc:${esc(col || "var(--sub)")}">
-        <span class="fi"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
-        <span class="fn"><b>${esc(shortName(h, id, dname))}</b><small>${esc(fstate(h, st))}</small></span>${id === sel ? miIcon("close") : ""}</button>`; }).join("")}</div>`;
+      const st = h.states[id], col = activeColor(st), ro = !HSC_CONTROLLABLE.has(domainOf(id)), tg = HSC_TOGGLE[domainOf(id)] && !["unavailable", "unknown"].includes(st.state), nm = shortName(h, id, dname);
+      // the icon of a feature you can switch switches it, as in the tile card; the rest of the tile opens it
+      const ic = tg ? `<button class="fi tg" data-tog="${esc(id)}" aria-label="${esc(`${HSC_TOGGLE[domainOf(id)] === "press" ? "Press" : col ? "Turn off" : "Turn on"} ${nm}`)}" title="${esc(HSC_TOGGLE[domainOf(id)] === "press" ? "Press" : col ? "Turn off" : "Turn on")}"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></button>`
+        : `<span class="fi"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>`;
+      return `<div class="mi-frow mi-ftile hsc-ringable${id === sel ? " on" : ""}${ro ? " ro" : ""}" role="button" tabindex="0" data-ent="${esc(id)}" aria-pressed="${id === sel}"${col ? "" : " hai-stroked"} style="--fc:${esc(col || "var(--sub)")}">
+        ${ic}<span class="fn"><b>${esc(nm)}</b><small>${esc(fstate(h, st))}</small></span></div>`; }).join("")}</div>`;
     return `<div class="mi-flist">${list.map((id) => `<button class="mi-frow${id === sel ? " on" : ""}" data-ent="${esc(id)}"${toggle ? ` aria-pressed="${id === sel}"` : ""}><span class="ei"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></span>
       <span><b>${esc(shortName(h, id, dname))}${id === primaryId ? `<i class="mi-tag">Main</i>` : ""}</b><small>${esc(fstate(h, h.states[id]))}</small></span>${miIcon(toggle && id === sel ? "close" : "chevron-right")}</button>`).join("")}</div>`;
   }
@@ -3809,8 +3821,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         kids.forEach((el, n) => el.animate(up ? [{ opacity: 0, transform: "translateY(56px)" }, { opacity: 1, transform: "none" }] : [{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }],
           { duration: up ? 360 : 300, delay: (up ? n * 35 : 120 + n * 20), easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
         // and the tile you came from, or went to, answers
-        const t = body.querySelector(`.mi-ftile[data-ent="${CSS.escape(prevSel && prevSel !== sel ? (sel === primaryId ? prevSel : sel) : sel)}"]`);
-        if (t) t.animate([{ transform: "scale(.96)" }, { transform: "scale(1.02)" }, { transform: "none" }], { duration: 360, easing: "ease-out" });
+
+
         const bb = body.querySelector(".mi-backbar:not([hidden]), .mi-backchip:not([hidden]), .mi-mainb:not([hidden])");
         if (bb && sel !== primaryId) bb.animate([{ opacity: 0, transform: "translateY(-6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" });
       }
@@ -3966,6 +3978,10 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
 
   const sheet = $(".mi-sheet");
   sheet.addEventListener("click", (e) => {
+    const tog = e.target.closest("[data-tog]");
+    if (tog) { e.stopPropagation(); const id = tog.dataset.tog, d = domainOf(id), how = HSC_TOGGLE[d], hh = hass();
+      if (how === "press") hh.callService(d, "press", { entity_id: id }); else if (how === "on") hh.callService(d, "turn_on", { entity_id: id }); else hh.callService(d, "toggle", { entity_id: id });
+      return; }
     const t = e.target.closest("[data-ent],[data-tab],[data-act]");
     if (esMenu && !(t && t.dataset.act && /^es-(menu|batch):/.test(t.dataset.act))) { esMenu = esArm = ""; lastSig = ""; render(); }
     if (labOpen && !(t && t.dataset.act && /^dlabel/.test(t.dataset.act))) { labOpen = false; lastSig = ""; render(); }
@@ -3999,6 +4015,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (t.matches("[data-vol]")) { dragging = true; t.style.setProperty("--v", t.value + "%"); }
   });
   sheet.addEventListener("focusout", (e) => { if (e.target.matches && e.target.matches("[data-dname]")) setTimeout(() => { editName = false; lastSig = ""; render(); }, 0); });
+  sheet.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".mi-ftile")) { e.preventDefault(); e.target.click(); } });
   sheet.addEventListener("keydown", (e) => { if (e.target.matches && e.target.matches("[data-dname]") && e.key === "Escape") { e.stopPropagation(); const dev = hass().devices[key]; e.target.value = dev.name_by_user || dev.name || ""; e.target.blur(); } });
   sheet.addEventListener("change", (e) => {
     const t = e.target, h = hass(), upd = (data) => h.callWS({ type: "config/device_registry/update", device_id: key, ...data }).catch((err) => console.warn("home-summaries: device update failed", err));
