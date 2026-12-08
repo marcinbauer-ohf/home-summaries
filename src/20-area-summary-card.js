@@ -125,8 +125,7 @@ class AreaSummaryCard extends HTMLElement {
         const b = e.target.closest(".sum"); if (!b) return;
         e.stopPropagation();
         const s = this._sums.find((x) => x.k === b.dataset.k); if (!s) return;
-        const title = { On: "Lights on", Playing: "Playing", Heating: "Heating", Cooling: "Cooling", Open: "Open", Unlocked: "Unlocked", Problem: "Problems" }[s.label] || s.label;
-        openSummaryDialog(this, this._hass, title, this._name, s.ids, COLOR[s.k], s.icon);
+        openKindDialog(this, s.k, this._config.area, s.ids);
       });
       const tr = wl.querySelector(".track");
       tr.addEventListener("scroll", () => wl.classList.toggle("end", tr.scrollLeft + tr.clientWidth >= tr.scrollWidth - 2), { passive: true });

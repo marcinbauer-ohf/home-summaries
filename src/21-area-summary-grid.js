@@ -4,6 +4,7 @@ class AreaSummaryGrid extends HTMLElement {
   setConfig(config) {
     if (!config || !Array.isArray(config.areas)) throw new Error("Set areas: [area_id, ...]");
     this._config = config; this._cards = null;
+    if (config.navigation_base) HSC_NAV = config.navigation_base;
   }
   getCardSize() { return 6; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }

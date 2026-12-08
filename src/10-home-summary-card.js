@@ -8,7 +8,7 @@ const BASE_CSS = `
 ${D01_CSS}`;
 
 class HomeSummaryCard extends HTMLElement {
-  setConfig(config) { this._config = config || {}; this._sig = null; }
+  setConfig(config) { this._config = config || {}; this._sig = null; if (this._config.navigation_base) HSC_NAV = this._config.navigation_base; }
   static getStubConfig() { return { title: "Home" }; }
   getCardSize() { return 3; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
@@ -138,7 +138,7 @@ class HomeSummaryCard extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => {
       const i = m.items[+b.dataset.i];
-      openSummaryDialog(this, this._hass, i.title, m.scope, i.ids, COLOR[i.k], i.icon);
+      openKindDialog(this, i.k, this._config.area || null, i.ids);
     }));
   }
 }

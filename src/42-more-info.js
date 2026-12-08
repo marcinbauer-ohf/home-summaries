@@ -103,9 +103,9 @@ const MI_CSS = `
   .mi-btn[aria-pressed=true] { background: var(--state); color: var(--card); }
   /* the hero: the main entity's control in the middle, the device drawn large and faint behind it on the left, cut by the edge */
   .mi-hero { position:relative; display:flex; justify-content:center; align-items:center; width:100%; height:224px; flex:none; }
-  .mi-side { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:10px; min-width:96px; height:100%; }
+  .mi-side { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:10px; min-width:96px; max-width:156px; height:100%; }  /* wider would run into the drawing */
   .mi-side .pill, .mi-side .mi-switch { width:96px; height:100%; }
-  .mi-side .mi-big { text-align:center; font-size:36px; }
+  .mi-side .mi-big { text-align:center; font-size:36px; text-wrap:balance; line-height:1.1; }
   .mi-note { font-size:13px; color: var(--sub); text-align:center; }
   /* the device, large and faint, cut by the left edge: strongest at that edge, fading out toward the control so it never sits under it.
      Centred on the control block (the hero and its rows of buttons), not the hero alone: placeStage() sets top */
@@ -304,7 +304,7 @@ function openDeviceDialog(host, key, primaryId) {
         fan: [btn("power", "Power", "toggle", st.state === "on"), ...(a.oscillating != null ? [btn("arrow-oscillating", "Oscillate", "osc", !!a.oscillating)] : [])],
         cover: [btn("arrow-up", "Open", "c-open"), btn("stop", "Stop", "c-stop"), btn("arrow-down", "Close", "c-close")] }[lk] || [];
       return `<div class="mi-state"><p class="mi-big">${big}</p><small>${esc(what)} · changed ${ago}</small></div>
-        ${main ? hero(stage(lk === "cover" ? { pos: v } : {}), input, off ? 0 : v) : input}${rows.length ? `<div class="mi-row">${rows.join("")}</div>` : ""}`;
+        ${main ? hero(stage(lk === "cover" || lk === "light" ? { pos: v } : {}), input, off ? 0 : v) : input}${rows.length ? `<div class="mi-row">${rows.join("")}</div>` : ""}`;
     }
     if (kind === "toggle") {
       const sw = `<button class="mi-switch" role="switch" aria-checked="${st.state === "on"}" data-act="toggle" aria-label="${esc(label)}"><span></span></button>`;
@@ -465,7 +465,7 @@ function openDeviceDialog(host, key, primaryId) {
       t.style.setProperty("--v", v + "%");
       const num = sh.querySelector("[data-lvnum]");
       if (num && lk !== "number") { num.textContent = v === 0 && lk !== "cover" ? "Off" : String(v); num.nextSibling && (num.nextSibling.textContent = v === 0 && lk !== "cover" ? "" : " %"); }
-      if (lk === "cover" && sel === primaryId) { const s = sh.querySelector(".mi-stage"); if (s) { s.outerHTML = stage({ pos: v }); placeStage(); } }
+      if (sel === primaryId && (lk === "cover" || lk === "light") && (window.HAI_ART.devices[devArtKey(hass(), key, primaryId)] || {}).pos) { const s = sh.querySelector(".mi-stage"); if (s) { s.outerHTML = stage({ pos: v }); placeStage(); } }
     }
     if (t.matches("[data-vol]")) { dragging = true; t.style.setProperty("--v", t.value + "%"); }
   });

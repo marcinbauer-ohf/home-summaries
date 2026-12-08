@@ -210,27 +210,38 @@ const SHORTCUT_CSS = `
 // so the artwork comes from the device's entities ("entity signature"); no match keeps the main entity's icon.
 function devArtKey(hass, key, primaryId) {
   if (!window.HAI_ART || !key) return null;
-  const ents = devEntities(hass, key).filter((id) => hass.states[id]);
+  // settings and diagnostics (a config switch, a chip temperature) say nothing about what the device is
+  const ents = devEntities(hass, key).filter((id) => hass.states[id] && !(hass.entities[id] && hass.entities[id].entity_category));
   const dc = (id) => hass.states[id].attributes.device_class;
-  const has = (d, c) => ents.some((id) => domainOf(id) === d && (!c || dc(id) === c));
+  const has = (d, c) => ents.some((id) => domainOf(id) === d && (!c || (Array.isArray(c) ? c.includes(dc(id)) : dc(id) === c)));
   const dev = hass.devices && hass.devices[key];
   const name = (devName(hass, key, primaryId) + " " + ((dev && dev.model) || "")).toLowerCase();
+  const ok = (k) => (window.HAI_ART.devices[k] ? k : null);  // a drawing the loaded ha-icons build has
   if (has("fan") && (has("sensor", "pm25") || /purifier/.test(name))) return "purifier";
-  if (has("climate")) return "thermostat";
+  if (has("climate")) return /radiator|\btrv\b|valve/.test(name) || has("valve") ? ok("trv") || "thermostat" : "thermostat";
   if (has("vacuum")) return "vacuum";
   if (has("lock")) return "lock";
-  if (ents.some((id) => domainOf(id) === "cover" && ["blind", "shade", "curtain", "awning", "shutter", undefined].includes(dc(id)))) return "blind";
+  if (has("cover", ["garage", "gate"]) || /garage/.test(name)) return ok("garage") || "blind";
+  if (has("cover", "curtain") || /curtain/.test(name)) return ok("curtain") || "blind";
+  if (ents.some((id) => domainOf(id) === "cover" && ["blind", "shade", "awning", "shutter", "window", undefined].includes(dc(id)))) return "blind";
   if (has("event", "doorbell") || /doorbell/.test(name)) return "doorbell";
   if (has("camera")) return "camera";
   if (has("media_player")) return has("media_player", "tv") || /\btv\b|television/.test(name) ? "tv" : "speaker";
   if (has("fan")) return "fan";
-  if (has("light")) return /pendant|ceiling/.test(name) ? "pendant" : /floor|lamp/.test(name) ? "lamp" : "bulb";
+  if (has("light")) return /strip|\bled\b|tape/.test(name) ? ok("strip") || "bulb" : /dimmer/.test(name) ? ok("dimmer") || "bulb"
+    : /pendant/.test(name) ? "pendant" : /ceiling/.test(name) ? ok("ceiling") || "pendant" : /floor|lamp/.test(name) ? "lamp" : "bulb";
   if (has("binary_sensor", "smoke") || /smoke/.test(name)) return "smoke";
   if (has("sensor", "carbon_dioxide")) return "air";
   if (/(?<!dish)wash|dryer/.test(name)) return "washer";
   if (has("switch") && (has("sensor", "power") || has("sensor", "energy") || has("switch", "outlet") || /plug|socket|outlet/.test(name))) return "plug";
-  if ((has("sensor", "energy") || has("sensor", "power")) && !has("switch")) return "meter";
-  if (has("binary_sensor", "motion") || has("binary_sensor", "occupancy")) return "motion";
+  if (has("switch")) return ok("wallswitch") || "plug";
+  if ((has("sensor", "energy") || has("sensor", "power"))) return "meter";
+  if (has("binary_sensor", "moisture") || /leak|water sensor/.test(name)) return ok("leak");
+  if (has("binary_sensor", ["door", "window", "garage_door", "opening"])) return ok("contact");
+  if (has("binary_sensor", ["occupancy", "presence"]) || /presence|mmwave/.test(name)) return ok("presence") || "motion";
+  if (has("binary_sensor", "motion")) return "motion";
+  if (has("event", "button") || /remote|button/.test(name)) return ok("remote");
+  if (has("sensor", "temperature")) return ok("thermo");
   if (/\bhub\b|bridge|gateway/.test(name)) return "hub";
   return null;
 }
@@ -242,6 +253,8 @@ function devArtState(st, pos) {
   const off = unavail || (d === "sensor" || d === "lock" ? false : !activeColor(st));
   const out = { off, unavail };
   if (d === "cover") out.pos = pos != null ? pos : typeof a.current_position === "number" ? a.current_position : (st.state === "open" ? 100 : 0);
+  // a dimmer's ring and a strip's LEDs follow the brightness
+  if (d === "light") out.pos = pos != null ? pos : typeof a.brightness === "number" ? Math.round(a.brightness / 2.55) : (st.state === "on" ? 100 : 0);
   if (d === "climate" && typeof a.temperature === "number") {
     const lo = a.min_temp ?? 7, hi = a.max_temp ?? 35;
     out.t = Math.round(a.temperature); out.f = Math.max(0, Math.min(100, ((a.temperature - lo) / (hi - lo)) * 100));
@@ -272,7 +285,7 @@ function buildDeviceCard(host, m, opts = {}) {
   const showArea = opts.showArea && m.area;
   c.innerHTML = `<div class="dtop2"><ha-icon class="dglyph lg"></ha-icon>${showArea ? `<div class="darea"><ha-icon></ha-icon><span></span></div>` : ""}</div><div class="dbot"><div class="dt"><div class="dn"></div><div class="ds"></div></div></div>`;
   const artSvg = devArt(hass, m.key, m.id, 48);
-  if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(host.shadowRoot); }
+  if (artSvg) { const a = document.createElement("div"); a.className = "dart"; a.innerHTML = artSvg; c.querySelector(".dglyph").replaceWith(a); artCss(opts.root || host.shadowRoot); }
   else c.querySelector(".dglyph").icon = deviceGlyph(hass, m);
   c.querySelector(".ds").textContent = m.state;
   // One shortcut, on the right of the name row. The multi-shortcut row below is kept but off.

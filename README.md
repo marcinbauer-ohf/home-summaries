@@ -11,7 +11,8 @@ A device-first home dashboard for Home Assistant. Instead of a wall of entities,
 | `custom:home-summary-card` | The home (or one area) as a row of summaries: lights on, climate, media, energy. Tapping a summary opens a sheet of what it counts, with a shortcut on each row to flip it (turn off, pause, close, lock) and one for all of them. |
 | `custom:area-summary-card` | One area: its temperature and humidity when quiet, or a row of summaries (icon and count) when something is going on. |
 | `custom:area-summary-grid` | A grid of area cards, up to 4 across on desktop. |
-| `custom:area-device-grid` | The devices in an area as device cards, grouped by kind. Each card shows the device's artwork and a button for its main entity; tapping the card opens the more-info sheet: the device's entities as chips, and Control, History and Settings views. |
+| `custom:area-device-grid` | The devices in an area as device cards, grouped by kind. Each card shows the device's artwork and a button for its main entity; tapping the card opens the more-info sheet: the device's entities as chips, and Control, History and Settings views. With `kind_path`, each kind's heading opens that kind in every area. |
+| `custom:kind-device-grid` | One kind of device (Lights, Climate, …) in every area, under each area's name. Put it alone in a subview; it reads the kind from the address (`?kind=Lights&from=<area id>`), which a heading in `area-device-grid` sets. |
 | `custom:favorite-devices-card` | Starred devices, plus the ones you use often. |
 | `custom:discovered-devices-card` | Devices Home Assistant found but nobody has added yet (admins only). |
 
@@ -53,10 +54,13 @@ sections:
 
 | Card | Options |
 |---|---|
-| `home-summary-card` | `title`, `area`, `energy_entities`, `show_header`, `mobile_rows`; with `area`: `back` (default `true`, a button back to the floor) and `back_path` (where it goes; otherwise the previous page) |
+| `home-summary-card` | `title`, `area`, `energy_entities`, `show_header`, `mobile_rows`, `navigation_base`; with `area`: `back` (default `true`, a button back to the floor) and `back_path` (where it goes; otherwise the previous page) |
 | `area-summary-card` | `area` (required), `name`, `icon`, `images`, `layout` (`banner`, `cover`, `thumb`, `fade`), `navigation_path`, `show_labels` |
 | `area-summary-grid` | `areas` (required), `images`, `layout`, `navigation_base`, `layout_switcher`, `mobile_rows` |
-| `area-device-grid` | `area` or `unassigned: true`, `title`, `hint`, `collapsible`, `flat`, `hide_when_empty`, `tiles` |
+| `area-device-grid` | `area` or `unassigned: true`, `title`, `hint`, `collapsible`, `flat`, `hide_when_empty`, `tiles`, `kind_path` (the subview with `kind-device-grid`), `navigation_base` |
+| `kind-device-grid` | `navigation_base` (where an area's page is, for the area names) |
+
+Tapping a summary (in the summary bar or on an area card) opens its kind in a dialog: the device cards in every area or the one area, a count, and an action for all of them (turn all off or on, pause or play all, lock all). Area names in it link to the area when a card has `navigation_base`.
 | `favorite-devices-card` | `title`, `suggested_count`, `limit`, `limit_mobile`, `mobile_rows`, `hide_when_empty` |
 | `discovered-devices-card` | `title`, `hint`, `simulate` (adds example discoveries, for trying the layout) |
 

@@ -2,6 +2,7 @@ class AreaDeviceGrid extends HTMLElement {
   setConfig(config) {
     if (!config || (!config.area && !config.unassigned)) throw new Error("Set area: <area_id> or unassigned: true");
     this._config = config; this._sig = null;
+    if (config.navigation_base) HSC_NAV = config.navigation_base;
   }
   getCardSize() { return 6; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
@@ -62,6 +63,12 @@ class AreaDeviceGrid extends HTMLElement {
         .hint { margin:-6px 4px 12px; font-size:14px; color: var(--secondary-text-color); }
         h2 { font-size:20px; font-weight:700; line-height:26px; margin:20px 4px 10px; color: var(--primary-text-color); }
         .group:first-child h2 { margin-top:4px; }
+        /* a heading that opens the kind page: that kind of device in every area */
+        h2 .kl { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:4px; margin-inline:-8px; padding:2px 4px 2px 8px; border-radius:10px;
+                 --mdc-icon-size:20px; }
+        h2 .kl ha-icon { color: var(--secondary-text-color); }
+        h2 .kl:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
+        h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
         .grid { display:grid; gap:8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -86,7 +93,9 @@ class AreaDeviceGrid extends HTMLElement {
     if (this._config.collapsible) this.shadowRoot.appendChild(collapsibleHeader(this, this._config.title || "Devices", count, this._config.hint, this._config.title || "devices"));
     for (const grp of m) {
       const g = document.createElement("div"); g.className = "group";
-      g.innerHTML = `${grp.g ? `<h2>${esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}"></div>`;
+      const kp = this._config.kind_path && !this._config.unassigned;
+      g.innerHTML = `${grp.g ? `<h2>${kp ? `<button class="kl">${esc(grp.g)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}"></div>`;
+      if (kp && grp.g) g.querySelector(".kl").addEventListener("click", () => hscNavigate(`${this._config.kind_path}?kind=${encodeURIComponent(grp.g)}&from=${encodeURIComponent(this._config.area)}`));
       const grid = g.querySelector(".grid, .dgrid");
       if (!this._config.tiles) { for (const t of grp.tiles) if (t.m) grid.appendChild(buildDeviceCard(this, t.m, { showArea: !!this._config.unassigned })); this.shadowRoot.appendChild(g); continue; }
       for (const t of grp.tiles) {

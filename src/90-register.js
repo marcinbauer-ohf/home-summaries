@@ -1,3 +1,4 @@
+if (!customElements.get("kind-device-grid")) customElements.define("kind-device-grid", d01Patch(KindDeviceGrid));
 if (!customElements.get("area-device-grid")) customElements.define("area-device-grid", d01Patch(AreaDeviceGrid));
 
 if (!customElements.get("home-summary-card")) customElements.define("home-summary-card", d01Patch(HomeSummaryCard));
