@@ -64,6 +64,9 @@ const MI_CSS = `
   /* scrolled past the control: its value rides in the header; a tap goes back up */
   .mi-hpeek { display:inline-flex !important; align-items:center; gap:4px; height:36px; padding:0 8px 0 14px; border-radius:999px; background: color-mix(in srgb, var(--state) 16%, transparent); color: var(--txt);
               font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; --mdc-icon-size:18px; animation: mi-fade .15s ease-out; }
+  .mi-hv { all:unset; cursor:pointer; font-weight:400; color: var(--sub); white-space:nowrap; animation: mi-fade .2s ease-out; }
+  .mi-hv::before { content:" · "; white-space:pre; }
+  .mi-hv:hover { color: var(--txt); } .mi-hv:focus-visible { outline:2px solid var(--txt); border-radius:4px; }
   .mi-hpeek[hidden] { display:none !important; } .mi-hpeek ha-icon { color: var(--sub); }
   .mi-head > div { grid-column:2; }
   .mi-hback[hidden] + div { margin-left:-4px; }  /* the title keeps its column when there is no back arrow */
@@ -890,7 +893,16 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       <span><b>${esc(shortName(h, id, dname))}${id === primaryId ? `<i class="mi-tag">Main</i>` : ""}</b><small>${esc(fstate(h, h.states[id]))}</small></span>${miIcon(toggle && id === sel ? "close" : "chevron-right")}</button>`).join("")}</div>`;
   }
   // the header's value shows once the control has scrolled out of sight
-  function peek() { const b = $(".mi-body"), big = b.querySelector(".mi-fold, .mi-hero, .mi-state"); $(".mi-hpeek").hidden = !(tab === "control" && !sub && b.scrollTop > Math.min(160, (big ? big.offsetHeight : 160) * 0.5)); }
+  // scrolled past the control, its value joins the device's name in the header, after the dot the tile card uses: "Desk · 962 ppm"
+  let peekTxt = "";
+  function peek() {
+    const b = $(".mi-body"), big = b.querySelector(".mi-fold, .mi-hero, .mi-state"), h2 = $(".mi-head h2");
+    const show = tab === "control" && !sub && b.scrollTop > Math.min(160, (big ? big.offsetHeight : 160) * 0.5) && peekTxt;
+    let v = h2.querySelector(".mi-hv");
+    if (!show) { if (v) v.remove(); return; }
+    if (!v) { v = document.createElement("button"); v.className = "mi-hv"; v.dataset.act = "to-top"; v.title = "Back to the top"; h2.appendChild(v); }
+    if (v.dataset.t !== peekTxt) { v.dataset.t = peekTxt; v.textContent = peekTxt; v.setAttribute("aria-label", `${peekTxt}. Back to the top`); }
+  }
   // swap: true rebuilds the view (another tab, another view); "soft" is another feature of the same device, where the tiles
   // stay put, the control fades over and the view glides back up
   function render(swap) {
@@ -921,7 +933,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi-hback").hidden = !inSub;
     $(".mi-head small").textContent = inSub ? `${dname} › Settings` : areaNameOf(h, primaryId) || "No area";
     $(".mi-head h2").textContent = inSub ? SUBS[sub] : dname;
-    { const hp = $(".mi-hpeek"), txt = fstate(h, st); if (hp.dataset.v !== txt) { hp.dataset.v = txt; hp.innerHTML = `<span>${esc(txt)}</span>${miIcon("chevron-up")}`; }
+    { const hp = $(".mi-hpeek"), txt = fstate(h, st); peekTxt = txt; hp.hidden = true;
       hp.setAttribute("aria-label", `${shortName(h, sel, dname)}: ${txt}. Back to the top`); peek(); }
     const hm = $(".mi-hmenu"); hm.hidden = !hdrMenu; $("[data-act=hdr-menu]").setAttribute("aria-expanded", String(hdrMenu));
     hm.innerHTML = `<small class="mi-hm-t">Back to the main one · prototype</small>` + BACKS.map(([k, l, d]) =>
