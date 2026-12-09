@@ -236,18 +236,17 @@ const DEVICE_CSS = `
   /* tall: two rows high, the gap between them included (a camera, a cover) */
   .dgrid > .dcard2.tall { grid-row: span 2; } .dcard2.dcard2.tall { height:276px; } .rows2 > .dcard2.tall { grid-row:auto; height:132px; }
   /* narrow: the drawing and the name; the rest is in its sheet */
-  .dcard2.narrow { padding:14px 12px; } .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
+  /* same padding, drawing, type and button as any card: only narrower */
+  .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
   /* narrow keeps a word of state under the name: "Open", "Dry", coloured when it wants a look */
   .dcard2.narrow .ds { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dcard2.narrow .ds .dlead { display:none; }
   .dcard2.narrow.alert .ds { color: var(--nc, var(--warning-color, #ffa600)); font-weight:600; }
-  .dcard2.narrow .dn { font-size:13px; line-height:17px; white-space:normal; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word; }
-  .dcard2.narrow { gap:4px; } .dcard2.narrow .dart svg { width:40px; height:40px; }
   /* narrow keeps its action button too: top right, beside the drawing; too narrow for both, it takes the drawing's place */
-  .dcard2.narrow > .sc.one { display:flex; position:absolute; top:12px; right:10px; width:40px; height:40px; border-radius:14px; --mdc-icon-size:22px; z-index:2; }
+  .dcard2.narrow > .sc.one { display:flex; position:absolute; top:16px; right:16px; z-index:2; }  /* its usual size; only the place differs */
   @container (max-width: 104px) {
     .dcard2.narrow.hasone .dtop2, .dcard2.narrow.hasone .dlive { visibility:hidden; }
-    .dcard2.narrow > .sc.one { right:auto; left:10px; }
+    .dcard2.narrow > .sc.one { right:auto; left:16px; }
   }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
