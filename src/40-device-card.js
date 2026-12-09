@@ -487,6 +487,42 @@ const SHORTCUT_CSS = `
   .sc span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .sc:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .09); }
   .sc:focus-visible { outline:2px solid var(--primary-color); outline-offset:1px; }
+  /* backgrounds under a reading (45-reading-fx.js): on the card's surface, behind the text, never over it */
+  .dcard2.hasfx { overflow:hidden; isolation:isolate; }
+  .dcard2.hasfx > .dtop2, .dcard2.hasfx > .dbot { position:relative; z-index:1; }
+  .dfx { position:absolute; inset:0; z-index:0; pointer-events:none; overflow:hidden; border-radius:inherit; }
+  .dfx i, .dfx b { position:absolute; display:block; }
+  .dfx > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  .dfx.trend { color: var(--primary-color, #009ac7); }
+  .dfx.trend > svg { top:auto; height:62%; -webkit-mask-image: linear-gradient(to right, transparent, #000 50%); mask-image: linear-gradient(to right, transparent, #000 50%); }
+  .dfx.trend .ln { fill:none; stroke:currentColor; stroke-opacity:.6; stroke-width:1.5; vector-effect:non-scaling-stroke; }
+  .dfx.glow i { right:-80px; bottom:-100px; width:260px; height:260px; border-radius:50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--fc) 42%, transparent), transparent); animation: hsc-fx-breathe 6s ease-in-out infinite; }
+  .dfx.level { --lc: color-mix(in srgb, var(--state-climate-cool-color, #2b9af9) 13%, transparent); }
+  .dfx.level .fill { left:0; right:0; bottom:0; height:var(--p); background: var(--lc); }
+  .dfx.level .wave { inset:auto auto calc(var(--p) - 1px) 0; width:200%; height:10px; fill: var(--lc); animation: hsc-fx-wave 7s linear infinite; }
+  .dfx.halo i { right:-24px; bottom:-36px; width:170px; height:130px; border-radius:42% 58% 60% 40% / 50% 45% 55% 50%; background: color-mix(in srgb, var(--fc) 55%, transparent); filter: blur(22px); animation: hsc-fx-morph 9s ease-in-out infinite; }
+  .dfx.flow > svg { color: var(--energy-grid-consumption-color, #488fc2); -webkit-mask-image: linear-gradient(to right, transparent 25%, #000 70%); mask-image: linear-gradient(to right, transparent 25%, #000 70%); }
+  .dfx.flow line { stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-dasharray:2 10; stroke-opacity:.45; animation: hsc-fx-flow var(--fd) linear infinite; }
+  .dfx.flow line:nth-child(2) { stroke-opacity:.65; animation-duration: calc(var(--fd) * .8); } .dfx.flow line:nth-child(3) { animation-duration: calc(var(--fd) * 1.2); }
+  .dfx.light i { border-radius:50%; opacity: var(--s); }
+  .dfx.light .sun { right:-90px; top:-90px; width:260px; height:260px; background: radial-gradient(closest-side, color-mix(in srgb, var(--state-light-active-color, #ffc107) 50%, transparent), transparent); }
+  .dfx.light .rays { right:-150px; top:-150px; width:380px; height:380px; background: repeating-conic-gradient(color-mix(in srgb, var(--state-light-active-color, #ffc107) 16%, transparent) 0 4deg, transparent 4deg 15deg);
+     -webkit-mask-image: radial-gradient(closest-side, #000, transparent); mask-image: radial-gradient(closest-side, #000, transparent); animation: hsc-fx-rays 40s linear infinite; }
+  .dfx.pulse > i { right:8px; bottom:-20px; width:120px; height:120px; }
+  .dfx.pulse b { inset:0; border-radius:50%; border:1.5px solid color-mix(in srgb, var(--fc) 70%, transparent); opacity:0; animation: hsc-fx-ring 3s ease-out var(--fn, 1) both; }
+  .dfx.pulse b:nth-child(2) { animation-delay:1s; } .dfx.pulse b:nth-child(3) { animation-delay:2s; }
+  .dfx.pulse.still b { animation:none; } .dfx.pulse.still b:first-child { opacity:.3; transform: scale(.75); }
+  .rv.gauge { position:relative; overflow:visible; align-items:center; min-width:52px; max-width:none; margin:0 6px 6px 0; padding:0; }
+  .rv.gauge .ring { position:absolute; left:50%; top:50%; width:76px; height:76px; transform: translate(-50%, -50%) rotate(135deg); z-index:-1; overflow:visible; }
+  .rv.gauge .ring circle { fill:none; stroke-width:6; stroke-linecap:round; stroke: color-mix(in srgb, var(--primary-text-color, #212121) 9%, transparent); }
+  .rv.gauge .ring circle.on { stroke: var(--gc); }
+  @keyframes hsc-fx-breathe { 50% { transform: scale(1.08); opacity:.8; } }
+  @keyframes hsc-fx-wave { to { transform: translateX(-50%); } }
+  @keyframes hsc-fx-morph { 50% { border-radius:58% 42% 45% 55% / 45% 58% 42% 55%; transform: translate(-6px, 4px) rotate(8deg); } }
+  @keyframes hsc-fx-flow { to { stroke-dashoffset:-24; } }
+  @keyframes hsc-fx-rays { to { transform: rotate(30deg); } }
+  @keyframes hsc-fx-ring { from { transform: scale(.3); opacity:.9; } to { transform: scale(1.6); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .dfx *, .dfx > svg line { animation:none !important; } .dfx.pulse b:first-child { opacity:.3; transform: scale(.75); } }
   .dreading { font-size:22px; line-height:28px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 `;
 // Device artwork from ha-icons (loaded as its own module, window.HAI_ART). Home Assistant devices have no type,
@@ -607,6 +643,7 @@ function buildDeviceCard(host, m, opts = {}) {
   // A read-only main entity (a CO2 sensor, a thermometer) has no button: its reading takes the button's place, as big as
   // the button, and the line under the name says what is measured instead of repeating the value
   const pst = hass.states[m.id];
+  let readFx = null;
   if (!lead && !one && pst && ["sensor", "binary_sensor"].includes(domainOf(m.id)) && !["unavailable", "unknown"].includes(pst.state)) {
     const unit = pst.attributes.unit_of_measurement || "", n0 = parseFloat(pst.state), isNum = domainOf(m.id) === "sensor" && !isNaN(n0) && isFinite(pst.state);
     const full = fstate(hass, pst);
@@ -621,6 +658,9 @@ function buildDeviceCard(host, m, opts = {}) {
     const what = shortName(hass, m.id, m.name);
     const dcl = pst.attributes.device_class;
     c.querySelector(".ds").textContent = what && what !== m.name ? what : dcl ? dcl.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()).replace("Carbon dioxide", "Carbon dioxide") : "Reading";
+    // a background under the reading that says something about it (45-reading-fx.js); its word joins the state line
+    readFx = readingFx(hass, pst);
+    if (readFx && readFx.word && !c.classList.contains("narrow")) c.querySelector(".ds").textContent += " · " + readFx.word;
   }
   if (one && !SHOW_SHORTCUT_ROW) {
     const st = hass.states[one];
@@ -682,6 +722,7 @@ function buildDeviceCard(host, m, opts = {}) {
     c.querySelectorAll(".dbot > .sc, .dbot > .rv, :scope > .sc").forEach((x) => x.remove()); c.classList.remove("hasone");
     c.classList.add("haspanel"); c.appendChild(devPanelEl(host, hass, m, pnl));
   }
+  if (readFx) applyReadingFx(hass, c, pst, readFx);
   if (showArea) {
     const aId = entityArea(hass, m.id), area = aId && hass.areas && hass.areas[aId];
     c.querySelector(".darea span").textContent = m.area || "No area";
