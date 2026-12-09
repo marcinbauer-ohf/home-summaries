@@ -242,11 +242,14 @@ const DEVICE_CSS = `
   .dcard2.narrow .ds { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dcard2.narrow .ds .dlead { display:none; }
   .dcard2.narrow.alert .ds { color: var(--nc, var(--warning-color, #ffa600)); font-weight:600; }
-  /* narrow keeps its action button too: top right, beside the drawing; too narrow for both, it takes the drawing's place */
-  .dcard2.narrow > .sc.one { display:flex; position:absolute; top:16px; right:16px; z-index:2; }  /* its usual size; only the place differs */
+  /* narrow keeps its action button too, where every card has it: bottom right, beside the name (the name stops short of it);
+     a card too narrow for the name and the button side by side has it in the drawing's place instead */
+  .dcard2.narrow > .sc.one { display:flex; position:absolute; bottom:16px; right:16px; z-index:2; }
+  .dcard2.narrow.hasone .dbot { padding-right:56px; }
   @container (max-width: 104px) {
     .dcard2.narrow.hasone .dtop2, .dcard2.narrow.hasone .dlive { visibility:hidden; }
-    .dcard2.narrow > .sc.one { right:auto; left:16px; }
+    .dcard2.narrow > .sc.one { bottom:auto; top:16px; right:auto; left:16px; }
+    .dcard2.narrow.hasone .dbot { padding-right:0; }
   }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
