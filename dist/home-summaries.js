@@ -1,5 +1,5 @@
-// Home Summaries 0.7.67 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.67";
+// Home Summaries 0.7.68 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.68";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -311,7 +311,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 // The main entity a person picked for a device (device settings > Entities). Home Assistant has no place for it, so it is
 // kept in their user data on the server ("home-summaries"), and every card puts it first. Cards redraw on "hsc-prefs".
-const HSC_PREFS = { main: {}, size: {}, loaded: false, loading: false };  // size: device id -> "narrow" | "normal" | "wide"
+const HSC_PREFS = { main: {}, size: {}, loaded: false, loading: false };  // size: device id -> "narrow" | "normal" | "wide" | "tall" | "big"
 function hscPrefsLoad(hass) {
   if (HSC_PREFS.loaded || HSC_PREFS.loading || !hass || !hass.callWS) return;
   HSC_PREFS.loading = true;
@@ -334,7 +334,7 @@ function hscMain(hass, key) {
 // a device card two columns wide: as the person set it, or on its own for a camera (its picture needs the room)
 function hscWide(hass, key, mainId) {
   hscPrefsLoad(hass);
-  const v = HSC_PREFS.size[key]; if (v) return v === "wide";  // narrow and normal say no
+  const v = HSC_PREFS.size[key]; if (v) return v === "wide" || v === "big";  // narrow, normal and tall say no
   if (!hass.devices || !hass.devices[key]) return false;
   return Object.values(hass.entities).some((e) => e.device_id === key && !e.hidden && e.entity_id.startsWith("camera.") && hass.states[e.entity_id] && hass.states[e.entity_id].state !== "unavailable");
 }
@@ -353,7 +353,7 @@ function hscAutoSize(hass, key) {
 function hscSize(hass, key) {
   hscPrefsLoad(hass);
   const v = HSC_PREFS.size[key];
-  return v === "narrow" || v === "normal" || v === "wide" ? v : hscAutoSize(hass, key);
+  return ["narrow", "normal", "wide", "tall", "big"].includes(v) ? v : hscAutoSize(hass, key);
 }
 // sts sorted by rank: the picked main entity moves to the front
 function hscPickFirst(hass, key, sts) {
@@ -1577,7 +1577,7 @@ class AreaDeviceGrid extends HTMLElement {
         h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
         /* half-column tracks: a card spans two, a wide one four, a narrow one one */
         .grid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
-        .grid > * { grid-column: span 2; } .grid > .dcard2.wide { grid-column: span 4; } .grid > .dcard2.narrow { grid-column: span 1; }
+        .grid > * { grid-column: span 2; } .grid > .dcard2.wide { grid-column: span 4; } .grid > .dcard2.narrow { grid-column: span 1; } .grid > .dcard2.tall { grid-row: span 2; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
         @container (min-width: 1150px) { .grid { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
@@ -2223,6 +2223,8 @@ const DEVICE_CSS = `
   .dgrid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
   .dgrid > * { grid-column: span 2; } .dgrid > .dcard2.wide { grid-column: span 4; } .dgrid > .dcard2.narrow { grid-column: span 1; }
   .rows2 > .dcard2, .rows2 > .dcard2.wide, .rows2 > .dcard2.narrow { grid-column:auto; }
+  /* tall: two rows high, the gap between them included (a camera, a cover) */
+  .dgrid > .dcard2.tall { grid-row: span 2; } .dcard2.dcard2.tall { height:276px; } .rows2 > .dcard2.tall { grid-row:auto; height:132px; }
   /* narrow: the drawing and the name; the rest is in its sheet */
   .dcard2.narrow { padding:14px 12px; } .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
   /* narrow keeps a word of state under the name: "Open", "Dry", coloured when it wants a look */
@@ -2355,16 +2357,16 @@ const SHORTCUT_CSS = `
   .dcard2.hasfeed:not(.fit) { border-color:transparent; color:#fff; background:#2a2d31; }
   .dbg:not(.fit)::after { content:""; position:absolute; inset:0; background: linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 45%, rgba(0,0,0,0) 70%), linear-gradient(to bottom, rgba(0,0,0,.28), transparent 32%); }
   .dbg.loading:not(.fit):not(.camera)::after { display:none; }
-  .dcard2.hasfeed:not(.fit):hover .dbg img { filter: brightness(1.06); }
+  .dcard2.hasfeed:not(.fit):hover .dbg:not(.loading) img:not(.blur) { filter: brightness(1.06); }  /* the blurred copy stays blurred */
   .hasfeed:not(.fit) .dn, .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea, .hasfeed:not(.fit) .ds * { color:#fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
   .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea { color: rgba(255,255,255,.85) !important; }
   .hasfeed:not(.fit) .cm { color:#fff; background: rgba(0,0,0,.35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } .hasfeed:not(.fit) .cm b { color:#fff; }
   /* another shape: whole, on the right, fading into the card */
   .dbg.fit { left:auto !important; width: var(--fw, 132px); max-width:56%; }
-  .dbg.camera img:not(.blur) { position:absolute; inset:0; object-fit:contain;
+  .dbg:is(.camera, .whole) img:not(.blur) { position:absolute; inset:0; object-fit:contain;
      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent), linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); -webkit-mask-composite: source-in;
      mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent), linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); mask-composite: intersect; }
-  .dbg.camera img.blur { position:absolute; inset:0; object-fit:cover; filter: blur(16px) brightness(.7) saturate(1.2); transform: scale(1.2); }
+  .dbg:is(.camera, .whole) img.blur { position:absolute; inset:0; object-fit:cover; filter: blur(16px) brightness(.7) saturate(1.2); transform: scale(1.2); }
   .dbg.fit img { object-fit:contain; object-position: right center; -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent); -webkit-mask-composite: source-in;
      mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent); mask-composite: intersect; }
   .dbg.fit.loading::before { -webkit-mask-image: linear-gradient(to right, transparent, #000 55%); mask-image: linear-gradient(to right, transparent, #000 55%); }
@@ -2546,7 +2548,7 @@ window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h
 function buildDeviceCard(host, m, opts = {}) {
   const hass = host._hass;
   const c = document.createElement("div");
-  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : "");
+  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : m.wide === "tall" ? " tall" : m.wide === "big" ? " wide tall" : "");
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
@@ -2630,9 +2632,12 @@ function buildDeviceCard(host, m, opts = {}) {
     const fitFor = (w, h) => { const r = w / h, cr = (c.offsetWidth || 240) / (c.offsetHeight || 132); return Math.abs(r - cr) / cr > 0.22; };
     const mode = (fit) => { c.classList.toggle("fit", fit); bg.classList.toggle("fit", fit); };
     const narrow = c.classList.contains("narrow");  // a narrow card has no room beside a picture: it always fills
-    mode(pic.kind === "media" && !narrow);  // a guess until the picture is in: covers are square
+    // a tall card has the room for the whole cover: it fills, whole, over a blurred copy, like a camera
+    const whole = pic.kind === "media" && c.classList.contains("tall");
+    if (whole) { bg.classList.add("whole"); const bl = document.createElement("img"); bl.className = "blur"; bl.alt = ""; bl.src = a.entity_picture; bg.prepend(bl); }
+    mode(pic.kind === "media" && !narrow && !whole);  // a guess until the picture is in: covers are square
     img.onload = () => {
-      const fit = pic.kind === "media" && !narrow && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
+      const fit = pic.kind === "media" && !narrow && !whole && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
       if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132)) + "px");
       bg.classList.remove("loading"); c.classList.remove("feedwait");
     };
@@ -3087,6 +3092,7 @@ const MI_CSS = `
   .ds-list.ds-fields { overflow:visible; }
   .mi-form .ds-size { cursor:default; flex-wrap:wrap; }
   .mi-form .ds-f > .ds-seg { flex:none; display:flex; gap:2px; padding:3px; border-radius:12px; background: var(--well); }
+  .mi-form .ds-f.ds-size { flex-wrap:wrap; row-gap:10px; } .mi-form .ds-f.ds-size > span:first-child { flex:1 0 150px; min-width:0; }
   .ds-seg button { display:grid; place-items:center; min-width:44px; height:30px; padding:0 8px; border-radius:9px; font-size:13px; font-weight:600; color: var(--sub); }
   .ds-seg button[aria-checked=true] { background: var(--card); color: var(--txt); box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .mi-form .ds-f { box-sizing:border-box; margin:0; position:relative; display:flex !important; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 10px 8px 14px; text-align:left; color: var(--sub); cursor:pointer; --mdc-icon-size:20px; }
@@ -3346,6 +3352,8 @@ const SIZE_ICON = {
   narrow: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="10" y="2" width="8" height="12" rx="2.5" fill="currentColor"/></svg>`,
   normal: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="6" y="2" width="16" height="12" rx="3" fill="currentColor"/></svg>`,
   wide: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="1" y="2" width="26" height="12" rx="3" fill="currentColor"/></svg>`,
+  tall: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="8" y="0" width="12" height="16" rx="3" fill="currentColor"/></svg>`,
+  big: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="1" y="0" width="26" height="16" rx="3.5" fill="currentColor"/></svg>`,
 };
 function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
@@ -3673,8 +3681,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-label="Labels: add or remove" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
           ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? `<span class="ds-plus" aria-hidden="true">${miIcon("plus")}</span>` : ""}</button>
           ${labOpen ? `<div class="es-menu ds-ldrop" role="menu" aria-label="Labels">${labels.length ? labels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<button role="menuitemcheckbox" aria-checked="${mine.includes(l.label_id)}" data-act="dlabel-tog:${esc(l.label_id)}" style="--lc:${esc(lc(l.color))}"><i></i><span>${esc(l.name)}</span>${mine.includes(l.label_id) ? miIcon("check") : ""}</button>`).join("") : `<small class="mi-hm-t">No labels yet. Make them in Settings › Areas, labels & zones.</small>`}</div>` : ""}</div>
-        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic (${hscAutoSize(h, key)})`, narrow: "Narrow", normal: "Normal", wide: "Wide" }[HSC_PREFS.size[key] || "auto"]}</b></span>
-          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Automatic"], ["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}" aria-label="${l}" title="${l}">${SIZE_ICON[v]}</button>`).join("")}</span></div>
+        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic (${hscAutoSize(h, key)})`, narrow: "Narrow", normal: "Normal", wide: "Wide", tall: "Tall", big: "Wide and tall" }[HSC_PREFS.size[key] || "auto"]}</b></span>
+          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Automatic"], ["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"], ["tall", "Tall"], ["big", "Wide and tall"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}" aria-label="${l}" title="${l}">${SIZE_ICON[v]}</button>`).join("")}</span></div>
       </div>
 `;
     // what can grow gets its own view: device info, entities, and each kind of relationship, as one row each with a count

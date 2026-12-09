@@ -233,6 +233,8 @@ const DEVICE_CSS = `
   .dgrid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
   .dgrid > * { grid-column: span 2; } .dgrid > .dcard2.wide { grid-column: span 4; } .dgrid > .dcard2.narrow { grid-column: span 1; }
   .rows2 > .dcard2, .rows2 > .dcard2.wide, .rows2 > .dcard2.narrow { grid-column:auto; }
+  /* tall: two rows high, the gap between them included (a camera, a cover) */
+  .dgrid > .dcard2.tall { grid-row: span 2; } .dcard2.dcard2.tall { height:276px; } .rows2 > .dcard2.tall { grid-row:auto; height:132px; }
   /* narrow: the drawing and the name; the rest is in its sheet */
   .dcard2.narrow { padding:14px 12px; } .dcard2.narrow .dbot > .sc, .dcard2.narrow .dbot > .rv, .dcard2.narrow .dcorner, .dcard2.narrow .darea { display:none; }
   /* narrow keeps a word of state under the name: "Open", "Dry", coloured when it wants a look */
@@ -365,16 +367,16 @@ const SHORTCUT_CSS = `
   .dcard2.hasfeed:not(.fit) { border-color:transparent; color:#fff; background:#2a2d31; }
   .dbg:not(.fit)::after { content:""; position:absolute; inset:0; background: linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 45%, rgba(0,0,0,0) 70%), linear-gradient(to bottom, rgba(0,0,0,.28), transparent 32%); }
   .dbg.loading:not(.fit):not(.camera)::after { display:none; }
-  .dcard2.hasfeed:not(.fit):hover .dbg img { filter: brightness(1.06); }
+  .dcard2.hasfeed:not(.fit):hover .dbg:not(.loading) img:not(.blur) { filter: brightness(1.06); }  /* the blurred copy stays blurred */
   .hasfeed:not(.fit) .dn, .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea, .hasfeed:not(.fit) .ds * { color:#fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
   .hasfeed:not(.fit) .ds, .hasfeed:not(.fit) .darea { color: rgba(255,255,255,.85) !important; }
   .hasfeed:not(.fit) .cm { color:#fff; background: rgba(0,0,0,.35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } .hasfeed:not(.fit) .cm b { color:#fff; }
   /* another shape: whole, on the right, fading into the card */
   .dbg.fit { left:auto !important; width: var(--fw, 132px); max-width:56%; }
-  .dbg.camera img:not(.blur) { position:absolute; inset:0; object-fit:contain;
+  .dbg:is(.camera, .whole) img:not(.blur) { position:absolute; inset:0; object-fit:contain;
      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent), linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); -webkit-mask-composite: source-in;
      mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent), linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); mask-composite: intersect; }
-  .dbg.camera img.blur { position:absolute; inset:0; object-fit:cover; filter: blur(16px) brightness(.7) saturate(1.2); transform: scale(1.2); }
+  .dbg:is(.camera, .whole) img.blur { position:absolute; inset:0; object-fit:cover; filter: blur(16px) brightness(.7) saturate(1.2); transform: scale(1.2); }
   .dbg.fit img { object-fit:contain; object-position: right center; -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent); -webkit-mask-composite: source-in;
      mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 22%, #000 55%), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent); mask-composite: intersect; }
   .dbg.fit.loading::before { -webkit-mask-image: linear-gradient(to right, transparent, #000 55%); mask-image: linear-gradient(to right, transparent, #000 55%); }
@@ -556,7 +558,7 @@ window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h
 function buildDeviceCard(host, m, opts = {}) {
   const hass = host._hass;
   const c = document.createElement("div");
-  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : "");
+  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : m.wide === "tall" ? " tall" : m.wide === "big" ? " wide tall" : "");
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
@@ -640,9 +642,12 @@ function buildDeviceCard(host, m, opts = {}) {
     const fitFor = (w, h) => { const r = w / h, cr = (c.offsetWidth || 240) / (c.offsetHeight || 132); return Math.abs(r - cr) / cr > 0.22; };
     const mode = (fit) => { c.classList.toggle("fit", fit); bg.classList.toggle("fit", fit); };
     const narrow = c.classList.contains("narrow");  // a narrow card has no room beside a picture: it always fills
-    mode(pic.kind === "media" && !narrow);  // a guess until the picture is in: covers are square
+    // a tall card has the room for the whole cover: it fills, whole, over a blurred copy, like a camera
+    const whole = pic.kind === "media" && c.classList.contains("tall");
+    if (whole) { bg.classList.add("whole"); const bl = document.createElement("img"); bl.className = "blur"; bl.alt = ""; bl.src = a.entity_picture; bg.prepend(bl); }
+    mode(pic.kind === "media" && !narrow && !whole);  // a guess until the picture is in: covers are square
     img.onload = () => {
-      const fit = pic.kind === "media" && !narrow && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
+      const fit = pic.kind === "media" && !narrow && !whole && fitFor(img.naturalWidth, img.naturalHeight); mode(fit);  // a camera always fills
       if (fit) bg.style.setProperty("--fw", Math.round((img.naturalWidth / img.naturalHeight) * (c.offsetHeight || 132)) + "px");
       bg.classList.remove("loading"); c.classList.remove("feedwait");
     };

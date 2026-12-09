@@ -206,6 +206,7 @@ const MI_CSS = `
   .ds-list.ds-fields { overflow:visible; }
   .mi-form .ds-size { cursor:default; flex-wrap:wrap; }
   .mi-form .ds-f > .ds-seg { flex:none; display:flex; gap:2px; padding:3px; border-radius:12px; background: var(--well); }
+  .mi-form .ds-f.ds-size { flex-wrap:wrap; row-gap:10px; } .mi-form .ds-f.ds-size > span:first-child { flex:1 0 150px; min-width:0; }
   .ds-seg button { display:grid; place-items:center; min-width:44px; height:30px; padding:0 8px; border-radius:9px; font-size:13px; font-weight:600; color: var(--sub); }
   .ds-seg button[aria-checked=true] { background: var(--card); color: var(--txt); box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .mi-form .ds-f { box-sizing:border-box; margin:0; position:relative; display:flex !important; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 10px 8px 14px; text-align:left; color: var(--sub); cursor:pointer; --mdc-icon-size:20px; }
@@ -465,6 +466,8 @@ const SIZE_ICON = {
   narrow: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="10" y="2" width="8" height="12" rx="2.5" fill="currentColor"/></svg>`,
   normal: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="6" y="2" width="16" height="12" rx="3" fill="currentColor"/></svg>`,
   wide: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="1" y="2" width="26" height="12" rx="3" fill="currentColor"/></svg>`,
+  tall: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="8" y="0" width="12" height="16" rx="3" fill="currentColor"/></svg>`,
+  big: `<svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><rect x="1" y="0" width="26" height="16" rx="3.5" fill="currentColor"/></svg>`,
 };
 function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
@@ -792,8 +795,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         <div class="ds-lwrap"><button class="ds-f" data-act="dlabels" aria-label="Labels: add or remove" aria-haspopup="menu" aria-expanded="${labOpen}"${dis}><span><small>Labels</small>
           ${mine.length ? `<span class="ds-lv">${mine.map((lid) => { const l = lab(lid); return `<span class="ds-label" style="--lc:${esc(lc(l.color))}"><i></i>${esc(l.name)}</span>`; }).join("")}</span>` : `<b class="none">None</b>`}</span>${admin ? `<span class="ds-plus" aria-hidden="true">${miIcon("plus")}</span>` : ""}</button>
           ${labOpen ? `<div class="es-menu ds-ldrop" role="menu" aria-label="Labels">${labels.length ? labels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<button role="menuitemcheckbox" aria-checked="${mine.includes(l.label_id)}" data-act="dlabel-tog:${esc(l.label_id)}" style="--lc:${esc(lc(l.color))}"><i></i><span>${esc(l.name)}</span>${mine.includes(l.label_id) ? miIcon("check") : ""}</button>`).join("") : `<small class="mi-hm-t">No labels yet. Make them in Settings › Areas, labels & zones.</small>`}</div>` : ""}</div>
-        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic (${hscAutoSize(h, key)})`, narrow: "Narrow", normal: "Normal", wide: "Wide" }[HSC_PREFS.size[key] || "auto"]}</b></span>
-          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Automatic"], ["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}" aria-label="${l}" title="${l}">${SIZE_ICON[v]}</button>`).join("")}</span></div>
+        <div class="ds-f ds-size"><span><small>Card size</small><b>${{ auto: `Automatic (${hscAutoSize(h, key)})`, narrow: "Narrow", normal: "Normal", wide: "Wide", tall: "Tall", big: "Wide and tall" }[HSC_PREFS.size[key] || "auto"]}</b></span>
+          <span class="ds-seg" role="radiogroup" aria-label="Card size">${[["auto", "Automatic"], ["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"], ["tall", "Tall"], ["big", "Wide and tall"]].map(([v, l]) => `<button role="radio" aria-checked="${(HSC_PREFS.size[key] || "auto") === v}" data-act="dsize:${v}" aria-label="${l}" title="${l}">${SIZE_ICON[v]}</button>`).join("")}</span></div>
       </div>
 `;
     // what can grow gets its own view: device info, entities, and each kind of relationship, as one row each with a count

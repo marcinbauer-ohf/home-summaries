@@ -78,7 +78,7 @@ class AreaDeviceGrid extends HTMLElement {
         h2 .kl:focus-visible { outline:2px solid var(--primary-color); }
         /* half-column tracks: a card spans two, a wide one four, a narrow one one */
         .grid { display:grid; gap:12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
-        .grid > * { grid-column: span 2; } .grid > .dcard2.wide { grid-column: span 4; } .grid > .dcard2.narrow { grid-column: span 1; }
+        .grid > * { grid-column: span 2; } .grid > .dcard2.wide { grid-column: span 4; } .grid > .dcard2.narrow { grid-column: span 1; } .grid > .dcard2.tall { grid-row: span 2; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
         @container (min-width: 1150px) { .grid { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
