@@ -261,7 +261,8 @@ function auChanges(hass, cfg) {
   const acts = auList(cfg.actions || cfg.action), ids = new Set();
   const walk = (x, k) => {
     if (Array.isArray(x)) return x.forEach((y) => walk(y, k));
-    if (x && typeof x === "object") return Object.entries(x).forEach(([kk, v]) => walk(v, kk));
+    // what it only checks (an if, a choose option's conditions, a wait) is not what it changes
+    if (x && typeof x === "object") return Object.entries(x).forEach(([kk, v]) => { if (!["if", "conditions", "condition", "wait_for_trigger", "wait_template", "until", "while"].includes(kk)) walk(v, kk); });
     if (typeof x !== "string") return;
     if (k === "entity_id") for (const e of x.split(",").map((y) => y.trim())) { if (hass.states[e] && !e.startsWith("automation.")) ids.add(e); }
     if (k === "device_id" && hass.devices && hass.devices[x]) { const e = devEntities(hass, x)[0]; if (e && hass.states[e]) ids.add(e); }
