@@ -14,7 +14,9 @@ let AU_FOLD = (() => { try { return localStorage.getItem("hsc-autos-folded") ===
 const auList = (xs) => (Array.isArray(xs) ? xs : xs == null ? [] : [xs]);
 const auHuman = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 function auNames(hass, t) {
-  const ent = (id) => (hass.states[id] && hass.states[id].attributes.friendly_name) || id;
+  // an entity by its device's name when it has one ("Hallway light", not "Hallway light Light")
+  const ent = (id) => { const r = hass.entities && hass.entities[id], d = r && r.device_id && hass.devices && hass.devices[r.device_id];
+    return d ? d.name_by_user || d.name : (hass.states[id] && hass.states[id].attributes.friendly_name) || id; };
   const dev = (id) => (hass.devices && hass.devices[id] && (hass.devices[id].name_by_user || hass.devices[id].name)) || "a device";
   const area = (id) => (hass.areas && hass.areas[id] && hass.areas[id].name) || id;
   const n = [...auList(t && t.entity_id).map(ent), ...auList(t && t.device_id).map(dev), ...auList(t && t.area_id).map(area)];
@@ -368,13 +370,14 @@ function auCond(hass, c) {
   return auHuman(t);
 }
 // Each step of its actions, as a row: what it does, a quiet line when it only sometimes happens, and the device it touches
+const auLow = (s) => String(s).replace(/^(It's|It was|A |Not:)/, (x) => x.charAt(0).toLowerCase() + x.slice(1));
 function auRows(hass, acts, only) {
   const rows = [];
   for (const a of auList(acts)) {
     if (!a || a.enabled === false) continue;
     if (a.delay != null) { const prev = rows[rows.length - 1]; if (prev) prev.sub = [prev.sub, `Then waits ${auDur(a.delay)}`].filter(Boolean).join(" · "); continue; }
-    if (a.if) { const when = auList(a.if).map((c) => auCond(hass, c)).join(", "); rows.push(...auRows(hass, a.then, `Only if ${when.charAt(0).toLowerCase()}${when.slice(1)}`)); continue; }
-    if (a.choose) { auList(a.choose).forEach((o) => rows.push(...auRows(hass, o.sequence, `Only if ${auList(o.conditions).map((c) => auCond(hass, c)).join(", ").replace(/^./, (x) => x.toLowerCase())}`))); continue; }
+    if (a.if) { const when = auList(a.if).map((c) => auCond(hass, c)).join(", "); rows.push(...auRows(hass, a.then, `Only if ${auLow(when)}`)); continue; }
+    if (a.choose) { auList(a.choose).forEach((o) => rows.push(...auRows(hass, o.sequence, `Only if ${auLow(auList(o.conditions).map((c) => auCond(hass, c)).join(", "))}`))); continue; }
     if (a.sequence || a.parallel) { rows.push(...auRows(hass, a.sequence || a.parallel, only)); continue; }
     if (a.stop) continue;
     const ch = auChanges(hass, { actions: [a] });
