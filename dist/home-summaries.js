@@ -1,5 +1,5 @@
-// Home Summaries 0.7.78 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.78";
+// Home Summaries 0.7.79 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.79";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1912,7 +1912,8 @@ const AU_CSS = `
 const AU_TRACE = new Map();   // entity id -> { key, last } (the newest run, from trace/list)
 const AU_STOP = new Set(["at", "the", "and", "when", "turns", "becomes", "changes", "is", "on", "off", "in", "of", "a", "an", "you", "say", "goes"]);
 function auGlyph(hass, t) {
-  const p = (t && (t.trigger || t.platform)) || "";
+  if (!t || typeof t !== "object") return "robot-outline";
+  const p = t.trigger || t.platform || "";
   if (p.includes(".")) {
     const [dom, ev] = p.split(".");
     return { sun: ev === "sunrise" ? "weather-sunset-up" : "weather-sunset-down", motion: "motion-sensor", occupancy: "account-search", presence: "account-search",

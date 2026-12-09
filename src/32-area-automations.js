@@ -196,7 +196,8 @@ const AU_CSS = `
 const AU_TRACE = new Map();   // entity id -> { key, last } (the newest run, from trace/list)
 const AU_STOP = new Set(["at", "the", "and", "when", "turns", "becomes", "changes", "is", "on", "off", "in", "of", "a", "an", "you", "say", "goes"]);
 function auGlyph(hass, t) {
-  const p = (t && (t.trigger || t.platform)) || "";
+  if (!t || typeof t !== "object") return "robot-outline";
+  const p = t.trigger || t.platform || "";
   if (p.includes(".")) {
     const [dom, ev] = p.split(".");
     return { sun: ev === "sunrise" ? "weather-sunset-up" : "weather-sunset-down", motion: "motion-sensor", occupancy: "account-search", presence: "account-search",
