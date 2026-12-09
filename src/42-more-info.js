@@ -139,10 +139,10 @@ const MI_CSS = `
   .mi-graph.fill { flex:1 1 auto; min-height:160px; }
   /* control views: with a chart, the chart keeps a modest height at the bottom and the reading takes the space above it, so
      the faint drawing never runs into the chart; without one, the controls sit in the middle of the space */
-  :is(.mi-body, .mi-fold)[data-view=graph] > .mi-hero { flex:1 0 auto; min-height:224px; height:auto; }
-  :is(.mi-body, .mi-fold)[data-view=graph] > .mi-graph { flex:none; }
-  :is(.mi-body, .mi-fold)[data-view=center] > :first-child { margin-top:auto; }
-  :is(.mi-body, .mi-fold)[data-view=center] > :last-child { margin-bottom:auto; }
+  :is(.mi-body, .mi-fold, .mi-solo)[data-view=graph] > .mi-hero { flex:1 0 auto; min-height:224px; height:auto; }
+  :is(.mi-body, .mi-fold, .mi-solo)[data-view=graph] > .mi-graph { flex:none; }
+  :is(.mi-body, .mi-fold, .mi-solo)[data-view=center] > :first-child { margin-top:auto; }
+  :is(.mi-body, .mi-fold, .mi-solo)[data-view=center] > :last-child { margin-bottom:auto; }
   .mi-plot { position:relative; flex:1 1 auto; height:var(--h, 120px); min-height:var(--h, 120px); }
   .mi-graph.fill .mi-plot { height:auto; }
   .mi-chart { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; }
@@ -373,7 +373,9 @@ const MI_CSS = `
   .mi-ftile .fi.tg { all:unset; box-sizing:border-box; cursor:pointer; flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%;
                      background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; transition: background-color .2s, transform .1s; }
   .mi-ftile .fi.tg:hover { background: color-mix(in srgb, var(--fc) 28%, transparent); } .mi-ftile .fi.tg:active { transform: scale(.92); }
-  .mi-ftile .fi.tg:focus-visible { outline:2px solid var(--primary-text-color, #212121); outline-offset:2px; } .mi-dedit.solo { align-self:stretch; margin:-8px 0 0; border:0; border-radius:12px; justify-content:center; }
+  .mi-ftile .fi.tg:focus-visible { outline:2px solid var(--primary-text-color, #212121); outline-offset:2px; } .mi-dedit.solo { align-self:center; margin:4px 0 0; padding:8px 14px; border:0; border-radius:999px; justify-content:center; gap:6px; font-size:13px; font-weight:500; color:var(--secondary-text-color); }
+  .mi-dedit.solo ha-icon { --mdc-icon-size:18px; }
+  .mi-solo { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
   .mi-allb:hover, .mi-allb[aria-expanded=true] { background: var(--well); color: var(--txt); }
@@ -989,12 +991,15 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
     const heading = `<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>`;
     const slot = backStyle === "handle" ? `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>` : "";
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? (slot ? `${slot}${featureList(tiles, dname, true)}` : `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}`) : "";
-    const all = feats ? `${sticky}<div class="mi-fold">${html}</div>${feats}` : html;
+    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? (slot ? `${slot}${featureList(tiles, dname, true)}${editBtn(h)}` : `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}${editBtn(h)}`) : "";
+    const solo = !feats && tab === "control" && !inBrowse ? editBtn(h) : "";
+    const all = feats ? `${sticky}<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
     const view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center", fold = body.querySelector(".mi-fold");
-    body.dataset.view = fold ? "" : view; body.toggleAttribute("data-fold", !!fold);
+    const soloEl = body.querySelector(":scope > .mi-solo");
+    body.dataset.view = fold || soloEl ? "" : view; body.toggleAttribute("data-fold", !!fold);
+    if (soloEl) soloEl.dataset.view = view;
     // below the fold: the control takes the view but for a sliver, where the features' heading and first row peek in
     if (fold) { fold.dataset.view = view; fold.style.minHeight = foldH(body); }
     body.setAttribute("aria-label", shortName(h, sel, dname));
