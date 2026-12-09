@@ -1,5 +1,5 @@
-// Home Summaries 0.7.74 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.74";
+// Home Summaries 0.7.75 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.75";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1722,9 +1722,9 @@ if (!customElements.get("discovered-devices-card")) customElements.define("disco
 const AU_CFG = new Map();   // entity id -> config, or null while loading
 const AU_REL = new Map();   // area id -> { at, ids }
 // prototype: four ways to show them, picked from the section's ⋮ (kept per browser)
-const AU_VIEWS = [["tiles", "Tiles", "Like the tile card: the icon turns it on or off"], ["list", "List", "One compact list, devices in a line"],
+const AU_VIEWS = [["card", "Card", "Name, one line, the devices it changes"], ["tiles", "Tiles", "Like the tile card: the icon turns it on or off"], ["list", "List", "One compact list, devices in a line"],
   ["faces", "Device faces", "The devices it uses, drawn, above its name"], ["timeline", "Last run", "In the order they last ran"]];
-let AU_VIEW = (() => { try { const v = localStorage.getItem("hsc-autos-view"); return AU_VIEWS.some(([k]) => k === v) ? v : "tiles"; } catch (e) { return "tiles"; } })();
+let AU_VIEW = (() => { try { const v = localStorage.getItem("hsc-autos-view2"); return AU_VIEWS.some(([k]) => k === v) ? v : "card"; } catch (e) { return "card"; } })();
 let AU_FOLD = (() => { try { return localStorage.getItem("hsc-autos-folded") === "1"; } catch (e) { return false; } })();
 
 const auList = (xs) => (Array.isArray(xs) ? xs : xs == null ? [] : [xs]);
@@ -1751,6 +1751,15 @@ function auTrigger(hass, t) {
     if (to != null) return `${who} becomes ${auHuman(to)}`;
     if (from != null) return `${who} stops being ${auHuman(from)}`;
     return `${who} changes`;
+  }
+  if (p && p.includes(".")) {
+    const [dom, ev] = p.split("."), on = auNames(hass, t.target || {}) || "something";
+    if (dom === "sun") return `At ${auOffset(t.options && t.options.offset)}${ev}`;
+    if (dom === "motion") return ev === "cleared" ? `No motion at ${on}` : `${on} sees motion`;
+    if (dom === "occupancy" || dom === "presence") return ev === "cleared" ? `${on} is empty` : `Someone is at ${on}`;
+    if (ev === "opened" || ev === "closed") return `${on} ${ev === "opened" ? "opens" : "closes"}`;
+    if (dom === "event") return `${on} is pressed`;
+    return `${on} ${auHuman(ev).toLowerCase()}`;
   }
   if (p === "numeric_state") return `${who} goes ${t.above != null ? `above ${t.above}` : `below ${t.below}`}`;
   if (p === "time") return `At ${auList(t.at).map(auTime).join(" or ")}`;
@@ -1895,6 +1904,266 @@ const AU_CSS = `
   .du ha-icon { flex:none; color: var(--au); } .du.more { padding:0 9px; color: var(--secondary-text-color); }
   .wait { height:12px; border-radius:6px; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }`;
 
+// ---------------------------------------------------------------------------
+// The automation card (F): the device card's shell. What starts it, top left; its name over one line, bottom left;
+// the devices it changes where a device card has its button. Nothing on it is a control: a tap opens the details.
+// The one line, the first that applies: a problem, running now, turned off, then what starts it (with the next time
+// for a schedule). When the name already says what starts it, the line says what it does instead.
+const AU_TRACE = new Map();   // entity id -> { key, last } (the newest run, from trace/list)
+const AU_STOP = new Set(["at", "the", "and", "when", "turns", "becomes", "changes", "is", "on", "off", "in", "of", "a", "an", "you", "say", "goes"]);
+function auGlyph(hass, t) {
+  const p = (t && (t.trigger || t.platform)) || "";
+  if (p.includes(".")) {
+    const [dom, ev] = p.split(".");
+    return { sun: ev === "sunrise" ? "weather-sunset-up" : "weather-sunset-down", motion: "motion-sensor", occupancy: "account-search", presence: "account-search",
+      door: "door", window: "window-open-variant", garage_door: "garage", event: "gesture-tap-button", button: "gesture-tap-button" }[dom] || "flash";
+  }
+  if (p === "time") return "clock-outline";
+  if (p === "time_pattern") return "update";
+  if (p === "sun") return t.event === "sunrise" ? "weather-sunset-up" : "weather-sunset-down";
+  if (p === "conversation") return "account-voice";
+  if (p === "zone") return "map-marker-radius";
+  if (p === "homeassistant") return "home-assistant";
+  if (p === "calendar") return "calendar";
+  if (p === "tag") return "nfc-variant";
+  if (p === "device") return "gesture-tap-button";
+  if (p === "webhook" || p === "mqtt" || p === "template" || p === "event") return "flash";
+  const id = auList(t.entity_id)[0] || "", st = id && hass.states[id], d = id.split(".")[0], dc = st && st.attributes.device_class;
+  if (d === "binary_sensor") return { motion: "motion-sensor", occupancy: "account-search", presence: "account-search", door: "door", window: "window-open-variant",
+    opening: "door", garage_door: "garage", moisture: "water-alert", smoke: "smoke-detector", vibration: "vibrate" }[dc] || "radiobox-marked";
+  if (d === "sensor") return dc === "temperature" ? "thermometer" : dc === "humidity" ? "water-percent" : dc === "illuminance" ? "brightness-5" : "gauge";
+  if (d === "person" || d === "device_tracker") return "account";
+  if (d === "event") return "gesture-tap-button";
+  return { light: "lightbulb", switch: "power-socket-eu", cover: "blinds-horizontal", media_player: "speaker", climate: "thermostat", lock: "lock", input_boolean: "toggle-switch-outline" }[d] || "flash";
+}
+// When it runs next: a time of day, or the sun
+function auNext(hass, t) {
+  const p = (t && (t.trigger || t.platform)) || "";
+  if (p === "time") {
+    const at = auList(t.at).find((v) => typeof v === "string" && /^\d\d:\d\d/.test(v));
+    if (!at) return null;
+    const [hh, mm] = at.split(":").map(Number), d = new Date(); d.setHours(hh, mm, 0, 0);
+    if (d <= new Date()) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  if (p === "sun" || p === "sun.sunset" || p === "sun.sunrise") {
+    const sun = hass.states["sun.sun"], ev = p === "sun" ? t.event : p.split(".")[1];
+    const v = sun && sun.attributes[ev === "sunrise" ? "next_rising" : "next_setting"];
+    return v ? new Date(v) : null;
+  }
+  return null;
+}
+function auWhen(d, withClock) {
+  const mins = Math.round((d - Date.now()) / 60000), clock = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (mins < 60) return `in ${Math.max(1, mins)} min`;
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const n = Math.round((new Date(d).setHours(0, 0, 0, 0) - day) / 86400000);
+  const word = n === 0 ? "today" : n === 1 ? "tomorrow" : d.toLocaleDateString([], { weekday: "long" });
+  return withClock ? `${word} at ${clock}` : word;
+}
+// The name without the area it is shown in: "[Hallway] Light at sunset", "Hallway: light at sunset", "Hallway light at sunset"
+function auShortName(name, areaName) {
+  if (!areaName) return name;
+  const a = areaName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const out = String(name).replace(new RegExp(`^\\s*\\[?${a}\\]?\\s*[:\\-–—|·]?\\s*`, "i"), "");
+  return out && out !== name ? out.charAt(0).toUpperCase() + out.slice(1) : name;
+}
+// The devices it changes (only its actions), with what it sends a notification to
+function auChanges(hass, cfg) {
+  const acts = auList(cfg.actions || cfg.action), out = auDevices(hass, { actions: acts });
+  const notify = JSON.stringify(acts).match(/"(?:action|service)":"(notify|persistent_notification)\./);
+  return { list: out, notify: !!notify };
+}
+function auStatus(hass, id, cfg, areaName) {
+  const st = hass.states[id], tr = AU_TRACE.get(id), trig = cfg ? auList(cfg.triggers || cfg.trigger).filter((x) => x && x.enabled !== false) : [];
+  const name = auShortName(st.attributes.friendly_name || id, areaName);
+  if (st.state === "unavailable") return { tone: "attention", name, line: "Needs attention · it can't start", badge: "alert-circle" };
+  if (tr && tr.last && tr.last.script_execution === "error") return { tone: "attention", name, line: `Needs attention · last run stopped with an error`, badge: "alert-circle" };
+  if (Number(st.attributes.current) > 0) return { tone: "running", name, line: "Running now", badge: "play-circle" };
+  if (st.state === "off") return { tone: "off", name, line: "Turned off", badge: "pause-circle" };
+  if (!cfg) return { tone: "normal", name, line: "…" };
+  const first = trig[0], phrase = first ? auTrigger(hass, first) : "Only when you run it", next = trig.length === 1 ? auNext(hass, first) : null;
+  const words = phrase.toLowerCase().replace(/[“”".,]/g, "").split(/\s+/).filter((w) => w.length > 2 && !AU_STOP.has(w) && !/^\d/.test(w));
+  const said = words.length && words.every((w) => name.toLowerCase().includes(w));
+  const what = auSteps(hass, cfg.actions || cfg.action, auAction);
+  const clocked = /\d:\d\d/.test(phrase);
+  let line = said ? (next ? auWhen(next, true).replace(/^./, (c) => c.toUpperCase()) : what || phrase)
+    : next ? `${phrase} · ${auWhen(next, !clocked)}` : trig.length > 1 ? `${phrase}, or ${trig.length - 1} more` : phrase;
+  return { tone: "normal", name, line };
+}
+function auTraceFetch(hass, id, onDone) {
+  const st = hass.states[id], aid = st && st.attributes.id, key = `${aid}|${st && st.attributes.last_triggered}`;
+  const had = AU_TRACE.get(id);
+  if (!aid || (had && had.key === key)) return;
+  AU_TRACE.set(id, { key, last: had && had.last });
+  hass.callWS({ type: "trace/list", domain: "automation", item_id: aid }).then((r) => {
+    const last = (r || []).slice().sort((a, b) => String((b.timestamp || {}).start).localeCompare(String((a.timestamp || {}).start)))[0];
+    AU_TRACE.set(id, { key, last });
+  }).catch(() => {}).finally(onDone);
+}
+function auTiles(hass, ch, max = 3) {
+  const items = [];
+  if (ch.notify) items.push(`<span class="ak-i" title="Notification"><ha-icon icon="mdi:cellphone-message"></ha-icon></span>`);
+  for (const u of ch.list) {
+    if (u.d) { const e = devEntities(hass, u.d)[0], art = e && typeof devArt === "function" ? devArt(hass, u.d, e, 20) : "";
+      items.push(`<span class="ak-i" title="${esc(u.name)}">${art || `<ha-icon icon="mdi:devices"></ha-icon>`}</span>`); }
+    else { const st = hass.states[u.e], c = st && activeColor(st);
+      items.push(`<span class="ak-i" title="${esc(u.name)}"${c ? ` style="color:${c}"` : ""}><ha-icon icon="${esc((st && st.attributes.icon) || "mdi:" + auGlyph(hass, { entity_id: u.e }))}"></ha-icon></span>`); }
+  }
+  const more = items.length - max;
+  return items.length ? `<span class="ak-d">${items.slice(0, more > 0 ? max - 1 : max).join("")}${more > 0 ? `<span class="ak-i n">+${more + 1}</span>` : ""}</span>` : "";
+}
+const AU_CARD_CSS = `
+  .au.plain { background:none; padding:0; margin-top:8px; }
+  .au.plain .au-h { padding:2px 4px 10px; font-size:16px; } .au.plain .au-h .ic { display:none; }
+  .au-g.card { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+  .ak { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:132px; padding:16px; min-width:0;
+        border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border:1px solid var(--divider-color, #e0e0e0); font-family:${HSC_FONT}; }
+  .ak:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .ak:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+  .ak-g { position:relative; display:grid; place-items:center; width:40px; height:40px; border-radius:12px; --mdc-icon-size:24px;
+          color: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .ak-b { position:absolute; right:-6px; bottom:-6px; display:grid; place-items:center; width:20px; height:20px; border-radius:50%; --mdc-icon-size:16px;
+          background: var(--ha-card-background, var(--card-background-color, #fff)); }
+  .ak-bot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
+  .ak-t { flex:1; min-width:0; display:grid; gap:2px; }
+  .ak-t b { font-size:16px; font-weight:500; line-height:22px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ak-t small { font-size:13px; line-height:18px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ak-d { flex:none; display:flex; gap:4px; padding:4px; border-radius:12px; background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }
+  .ak-i { display:grid; place-items:center; width:28px; height:28px; border-radius:8px; line-height:0; overflow:hidden; --mdc-icon-size:16px; color: var(--secondary-text-color);
+          background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+  .ak-i svg { width:20px; height:20px; } .ak-i.n { font-size:11px; font-weight:600; line-height:1; }
+  .ak.running { border-color: color-mix(in srgb, var(--au) 60%, transparent); }
+  .ak.running .ak-g { color: var(--au); background: color-mix(in srgb, var(--au) 20%, transparent); } .ak.running .ak-t small, .ak.running .ak-b { color: var(--au); }
+  .ak.attention { border-color: color-mix(in srgb, var(--warning-color, #ffa600) 50%, transparent); }
+  .ak.attention .ak-g { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent); }
+  .ak.attention .ak-t small, .ak.attention .ak-b { color: var(--warning-color, #ffa600); }
+  .ak.off { opacity:.6; } .ak.off .ak-b { color: var(--secondary-text-color); }
+`;
+
+// ---- the details, on a tap ----
+function auDur(v) {
+  if (v == null) return "a while";
+  let s = 0;
+  if (typeof v === "object") s = (v.hours || 0) * 3600 + (v.minutes || 0) * 60 + (v.seconds || 0);
+  else if (typeof v === "string" && /^\d+:\d+(:\d+)?$/.test(v)) { const [a, b, c] = v.split(":").map(Number); s = c == null ? a * 60 + b : a * 3600 + b * 60 + c; }
+  else if (!isNaN(Number(v))) s = Number(v);
+  else return "a while";
+  return s >= 3600 ? `${Math.round(s / 360) / 10} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`;
+}
+const AU_DAYS = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+function auCond(hass, c) {
+  if (!c || typeof c !== "object") return "";
+  const t = c.condition, who = auNames(hass, c) || "something";
+  if (c.alias) return c.alias;
+  if (t === "state") { const v = auList(c.state)[0]; return v === "not_home" ? `${who} is away` : v === "home" ? `${who} is home` : `${who} is ${auHuman(v).toLowerCase()}`; }
+  if (t === "numeric_state") return `${who} is ${c.above != null ? `above ${c.above}` : `below ${c.below}`}`;
+  if (t === "sun") return c.after === "sunset" && c.before === "sunrise" ? "It's dark outside" : c.after === "sunrise" && c.before === "sunset" ? "It's light outside"
+    : c.after ? `It's after ${c.after}` : `It's before ${c.before}`;
+  if (t === "time") {
+    const days = auList(c.weekday);
+    if (days.length) { const wk = ["mon", "tue", "wed", "thu", "fri"]; return days.length === 5 && wk.every((d) => days.includes(d)) ? "It's a weekday"
+      : days.length === 2 && days.includes("sat") && days.includes("sun") ? "It's the weekend" : `It's ${days.map((d) => AU_DAYS[d] || d).join(" or ")}`; }
+    return c.after && c.before ? `It's between ${auTime(c.after)} and ${auTime(c.before)}` : c.after ? `It's after ${auTime(c.after)}` : `It's before ${auTime(c.before)}`;
+  }
+  if (t === "zone") return `${who} is in ${auNames(hass, { entity_id: c.zone })}`;
+  if (t === "trigger") return "It was started a certain way";
+  if (t === "template") return "A custom check passes";
+  if (t === "and" || t === "or") { const xs = auList(c.conditions).map((x) => auCond(hass, x)).filter(Boolean); return xs.join(t === "and" ? ", and " : ", or "); }
+  if (t === "not") return `Not: ${auList(c.conditions).map((x) => auCond(hass, x)).join(", ")}`;
+  return auHuman(t);
+}
+// Each step of its actions, as a row: what it does, a quiet line when it only sometimes happens, and the device it touches
+function auRows(hass, acts, only) {
+  const rows = [];
+  for (const a of auList(acts)) {
+    if (!a || a.enabled === false) continue;
+    if (a.delay != null) { const prev = rows[rows.length - 1]; if (prev) prev.sub = [prev.sub, `Then waits ${auDur(a.delay)}`].filter(Boolean).join(" · "); continue; }
+    if (a.if) { const when = auList(a.if).map((c) => auCond(hass, c)).join(", "); rows.push(...auRows(hass, a.then, `Only if ${when.charAt(0).toLowerCase()}${when.slice(1)}`)); continue; }
+    if (a.choose) { auList(a.choose).forEach((o) => rows.push(...auRows(hass, o.sequence, `Only if ${auList(o.conditions).map((c) => auCond(hass, c)).join(", ").replace(/^./, (x) => x.toLowerCase())}`))); continue; }
+    if (a.sequence || a.parallel) { rows.push(...auRows(hass, a.sequence || a.parallel, only)); continue; }
+    if (a.stop) continue;
+    const ch = auChanges(hass, { actions: [a] });
+    rows.push({ text: a.alias || auAction(hass, a), sub: only || "", tile: auTiles(hass, ch, 1) || `<span class="ak-d"><span class="ak-i"><ha-icon icon="mdi:flash"></ha-icon></span></span>` });
+  }
+  return rows;
+}
+const AU_RESULT = { finished: ["check-circle", "Finished"], failed_conditions: ["minus-circle-outline", "Stopped: a condition wasn't met"], failed_single: ["minus-circle-outline", "Skipped: it was already running"],
+  error: ["alert-circle", "Stopped with an error"], aborted: ["minus-circle-outline", "Stopped early"], cancelled: ["minus-circle-outline", "Cancelled"], running: ["play-circle", "Running now"] };
+function openAutoDialog(host, id, areaName) {
+  const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
+  const root = document.createElement("hsc-dialog-root"), sh = root.attachShadow({ mode: "open" });
+  const h = () => host._h;
+  sh.innerHTML = `<style>${MI_CSS}${SS_CSS}${AU_CSS}${AU_CARD_CSS}
+    .ss-sheet { --au: var(--hsc-automation-color, #6b5bd2); }
+    .ak-host.running .ss-head .ak-g { color: var(--au); background: color-mix(in srgb, var(--au) 20%, transparent); }
+    .ak-host.attention .ss-head .ak-g { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent); }
+    .ad-b { overflow-y:auto; padding:4px 20px 20px; display:grid; gap:22px; border-top:1px solid var(--edge); padding-top:18px; }
+    .ad-b h3 { margin:0 0 10px; font-size:13px; font-weight:500; color: var(--sub); }
+    .ad-r { display:flex; align-items:center; gap:12px; min-height:36px; } .ad-r + .ad-r { margin-top:10px; }
+    .ad-r .ak-d { padding:0; background:none; } .ad-r .ak-i { width:36px; height:36px; border-radius:12px; --mdc-icon-size:20px; } .ad-r .ak-i svg { width:24px; height:24px; }
+    .ad-r span.t { display:grid; gap:2px; font-size:15px; line-height:20px; } .ad-r small { font-size:13px; color: var(--sub); }
+    .ad-last { padding:14px 16px; border-radius:20px; border:1px solid var(--edge); display:flex; align-items:center; gap:10px; font-size:14px; --mdc-icon-size:20px; }
+    .ad-f { display:flex; gap:8px; flex-wrap:wrap; padding:12px 16px 16px; border-top:1px solid var(--edge); }
+    .ad-f button { height:44px; padding:0 18px; border-radius:22px; font-size:14px; font-weight:600; display:inline-flex !important; align-items:center; }
+    .ad-f .p { background: var(--txt); color: var(--card); } .ad-f .s { background: var(--well); } .ad-f .l { color: var(--primary-color); padding:0 12px; }
+  </style>
+  <div class="mi in"><div class="ss-sheet" role="dialog" aria-modal="true" aria-labelledby="ad-t" tabindex="-1">
+    <header class="ss-head"><span class="ak-g"><ha-icon></ha-icon></span><div style="min-width:0"><h2 id="ad-t"></h2><small></small></div>
+      <button class="mi-ib" data-close aria-label="Close" title="Close">${miIcon("close")}</button></header>
+    <div class="ad-b"></div><div class="ad-f"></div></div></div>`;
+  const $ = (s) => sh.querySelector(s);
+  let sig = "";
+  function render() {
+    const hs = h(), st = hs && hs.states[id]; if (!st) return;
+    const cfg = AU_CFG.get(id) || {}, tr = (AU_TRACE.get(id) || {}).last;
+    const s2 = JSON.stringify([st.state, st.attributes.current, st.attributes.last_triggered, !!AU_CFG.get(id), tr && tr.run_id]);
+    if (s2 === sig) return; sig = s2;
+    const status = auStatus(hs, id, AU_CFG.get(id), areaName), trig = auList(cfg.triggers || cfg.trigger).filter((x) => x && x.enabled !== false);
+    $(".ss-sheet").className = `ss-sheet ak-host ${status.tone}`;
+    $(".ss-head .ak-g ha-icon").setAttribute("icon", "mdi:" + auGlyph(hs, trig[0]));
+    $("#ad-t").textContent = status.name;
+    $(".ss-head small").textContent = st.state === "off" ? "Turned off" : st.attributes.last_triggered ? `Last ran ${miAgo(st.attributes.last_triggered)}` : "Hasn't run yet";
+    const row = (r) => `<div class="ad-r">${r.tile}<span class="t"><span>${esc(r.text)}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</span></div>`;
+    const glyphTile = (t) => `<span class="ak-d"><span class="ak-i"><ha-icon icon="mdi:${auGlyph(hs, t)}"></ha-icon></span></span>`;
+    const whens = trig.map((t) => ({ tile: glyphTile(t), text: auTrigger(hs, t) }));
+    const conds = auList(cfg.conditions || cfg.condition).filter((c) => c && c.enabled !== false).map((c) => ({ tile: `<span class="ak-d"><span class="ak-i"><ha-icon icon="mdi:filter-outline"></ha-icon></span></span>`, text: auCond(hs, c) }));
+    const thens = auRows(hs, cfg.actions || cfg.action);
+    const res = tr && (AU_RESULT[tr.state === "running" ? "running" : tr.script_execution] || ["information-outline", auHuman(tr.script_execution)]);
+    const col = !res ? "" : res[0] === "check-circle" ? "var(--success-color, #43a047)" : res[0] === "alert-circle" ? "var(--warning-color, #ffa600)" : "var(--sub)";
+    $(".ad-b").innerHTML = !AU_CFG.get(id) ? `<div class="au-x">Reading the automation…</div>` : `
+      ${whens.length ? `<section><h3>When</h3>${whens.map(row).join("")}</section>` : ""}
+      ${conds.length ? `<section><h3>Only if</h3>${conds.map(row).join("")}</section>` : ""}
+      ${thens.length ? `<section><h3>Then</h3>${thens.map(row).join("")}</section>` : ""}
+      ${cfg.description ? `<section><h3>Notes</h3><div style="font-size:14px;line-height:1.5;color:var(--sub)">${esc(cfg.description)}</div></section>` : ""}
+      ${res ? `<section><h3>Last time, ${esc(miAgo(st.attributes.last_triggered || (tr.timestamp || {}).start))}</h3><div class="ad-last"><ha-icon icon="mdi:${res[0]}" style="color:${col}"></ha-icon><span>${esc(res[1])}${tr.error ? `: ${esc(String(tr.error).slice(0, 140))}` : ""}</span></div></section>` : ""}`;
+    const admin = hs.user && hs.user.is_admin && st.attributes.id;
+    $(".ad-f").innerHTML = `<button class="p" data-run>Run now</button><button class="s" data-tog>${st.state === "off" ? "Turn on" : "Turn off"}</button>${admin ? `<button class="l" data-edit>Edit automation</button>` : ""}`;
+    artCss(sh);
+  }
+  const sheet = $(".ss-sheet");
+  sheet.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-close],[data-run],[data-tog],[data-edit]"); if (!t) return;
+    const hs = h();
+    if (t.hasAttribute("data-close")) return close();
+    if (t.hasAttribute("data-run")) return hs.callService("automation", "trigger", { entity_id: id, skip_condition: false });
+    if (t.hasAttribute("data-tog")) return hs.callService("automation", "toggle", { entity_id: id });
+    if (t.hasAttribute("data-edit")) { close(true); history.pushState(null, "", `/config/automation/edit/${hs.states[id].attributes.id}`); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
+  });
+  const timer = setInterval(render, 500);
+  let closing = false;
+  function close(now) {
+    if (closing) return; closing = true; clearInterval(timer); document.removeEventListener("keydown", onKey);
+    if (now || matchMedia("(prefers-reduced-motion: reduce)").matches) return root.remove();
+    $(".mi").classList.remove("in"); $(".mi").classList.add("out"); setTimeout(() => root.remove(), 180);
+  }
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  $(".mi").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
+  document.body.appendChild(root);
+  render(); sheet.focus();
+}
+
 class HscAreaAutomations extends HTMLElement {
   set area(a) { if (a !== this._area) { this._area = a; this._sig = null; } }
   set hass(h) {
@@ -1914,7 +2183,9 @@ class HscAreaAutomations extends HTMLElement {
       h.callWS({ type: "automation/config", entity_id: id }).then((r) => AU_CFG.set(id, (r && r.config) || {})).catch(() => AU_CFG.set(id, {}))
         .finally(() => { this._sig = null; clearTimeout(this._t); this._t = setTimeout(() => this._h && (this.hass = this._h), 50); });
     }
-    const sig = JSON.stringify([ids.map((id) => [id, h.states[id].state, h.states[id].attributes.last_triggered, !!AU_CFG.get(id)]), AU_FOLD, AU_VIEW, !!this._menu, !!(AU_REL.get(this._area) || {}).ids]);
+    if (AU_VIEW === "card") for (const id of ids) auTraceFetch(h, id, () => { this._sig = null; clearTimeout(this._t); this._t = setTimeout(() => this._h && (this.hass = this._h), 50); });
+    const sig = JSON.stringify([ids.map((id) => [id, h.states[id].state, h.states[id].attributes.last_triggered, h.states[id].attributes.current, !!AU_CFG.get(id),
+      ((AU_TRACE.get(id) || {}).last || {}).script_execution]), AU_FOLD, AU_VIEW, !!this._menu, !!(AU_REL.get(this._area) || {}).ids, AU_VIEW === "card" ? Math.floor(Date.now() / 60000) : 0]);
     if (sig === this._sig) return;
     this._sig = sig;
     this._draw(ids);
@@ -1953,28 +2224,38 @@ class HscAreaAutomations extends HTMLElement {
     const step = (id) => { const x = info(id);
       return `<div class="tl${x.on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(x.name)}"><time>${esc(x.last ? ran(x.last) : "Never")}</time><i></i>
         <div class="tt"><b>${esc(x.name)}${x.on ? "" : offTag}</b>${x.used && x.used.length ? `<small>${esc(usedLine(x.used))}</small>` : x.desc ? `<small>${esc(x.desc)}</small>` : ""}</div></div>`; };
-    const view = AU_VIEW, order = view === "timeline" ? ids.slice().sort((a, b) => String(h.states[b].attributes.last_triggered || "").localeCompare(String(h.states[a].attributes.last_triggered || ""))) : sorted;
+    // card: the automation card (F), problems first, then running, then the rest, turned off last
+    const areaName = (h.areas && h.areas[this._area] && h.areas[this._area].name) || "";
+    const RANK = { attention: 0, running: 1, normal: 2, off: 3 };
+    const stat = new Map(ids.map((id) => [id, auStatus(h, id, AU_CFG.get(id), areaName)]));
+    const card = (id) => { const x = stat.get(id), cfg = AU_CFG.get(id), trig = cfg ? auList(cfg.triggers || cfg.trigger).filter((t) => t && t.enabled !== false) : [];
+      return `<div class="ak ${x.tone}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(`${x.name}: ${x.line}`)}">
+        <span class="ak-g"><ha-icon icon="mdi:${auGlyph(h, trig[0])}"></ha-icon>${x.badge ? `<span class="ak-b"><ha-icon icon="mdi:${x.badge}"></ha-icon></span>` : ""}</span>
+        <div class="ak-bot"><div class="ak-t"><b>${esc(x.name)}</b><small>${esc(x.line)}</small></div>${cfg ? auTiles(h, auChanges(h, cfg)) : ""}</div></div>`; };
+    const byStatus = ids.slice().sort((a, b) => RANK[stat.get(a).tone] - RANK[stat.get(b).tone] || stat.get(a).name.localeCompare(stat.get(b).name));
+    const view = AU_VIEW, order = view === "card" ? byStatus : view === "timeline" ? ids.slice().sort((a, b) => String(h.states[b].attributes.last_triggered || "").localeCompare(String(h.states[a].attributes.last_triggered || ""))) : sorted;
     const body = !loaded ? `<div class="au-x">Looking for automations…</div>` : view === "list" ? `<div class="al">${order.map(row).join("")}</div>`
-      : view === "timeline" ? `<div class="atl">${order.map(step).join("")}</div>` : `<div class="au-g ${view}">${order.map(view === "faces" ? face : tile).join("")}</div>`;
-    const active = ids.filter((id) => h.states[id].state === "on").length;
-    this.shadowRoot.innerHTML = `<style>${AU_CSS}</style><section class="au${AU_FOLD ? " folded" : ""}">
+      : view === "timeline" ? `<div class="atl">${order.map(step).join("")}</div>` : `<div class="au-g ${view}">${order.map(view === "card" ? card : view === "faces" ? face : tile).join("")}</div>`;
+    const active = ids.filter((id) => h.states[id].state === "on").length, attn = ids.filter((id) => stat.get(id).tone === "attention").length;
+    this.shadowRoot.innerHTML = `<style>${AU_CSS}${AU_CARD_CSS}</style><section class="au${AU_FOLD ? " folded" : ""}${view === "card" ? " plain" : ""}">
       <div class="au-hr"><button class="au-h" data-fold aria-expanded="${!AU_FOLD}"><span class="ic"><ha-icon icon="mdi:robot-outline"></ha-icon></span>Automations
-        <span class="c">${loaded ? `${ids.length}${active < ids.length ? ` · ${active} on` : ""}` : ""}</span><ha-icon class="ch" icon="mdi:chevron-down"></ha-icon></button>
+        <span class="c">${!loaded ? "" : view === "card" ? (attn ? `${attn} need${attn > 1 ? "" : "s"} attention` : String(ids.length)) : `${ids.length}${active < ids.length ? ` · ${active} on` : ""}`}</span><ha-icon class="ch" icon="mdi:chevron-down"></ha-icon></button>
         <button class="au-m" data-menu aria-haspopup="menu" aria-expanded="${!!this._menu}" aria-label="View options" title="View options"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
         ${this._menu ? `<div class="au-pop" role="menu"><small>Show as · prototype</small>${AU_VIEWS.map(([k, l, d]) => `<button role="menuitemradio" aria-checked="${k === view}" data-view="${k}"><span class="ck">${k === view ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>` : ""}</div>
       <div class="au-b"><div class="au-w">${body}</div></div></section>`;
-    if (view === "faces" && typeof artCss === "function") artCss(this.shadowRoot);
+    if ((view === "faces" || view === "card") && typeof artCss === "function") artCss(this.shadowRoot);
   }
   _click(e) {
     const h = this._h, t = e.target;
     if (t.closest("[data-menu]")) { this._menu = !this._menu; this._sig = null; this.hass = h; return; }
     const vb = t.closest("[data-view]");
-    if (vb) { AU_VIEW = vb.dataset.view; try { localStorage.setItem("hsc-autos-view", AU_VIEW); } catch (_) {} this._menu = false; this._sig = null; this.hass = h; return; }
+    if (vb) { AU_VIEW = vb.dataset.view; try { localStorage.setItem("hsc-autos-view2", AU_VIEW); } catch (_) {} this._menu = false; this._sig = null; this.hass = h; return; }
     if (this._menu) { this._menu = false; this._sig = null; this.hass = h; }
     if (t.closest("[data-fold]")) { AU_FOLD = !AU_FOLD; try { localStorage.setItem("hsc-autos-folded", AU_FOLD ? "1" : "0"); } catch (_) {} this._sig = null; this.hass = h; return; }
     const sw = t.closest("[data-sw]");
     if (sw) { e.stopPropagation(); return h.callService("automation", "toggle", { entity_id: sw.dataset.sw }); }
     const c = t.closest("[data-id]"); if (!c) return;
+    if (AU_VIEW === "card") return openAutoDialog(this, c.dataset.id, (h.areas && h.areas[this._area] && h.areas[this._area].name) || "");
     const st = h.states[c.dataset.id], aid = st && st.attributes.id;
     if (aid && h.user && h.user.is_admin) { history.pushState(null, "", `/config/automation/edit/${aid}`); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
     else this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: c.dataset.id }, bubbles: true, composed: true }));
