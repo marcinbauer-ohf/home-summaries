@@ -295,7 +295,7 @@ function auTiles(hass, ch, max = 3) {
   const items = [];
   if (ch.notify) items.push(`<span class="ak-i" title="Notification"><ha-icon icon="mdi:cellphone-message"></ha-icon></span>`);
   for (const u of ch.list) {
-    if (u.d) { const e = devEntities(hass, u.d)[0], art = e && typeof devArt === "function" ? devArt(hass, u.d, e, 20) : "";
+    if (u.d) { const e = devEntities(hass, u.d)[0], art = e && typeof devArt === "function" ? devArt(hass, u.d, e, 24) : "";
       items.push(`<span class="ak-i" title="${esc(u.name)}">${art || `<ha-icon icon="mdi:devices"></ha-icon>`}</span>`); }
     else { const st = hass.states[u.e], c = st && activeColor(st);
       items.push(`<span class="ak-i" title="${esc(u.name)}"${c ? ` style="color:${c}"` : ""}><ha-icon icon="${esc((st && st.attributes.icon) || "mdi:" + auGlyph(hass, { entity_id: u.e }))}"></ha-icon></span>`); }
@@ -326,9 +326,11 @@ const AU_CARD_CSS = `
   .ak-t b { font-size:16px; font-weight:500; line-height:22px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ak-t small { font-size:13px; line-height:18px; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ak-d { flex:none; display:flex; gap:4px; padding:4px; border-radius:12px; background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }
-  .ak-i { display:grid; place-items:center; width:28px; height:28px; border-radius:8px; line-height:0; overflow:hidden; --mdc-icon-size:16px; color: var(--secondary-text-color);
+  /* the drawings take the card's ink and panel, so an off device is grey like the rest, not black */
+  .ak-i { display:grid; place-items:center; width:32px; height:32px; border-radius:9px; line-height:0; overflow:hidden; --mdc-icon-size:20px; color: var(--secondary-text-color);
+          --ink: var(--secondary-text-color, #727272); --panel: var(--ha-card-background, var(--card-background-color, #fff));
           background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
-  .ak-i svg { width:20px; height:20px; } .ak-i.n { font-size:11px; font-weight:600; line-height:1; }
+  .ak-i svg { width:24px; height:24px; } .ak-i.n { font-size:11px; font-weight:600; line-height:1; }
   .ak.running { border-color: color-mix(in srgb, var(--au) 60%, transparent); }
   .ak.running .ak-g { color: var(--au); } .ak.running .ak-t small, .ak.running .ak-b { color: var(--au); }
   .ak.attention { border-color: color-mix(in srgb, var(--warning-color, #ffa600) 50%, transparent); }
