@@ -52,12 +52,13 @@ const miCap = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.t
 const MI_CSS = `
   .mi { --card: var(--card-background-color, #fff); --txt: var(--primary-text-color, #212121); --sub: var(--secondary-text-color, #727272);
         --edge: var(--divider-color, rgba(0,0,0,.12)); --well: rgba(var(--rgb-primary-text-color, 0,0,0), .05);
-        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0,.44); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); overflow:hidden; font-family: ${HSC_FONT}; }
+        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0, calc(.44 * var(--dim, 1))); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); overflow:hidden; font-family: ${HSC_FONT}; }
   :where(.mi button) { all:unset; box-sizing:border-box; cursor:pointer; }
   .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(680px, calc(100% - 32px));
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
   @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { position:relative; width:100%; height:90%; border-radius:28px 28px 0 0; } .mi-head { padding-top:22px; } .mi-tabs { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .mi-body { min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  @media (max-width:600px) { .mi-body, .kd-body { overscroll-behavior-y:none; } }  /* no bounce at the top to fight the pull-down */
   .mi-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
   .mi-head:has(.mi-hback:not([hidden])) { padding-left:12px; }
   .mi-hback[hidden] { display:none !important; }
@@ -469,12 +470,17 @@ const MI_CSS = `
   /* from a little below the place it settles (or above, for a card near the top of the screen), fading in; no scaling */
   @keyframes mi-lift { from { opacity:0; transform: translateY(var(--lift, 28px)); } 55% { opacity:1; } }
   @keyframes mi-dim { from { background-color: transparent; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }
-  @keyframes mi-up { from { transform: translateY(100%); } }
+  @keyframes mi-up { from { transform: translate3d(0, 100%, 0); } }
+  @keyframes mi-shade { from { background-color: rgba(0,0,0,0); } }
+  @media (max-width:600px) { .mi { -webkit-backdrop-filter:none; backdrop-filter:none; } :is(.mi-sheet, .kd-sheet) { backface-visibility:hidden; } }
   @keyframes mi-settle { from { opacity:.55; transform: scale(.94) } }
   @media (prefers-reduced-motion: no-preference) {
     .mi.in { animation: mi-dim .26s ease-out; }
-    .mi.in .mi-sheet { animation: mi-lift .46s cubic-bezier(.32,.72,0,1) .06s backwards; }
-    @media (max-width:600px) { .mi.in .mi-sheet { animation: mi-up .5s cubic-bezier(.32,.72,0,1) .06s backwards; } }  /* a phone: the sheet comes up from the bottom edge */
+    .mi.in :is(.mi-sheet, .kd-sheet) { animation: mi-lift .46s cubic-bezier(.32,.72,0,1) .06s backwards; }
+    @media (max-width:600px) {  /* a phone: the sheet comes up from the bottom edge, the dim without blur (a blur over the whole screen stutters) */
+      .mi.in { animation: mi-shade .3s ease-out; }
+      .mi.in :is(.mi-sheet, .kd-sheet) { animation: mi-up .5s cubic-bezier(.32,.72,0,1) backwards; }
+    }  /* a phone: the sheet comes up from the bottom edge */
     .mi-body.swap > * { animation: mi-fade .24s ease-out; }
     .mi .settle { animation: mi-settle .28s cubic-bezier(.2,.8,.2,1); }
   }
@@ -957,8 +963,10 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   }
   // swap: true rebuilds the view (another tab, another view); "soft" is another feature of the same device, where the tiles
   // stay put, the control fades over and the view glides back up
+  let heldRender = false;
   function render(swap) {
     if (dragging) return;
+    { const sm = $(".mi-sheet"); if (sm && sm.dataset.drag) { heldRender = true; return; } }  // the sheet is in the finger's hand: draw after
     if (swap === "soft" && (!$(".mi-body .mi-fold") || tab !== "control")) swap = true;
     // back to the main feature: the feature you were on slides down and away, from where it stands
     let ghost = null;
@@ -1207,30 +1215,17 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     lift = c.top + c.height / 2 < top + H / 2 - 24 ? -28 : 28;  // a card above the dialog's middle: it drops in from above
     sheet.style.setProperty("--lift", lift + "px");
   }
-  function close(now) {
+  function close(now, ms) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
     document.removeEventListener("keydown", onKey); window.removeEventListener("hsc-layout", root.__hscLo);
-    const done = () => root.remove(), mi = $(".mi");
-    const dragged = /translateY\(100%\)/.test(sheet.style.transform || "");  // pulled down: the sheet is already gone
-    if ((now === true && !dragged) || still() || !sheet.animate) return done();
-    mi.classList.remove("in"); mi.style.pointerEvents = "none";
-    sheet.style.animation = "none";
-    const D = dragged ? 160 : 260;
-    // the dim behind it fades out on its own, whatever the sheet does
-    mi.animate([{ backgroundColor: getComputedStyle(mi).backgroundColor, backdropFilter: "blur(4px)" }, { backgroundColor: "transparent", backdropFilter: "blur(0px)" }],
-      { duration: D, delay: dragged ? 0 : 40, easing: "ease-in", fill: "forwards" });
-    if (!dragged) {
-      const phone = matchMedia("(max-width:600px)").matches;
-      // out the way it came in, quicker: down a little and fading (down off the screen on a phone)
-      sheet.animate(phone ? [{ transform: "none" }, { transform: "translateY(100%)" }]
-        : [{ transform: "none", opacity: 1 }, { transform: `translateY(${lift < 0 ? -16 : 16}px)`, opacity: 0 }],
-        { duration: phone ? D : 200, easing: phone ? "cubic-bezier(.32,0,.67,0)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
-    }
-    setTimeout(done, D + (dragged ? 0 : 40));
+    const done = () => root.remove();
+    if ((now === true) || still()) return done();
+    hscSheetOut($(".mi"), sheet, now, done, ms);
   }
-  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now, ms) => close(now, ms), [sh.querySelector(".mi-body")]);
+  sheet.addEventListener("hsc-drag-end", () => { if (heldRender) { heldRender = false; render(); } });
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
   // swipe the control sideways: the next feature (left) or the one before (right), the main one first.
   // A finger on a touch screen, or two fingers on a trackpad (they arrive as sideways scrolling).

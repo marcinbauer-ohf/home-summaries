@@ -160,6 +160,7 @@ function openKindDialog(host, kind, areaId, ids) {
   let lastSig = "";
 
   function render() {
+    { const ks = sh.querySelector(".kd-sheet"); if (ks && ks.dataset.drag) return; }  // in the finger's hand: the next tick draws
     const hs = h(), list = kindAreas(hs, kind, areaId, ids), devs = list.flatMap(([, d]) => d);
     const sig = JSON.stringify(devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])));
     if (sig === lastSig) return;
@@ -206,17 +207,16 @@ function openKindDialog(host, kind, areaId, ids) {
     }
   });
 
-  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now));
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now, ms) => close(now, ms), [sh.querySelector(".kd-body")]);
   const timer = setInterval(render, 500);
   let closing = false;
-  function close(now) {
+  function close(now, ms) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
     document.removeEventListener("keydown", onKey);
-    if (now || matchMedia("(prefers-reduced-motion: reduce)").matches) return root.remove();
-    $(".mi").classList.remove("in"); $(".mi").classList.add("out");
-    setTimeout(() => root.remove(), 180);
+    if (now === true) return root.remove();
+    hscSheetOut($(".mi"), sheet, now, () => root.remove(), ms);
   }
   // Escape closes the device sheet on top first
   const onKey = (e) => { if (e.key === "Escape" && !document.querySelector("hsc-dialog-root")) close(); };

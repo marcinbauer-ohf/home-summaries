@@ -1,5 +1,5 @@
-// Home Summaries 0.7.89 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.89";
+// Home Summaries 0.7.90 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.90";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -780,7 +780,7 @@ function hscTabbar(root) {
   const endG = () => { gy = null; };
   tabsEl.addEventListener("pointerup", endG); tabsEl.addEventListener("pointercancel", endG);
   tabsEl.addEventListener("click", (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
-  if (typeof hscSheetDrag === "function") hscSheetDrag($(".pill"), [$(".grab")], () => { $(".pill").style.transform = ""; $(".pill").style.transition = ""; setOpen(""); });
+  if (typeof hscSheetDrag === "function") hscSheetDrag($(".pill"), [$(".grab")], (how, ms) => setTimeout(() => { $(".pill").style.transform = ""; $(".pill").style.transition = ""; $(".pill").style.willChange = ""; setOpen(""); }, ms || 0));
   const onKey = (e) => { if (open && e.key === "Escape") setOpen(""); };
   const onLoc = () => { open = ""; setTimeout(draw, 0); };
   window.addEventListener("location-changed", onLoc); window.addEventListener("popstate", onLoc); document.addEventListener("keydown", onKey);
@@ -858,49 +858,96 @@ const HSC_GRAB_CSS = `
   .hsc-grab::before { content:""; position:absolute; top:8px; left:18px; width:36px; height:4px; border-radius:2px; background: var(--secondary-text-color, #727272); opacity:.45; }
   @media (max-width:600px) { .hsc-grab { display:block; } .hsc-dragzone { touch-action:none; } }`;
 function hscSheetDrag(sheet, handles, close, scrollers = []) {
-  let y0 = null, dy = 0, t0 = 0;
+  // A bottom sheet on a phone follows the finger 1:1 (drawn once a frame), resists being pulled up, dims the page less as it
+  // goes down, and on release either settles back or leaves at the speed it was thrown. While it moves, the sheet's content
+  // holds still (sheet.dataset.drag: the sheet's own redraws wait for "hsc-drag-end").
   const phone = () => matchMedia("(max-width:600px)").matches;
+  const ov = sheet.parentElement;
+  let y0 = null, dy = 0, raf = 0, samples = [];
+  const paint = () => { raf = 0;
+    const y = dy < 0 ? -Math.min(24, Math.sqrt(-dy) * 2.4) : dy;  // upwards: a little give, then no more
+    sheet.style.transform = `translate3d(0, ${y}px, 0)`;
+    if (ov) ov.style.setProperty("--dim", String(Math.max(0, 1 - Math.max(0, y) / (sheet.offsetHeight || 600))));
+  };
+  const set = (v) => { dy = v; const t = performance.now(); samples.push([t, v]); while (samples.length > 2 && t - samples[0][0] > 90) samples.shift(); if (!raf) raf = requestAnimationFrame(paint); };
+  const start = () => {
+    samples = []; sheet.dataset.drag = "1"; sheet.style.transition = "none"; sheet.style.willChange = "transform";
+    sheet.getAnimations && sheet.getAnimations().forEach((a) => a.finish());  // an opening still running hands over to the finger
+  };
   const finish = () => {
-    const speed = dy / Math.max(1, Date.now() - t0);
-    sheet.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)";
-    if (dy > 120 || (dy > 30 && speed > 0.6)) { sheet.style.transform = "translateY(100%)"; setTimeout(() => close(true), 180); }
-    else sheet.style.transform = "";
+    if (raf) { cancelAnimationFrame(raf); raf = 0; paint(); }
+    const [a, z] = [samples[0], samples[samples.length - 1]];
+    const v = a && z && z[0] > a[0] ? (z[1] - a[1]) / (z[0] - a[0]) : 0;  // px per ms, the last tenth of a second
+    const h = sheet.offsetHeight || 600;
+    delete sheet.dataset.drag; samples = [];
+    if (dy > h * 0.33 || (dy > 24 && v > 0.45)) {
+      const ms = Math.round(Math.max(140, Math.min(280, (h - dy) / Math.max(v, 1.4))));
+      sheet.style.transition = `transform ${ms}ms cubic-bezier(.2,.8,.3,1)`;
+      sheet.style.transform = "translate3d(0, 100%, 0)";
+      close("drag", ms);
+    } else {
+      sheet.style.transition = "transform .42s cubic-bezier(.32,.72,0,1)";  // back into place, unhurried, no bounce
+      sheet.style.transform = "";
+      if (ov) ov.style.removeProperty("--dim");
+      setTimeout(() => { if (!sheet.dataset.drag) { sheet.style.willChange = ""; sheet.style.transition = ""; } }, 440);
+    }
+    sheet.dispatchEvent(new Event("hsc-drag-end"));
   };
   const down = (e) => {
-    if (!phone() || (e.target.closest && e.target.closest("button, input, select, a"))) return;
-    y0 = e.clientY; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
+    if (!phone() || e.button > 0 || (e.target.closest && e.target.closest("button, input, select, a"))) return;
+    y0 = e.clientY; start();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
   };
-  const move = (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
+  const move = (e) => { if (y0 === null) return; set(e.clientY - y0); };
   const up = () => { if (y0 === null) return; y0 = null; finish(); };
-  for (const h of handles) {
-    if (!h) continue;
-    h.classList.add("hsc-dragzone");
-    h.addEventListener("pointerdown", down); h.addEventListener("pointermove", move);
-    h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  for (const hd of handles) {
+    if (!hd) continue;
+    hd.classList.add("hsc-dragzone");
+    hd.addEventListener("pointerdown", down); hd.addEventListener("pointermove", move);
+    hd.addEventListener("pointerup", up); hd.addEventListener("pointercancel", up);
   }
-  // the content too: pulling down while it is scrolled to the top drags the sheet instead of scrolling
-  for (const s of scrollers) {
-    if (!s) continue;
+  // the content too: pulling down while it is scrolled to the top drags the sheet instead of scrolling. The very first
+  // move down at the top is taken, before the browser starts its own scroll or bounce (it would not let go of it later).
+  for (const sc of scrollers) {
+    if (!sc) continue;
     let sy = null, pulling = false;
-    s.addEventListener("touchstart", (e) => {
+    sc.addEventListener("touchstart", (e) => {
       const t = e.target;
-      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu")) ? e.touches[0].clientY : null; pulling = false;
+      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu, .cx-range")) ? e.touches[0].clientY : null; pulling = false;
     }, { passive: true });
-    s.addEventListener("touchmove", (e) => {
+    sc.addEventListener("touchmove", (e) => {
       if (sy === null) return;
       const y = e.touches[0].clientY;
       if (!pulling) {
-        if (s.scrollTop > 0 || y - sy < 0) { if (y - sy < -4) sy = null; return; }
-        if (y - sy < 8) return;
-        pulling = true; sy = y; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
+        if (sc.scrollTop > 0 || y - sy <= 0) { if (y - sy < -2) sy = null; return; }  // scrolling the content: leave it
+        pulling = true; sy = y; start();
       }
-      e.preventDefault();
-      dy = Math.max(0, y - sy); sheet.style.transform = `translateY(${dy}px)`;
+      if (e.cancelable) e.preventDefault();
+      set(y - sy);
     }, { passive: false });
     const end = () => { if (pulling) { pulling = false; finish(); } sy = null; };
-    s.addEventListener("touchend", end); s.addEventListener("touchcancel", end);
+    sc.addEventListener("touchend", end); sc.addEventListener("touchcancel", end);
   }
+}
+// A sheet's way out, shared: on a phone down off the screen (or, pulled down, just the dim fading), on a wide screen a short
+// drop and fade toward where it came from. The dim fades with it. done() once it is gone.
+function hscSheetOut(mi, sheet, how, done, ms) {
+  if (!sheet.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+  const dragged = how === "drag", phone = matchMedia("(max-width:600px)").matches;
+  mi.classList.remove("in"); mi.style.pointerEvents = "none"; sheet.style.animation = "none";
+  const D = dragged ? (ms || 220) : phone ? 300 : 200;
+  const from = getComputedStyle(mi).backgroundColor;
+  mi.animate(phone ? [{ backgroundColor: from }, { backgroundColor: "rgba(0,0,0,0)" }]
+    : [{ backgroundColor: from, backdropFilter: "blur(4px)" }, { backgroundColor: "rgba(0,0,0,0)", backdropFilter: "blur(0px)" }],
+    { duration: D, easing: "ease-out", fill: "forwards" });
+  if (!dragged) {
+    const lift = parseFloat(getComputedStyle(sheet).getPropertyValue("--lift")) || 28;
+    sheet.style.willChange = "transform";
+    sheet.animate(phone ? [{ transform: getComputedStyle(sheet).transform === "none" ? "translate3d(0,0,0)" : getComputedStyle(sheet).transform }, { transform: "translate3d(0, 100%, 0)" }]
+      : [{ transform: "none", opacity: 1 }, { transform: `translateY(${lift < 0 ? -16 : 16}px)`, opacity: 0 }],
+      { duration: D, easing: phone ? "cubic-bezier(.32,.72,0,1)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+  }
+  setTimeout(done, D);
 }
 // Bring an element's children in line with another's without rebuilding what didn't change, so icons, drawings and
 // graphs don't flash when one value updates
@@ -3477,12 +3524,13 @@ const miCap = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.t
 const MI_CSS = `
   .mi { --card: var(--card-background-color, #fff); --txt: var(--primary-text-color, #212121); --sub: var(--secondary-text-color, #727272);
         --edge: var(--divider-color, rgba(0,0,0,.12)); --well: rgba(var(--rgb-primary-text-color, 0,0,0), .05);
-        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0,.44); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); overflow:hidden; font-family: ${HSC_FONT}; }
+        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0, calc(.44 * var(--dim, 1))); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); overflow:hidden; font-family: ${HSC_FONT}; }
   :where(.mi button) { all:unset; box-sizing:border-box; cursor:pointer; }
   .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(680px, calc(100% - 32px));
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
   @media (max-width:600px) { .mi { place-items:end stretch; } .mi-sheet { position:relative; width:100%; height:90%; border-radius:28px 28px 0 0; } .mi-head { padding-top:22px; } .mi-tabs { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .mi-body { min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  @media (max-width:600px) { .mi-body, .kd-body { overscroll-behavior-y:none; } }  /* no bounce at the top to fight the pull-down */
   .mi-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto; align-items:center; gap:4px; padding:16px 12px 4px 24px; }
   .mi-head:has(.mi-hback:not([hidden])) { padding-left:12px; }
   .mi-hback[hidden] { display:none !important; }
@@ -3894,12 +3942,17 @@ const MI_CSS = `
   /* from a little below the place it settles (or above, for a card near the top of the screen), fading in; no scaling */
   @keyframes mi-lift { from { opacity:0; transform: translateY(var(--lift, 28px)); } 55% { opacity:1; } }
   @keyframes mi-dim { from { background-color: transparent; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }
-  @keyframes mi-up { from { transform: translateY(100%); } }
+  @keyframes mi-up { from { transform: translate3d(0, 100%, 0); } }
+  @keyframes mi-shade { from { background-color: rgba(0,0,0,0); } }
+  @media (max-width:600px) { .mi { -webkit-backdrop-filter:none; backdrop-filter:none; } :is(.mi-sheet, .kd-sheet) { backface-visibility:hidden; } }
   @keyframes mi-settle { from { opacity:.55; transform: scale(.94) } }
   @media (prefers-reduced-motion: no-preference) {
     .mi.in { animation: mi-dim .26s ease-out; }
-    .mi.in .mi-sheet { animation: mi-lift .46s cubic-bezier(.32,.72,0,1) .06s backwards; }
-    @media (max-width:600px) { .mi.in .mi-sheet { animation: mi-up .5s cubic-bezier(.32,.72,0,1) .06s backwards; } }  /* a phone: the sheet comes up from the bottom edge */
+    .mi.in :is(.mi-sheet, .kd-sheet) { animation: mi-lift .46s cubic-bezier(.32,.72,0,1) .06s backwards; }
+    @media (max-width:600px) {  /* a phone: the sheet comes up from the bottom edge, the dim without blur (a blur over the whole screen stutters) */
+      .mi.in { animation: mi-shade .3s ease-out; }
+      .mi.in :is(.mi-sheet, .kd-sheet) { animation: mi-up .5s cubic-bezier(.32,.72,0,1) backwards; }
+    }  /* a phone: the sheet comes up from the bottom edge */
     .mi-body.swap > * { animation: mi-fade .24s ease-out; }
     .mi .settle { animation: mi-settle .28s cubic-bezier(.2,.8,.2,1); }
   }
@@ -4382,8 +4435,10 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   }
   // swap: true rebuilds the view (another tab, another view); "soft" is another feature of the same device, where the tiles
   // stay put, the control fades over and the view glides back up
+  let heldRender = false;
   function render(swap) {
     if (dragging) return;
+    { const sm = $(".mi-sheet"); if (sm && sm.dataset.drag) { heldRender = true; return; } }  // the sheet is in the finger's hand: draw after
     if (swap === "soft" && (!$(".mi-body .mi-fold") || tab !== "control")) swap = true;
     // back to the main feature: the feature you were on slides down and away, from where it stands
     let ghost = null;
@@ -4632,30 +4687,17 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     lift = c.top + c.height / 2 < top + H / 2 - 24 ? -28 : 28;  // a card above the dialog's middle: it drops in from above
     sheet.style.setProperty("--lift", lift + "px");
   }
-  function close(now) {
+  function close(now, ms) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
     document.removeEventListener("keydown", onKey); window.removeEventListener("hsc-layout", root.__hscLo);
-    const done = () => root.remove(), mi = $(".mi");
-    const dragged = /translateY\(100%\)/.test(sheet.style.transform || "");  // pulled down: the sheet is already gone
-    if ((now === true && !dragged) || still() || !sheet.animate) return done();
-    mi.classList.remove("in"); mi.style.pointerEvents = "none";
-    sheet.style.animation = "none";
-    const D = dragged ? 160 : 260;
-    // the dim behind it fades out on its own, whatever the sheet does
-    mi.animate([{ backgroundColor: getComputedStyle(mi).backgroundColor, backdropFilter: "blur(4px)" }, { backgroundColor: "transparent", backdropFilter: "blur(0px)" }],
-      { duration: D, delay: dragged ? 0 : 40, easing: "ease-in", fill: "forwards" });
-    if (!dragged) {
-      const phone = matchMedia("(max-width:600px)").matches;
-      // out the way it came in, quicker: down a little and fading (down off the screen on a phone)
-      sheet.animate(phone ? [{ transform: "none" }, { transform: "translateY(100%)" }]
-        : [{ transform: "none", opacity: 1 }, { transform: `translateY(${lift < 0 ? -16 : 16}px)`, opacity: 0 }],
-        { duration: phone ? D : 200, easing: phone ? "cubic-bezier(.32,0,.67,0)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
-    }
-    setTimeout(done, D + (dragged ? 0 : 40));
+    const done = () => root.remove();
+    if ((now === true) || still()) return done();
+    hscSheetOut($(".mi"), sheet, now, done, ms);
   }
-  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now, ms) => close(now, ms), [sh.querySelector(".mi-body")]);
+  sheet.addEventListener("hsc-drag-end", () => { if (heldRender) { heldRender = false; render(); } });
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
   // swipe the control sideways: the next feature (left) or the one before (right), the main one first.
   // A finger on a touch screen, or two fingers on a trackpad (they arrive as sideways scrolling).
@@ -5070,6 +5112,7 @@ function openKindDialog(host, kind, areaId, ids) {
   let lastSig = "";
 
   function render() {
+    { const ks = sh.querySelector(".kd-sheet"); if (ks && ks.dataset.drag) return; }  // in the finger's hand: the next tick draws
     const hs = h(), list = kindAreas(hs, kind, areaId, ids), devs = list.flatMap(([, d]) => d);
     const sig = JSON.stringify(devs.map((v) => v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])));
     if (sig === lastSig) return;
@@ -5116,17 +5159,16 @@ function openKindDialog(host, kind, areaId, ids) {
     }
   });
 
-  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now));
+  hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now, ms) => close(now, ms), [sh.querySelector(".kd-body")]);
   const timer = setInterval(render, 500);
   let closing = false;
-  function close(now) {
+  function close(now, ms) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
     document.removeEventListener("keydown", onKey);
-    if (now || matchMedia("(prefers-reduced-motion: reduce)").matches) return root.remove();
-    $(".mi").classList.remove("in"); $(".mi").classList.add("out");
-    setTimeout(() => root.remove(), 180);
+    if (now === true) return root.remove();
+    hscSheetOut($(".mi"), sheet, now, () => root.remove(), ms);
   }
   // Escape closes the device sheet on top first
   const onKey = (e) => { if (e.key === "Escape" && !document.querySelector("hsc-dialog-root")) close(); };

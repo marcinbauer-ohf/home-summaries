@@ -248,7 +248,7 @@ function hscTabbar(root) {
   const endG = () => { gy = null; };
   tabsEl.addEventListener("pointerup", endG); tabsEl.addEventListener("pointercancel", endG);
   tabsEl.addEventListener("click", (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
-  if (typeof hscSheetDrag === "function") hscSheetDrag($(".pill"), [$(".grab")], () => { $(".pill").style.transform = ""; $(".pill").style.transition = ""; setOpen(""); });
+  if (typeof hscSheetDrag === "function") hscSheetDrag($(".pill"), [$(".grab")], (how, ms) => setTimeout(() => { $(".pill").style.transform = ""; $(".pill").style.transition = ""; $(".pill").style.willChange = ""; setOpen(""); }, ms || 0));
   const onKey = (e) => { if (open && e.key === "Escape") setOpen(""); };
   const onLoc = () => { open = ""; setTimeout(draw, 0); };
   window.addEventListener("location-changed", onLoc); window.addEventListener("popstate", onLoc); document.addEventListener("keydown", onKey);
@@ -326,49 +326,96 @@ const HSC_GRAB_CSS = `
   .hsc-grab::before { content:""; position:absolute; top:8px; left:18px; width:36px; height:4px; border-radius:2px; background: var(--secondary-text-color, #727272); opacity:.45; }
   @media (max-width:600px) { .hsc-grab { display:block; } .hsc-dragzone { touch-action:none; } }`;
 function hscSheetDrag(sheet, handles, close, scrollers = []) {
-  let y0 = null, dy = 0, t0 = 0;
+  // A bottom sheet on a phone follows the finger 1:1 (drawn once a frame), resists being pulled up, dims the page less as it
+  // goes down, and on release either settles back or leaves at the speed it was thrown. While it moves, the sheet's content
+  // holds still (sheet.dataset.drag: the sheet's own redraws wait for "hsc-drag-end").
   const phone = () => matchMedia("(max-width:600px)").matches;
+  const ov = sheet.parentElement;
+  let y0 = null, dy = 0, raf = 0, samples = [];
+  const paint = () => { raf = 0;
+    const y = dy < 0 ? -Math.min(24, Math.sqrt(-dy) * 2.4) : dy;  // upwards: a little give, then no more
+    sheet.style.transform = `translate3d(0, ${y}px, 0)`;
+    if (ov) ov.style.setProperty("--dim", String(Math.max(0, 1 - Math.max(0, y) / (sheet.offsetHeight || 600))));
+  };
+  const set = (v) => { dy = v; const t = performance.now(); samples.push([t, v]); while (samples.length > 2 && t - samples[0][0] > 90) samples.shift(); if (!raf) raf = requestAnimationFrame(paint); };
+  const start = () => {
+    samples = []; sheet.dataset.drag = "1"; sheet.style.transition = "none"; sheet.style.willChange = "transform";
+    sheet.getAnimations && sheet.getAnimations().forEach((a) => a.finish());  // an opening still running hands over to the finger
+  };
   const finish = () => {
-    const speed = dy / Math.max(1, Date.now() - t0);
-    sheet.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)";
-    if (dy > 120 || (dy > 30 && speed > 0.6)) { sheet.style.transform = "translateY(100%)"; setTimeout(() => close(true), 180); }
-    else sheet.style.transform = "";
+    if (raf) { cancelAnimationFrame(raf); raf = 0; paint(); }
+    const [a, z] = [samples[0], samples[samples.length - 1]];
+    const v = a && z && z[0] > a[0] ? (z[1] - a[1]) / (z[0] - a[0]) : 0;  // px per ms, the last tenth of a second
+    const h = sheet.offsetHeight || 600;
+    delete sheet.dataset.drag; samples = [];
+    if (dy > h * 0.33 || (dy > 24 && v > 0.45)) {
+      const ms = Math.round(Math.max(140, Math.min(280, (h - dy) / Math.max(v, 1.4))));
+      sheet.style.transition = `transform ${ms}ms cubic-bezier(.2,.8,.3,1)`;
+      sheet.style.transform = "translate3d(0, 100%, 0)";
+      close("drag", ms);
+    } else {
+      sheet.style.transition = "transform .42s cubic-bezier(.32,.72,0,1)";  // back into place, unhurried, no bounce
+      sheet.style.transform = "";
+      if (ov) ov.style.removeProperty("--dim");
+      setTimeout(() => { if (!sheet.dataset.drag) { sheet.style.willChange = ""; sheet.style.transition = ""; } }, 440);
+    }
+    sheet.dispatchEvent(new Event("hsc-drag-end"));
   };
   const down = (e) => {
-    if (!phone() || (e.target.closest && e.target.closest("button, input, select, a"))) return;
-    y0 = e.clientY; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
+    if (!phone() || e.button > 0 || (e.target.closest && e.target.closest("button, input, select, a"))) return;
+    y0 = e.clientY; start();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
   };
-  const move = (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
+  const move = (e) => { if (y0 === null) return; set(e.clientY - y0); };
   const up = () => { if (y0 === null) return; y0 = null; finish(); };
-  for (const h of handles) {
-    if (!h) continue;
-    h.classList.add("hsc-dragzone");
-    h.addEventListener("pointerdown", down); h.addEventListener("pointermove", move);
-    h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  for (const hd of handles) {
+    if (!hd) continue;
+    hd.classList.add("hsc-dragzone");
+    hd.addEventListener("pointerdown", down); hd.addEventListener("pointermove", move);
+    hd.addEventListener("pointerup", up); hd.addEventListener("pointercancel", up);
   }
-  // the content too: pulling down while it is scrolled to the top drags the sheet instead of scrolling
-  for (const s of scrollers) {
-    if (!s) continue;
+  // the content too: pulling down while it is scrolled to the top drags the sheet instead of scrolling. The very first
+  // move down at the top is taken, before the browser starts its own scroll or bounce (it would not let go of it later).
+  for (const sc of scrollers) {
+    if (!sc) continue;
     let sy = null, pulling = false;
-    s.addEventListener("touchstart", (e) => {
+    sc.addEventListener("touchstart", (e) => {
       const t = e.target;
-      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu")) ? e.touches[0].clientY : null; pulling = false;
+      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu, .cx-range")) ? e.touches[0].clientY : null; pulling = false;
     }, { passive: true });
-    s.addEventListener("touchmove", (e) => {
+    sc.addEventListener("touchmove", (e) => {
       if (sy === null) return;
       const y = e.touches[0].clientY;
       if (!pulling) {
-        if (s.scrollTop > 0 || y - sy < 0) { if (y - sy < -4) sy = null; return; }
-        if (y - sy < 8) return;
-        pulling = true; sy = y; dy = 0; t0 = Date.now(); sheet.style.transition = "none";
+        if (sc.scrollTop > 0 || y - sy <= 0) { if (y - sy < -2) sy = null; return; }  // scrolling the content: leave it
+        pulling = true; sy = y; start();
       }
-      e.preventDefault();
-      dy = Math.max(0, y - sy); sheet.style.transform = `translateY(${dy}px)`;
+      if (e.cancelable) e.preventDefault();
+      set(y - sy);
     }, { passive: false });
     const end = () => { if (pulling) { pulling = false; finish(); } sy = null; };
-    s.addEventListener("touchend", end); s.addEventListener("touchcancel", end);
+    sc.addEventListener("touchend", end); sc.addEventListener("touchcancel", end);
   }
+}
+// A sheet's way out, shared: on a phone down off the screen (or, pulled down, just the dim fading), on a wide screen a short
+// drop and fade toward where it came from. The dim fades with it. done() once it is gone.
+function hscSheetOut(mi, sheet, how, done, ms) {
+  if (!sheet.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+  const dragged = how === "drag", phone = matchMedia("(max-width:600px)").matches;
+  mi.classList.remove("in"); mi.style.pointerEvents = "none"; sheet.style.animation = "none";
+  const D = dragged ? (ms || 220) : phone ? 300 : 200;
+  const from = getComputedStyle(mi).backgroundColor;
+  mi.animate(phone ? [{ backgroundColor: from }, { backgroundColor: "rgba(0,0,0,0)" }]
+    : [{ backgroundColor: from, backdropFilter: "blur(4px)" }, { backgroundColor: "rgba(0,0,0,0)", backdropFilter: "blur(0px)" }],
+    { duration: D, easing: "ease-out", fill: "forwards" });
+  if (!dragged) {
+    const lift = parseFloat(getComputedStyle(sheet).getPropertyValue("--lift")) || 28;
+    sheet.style.willChange = "transform";
+    sheet.animate(phone ? [{ transform: getComputedStyle(sheet).transform === "none" ? "translate3d(0,0,0)" : getComputedStyle(sheet).transform }, { transform: "translate3d(0, 100%, 0)" }]
+      : [{ transform: "none", opacity: 1 }, { transform: `translateY(${lift < 0 ? -16 : 16}px)`, opacity: 0 }],
+      { duration: D, easing: phone ? "cubic-bezier(.32,.72,0,1)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+  }
+  setTimeout(done, D);
 }
 // Bring an element's children in line with another's without rebuilding what didn't change, so icons, drawings and
 // graphs don't flash when one value updates
