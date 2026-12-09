@@ -195,6 +195,8 @@ function hscLayoutWire(root) {
       setTimeout(() => window.addEventListener("click", off, true));
       return;
     }
+    if (path.find((x) => x.dataset && x.dataset.vmClose !== undefined)) { e.stopPropagation(); closeAll(); return; }
+    if (path.find((x) => x.getAttribute && x.getAttribute("aria-disabled") === "true" && x.closest && x.closest(".hsc-vmenu"))) { e.stopPropagation(); return; }
     const g = path.find((x) => x.dataset && x.dataset.vmG);
     if (g) { e.stopPropagation(); closeAll(); if (g.getAttribute("aria-checked") !== "true") hscSetGroup(g.dataset.scope, g.dataset.vmG); return; }
     const b = path.find((x) => x.dataset && x.dataset.lay); if (!b) return;

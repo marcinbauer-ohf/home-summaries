@@ -1,5 +1,5 @@
-// Home Summaries 0.7.91 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.91";
+// Home Summaries 0.7.92 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.92";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -407,6 +407,8 @@ function hscLayoutWire(root) {
       setTimeout(() => window.addEventListener("click", off, true));
       return;
     }
+    if (path.find((x) => x.dataset && x.dataset.vmClose !== undefined)) { e.stopPropagation(); closeAll(); return; }
+    if (path.find((x) => x.getAttribute && x.getAttribute("aria-disabled") === "true" && x.closest && x.closest(".hsc-vmenu"))) { e.stopPropagation(); return; }
     const g = path.find((x) => x.dataset && x.dataset.vmG);
     if (g) { e.stopPropagation(); closeAll(); if (g.getAttribute("aria-checked") !== "true") hscSetGroup(g.dataset.scope, g.dataset.vmG); return; }
     const b = path.find((x) => x.dataset && x.dataset.lay); if (!b) return;
@@ -1097,6 +1099,11 @@ class HomeSummaryCard extends HTMLElement {
         .emenu hr { border:0; height:1px; margin:4px 10px; background: var(--divider-color, rgba(0,0,0,.12)); }
         @keyframes epop { from { opacity:0; transform: scale(.94); } }
         .greet { font-size:16px; color: var(--secondary-text-color); }
+        /* the home switcher, left of the greeting and the title: one home for now, more to come */
+        .hl { display:flex; align-items:center; gap:12px; min-width:0; } .ht { min-width:0; }
+        .hl .hsc-vmenu { left:0; right:auto; transform-origin: top left; }
+        .hl .hsc-vmenu .soon { cursor:default; height:auto; min-height:52px; padding-top:6px; padding-bottom:6px; color: var(--primary-text-color); } .hl .hsc-vmenu .soon:hover { background:none; }
+        .hl .hsc-vmenu small { display:block; font-size:13px; line-height:16px; color: var(--secondary-text-color); }
         .title { font-size:clamp(28px, 6cqi, 40px); font-weight:700; letter-spacing:-1px; line-height:1.1; color: var(--primary-text-color); }
         /* an area page goes back to its floor */
         .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
@@ -1111,7 +1118,7 @@ class HomeSummaryCard extends HTMLElement {
                 background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
         .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
       </style>
-      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div><div class="hact">${hscViewMenu(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
+      ${m.showHeader ? `<div class="hdr"><div class="hl">${m.back ? "" : this._homeSel(m.title)}<div class="ht">${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div></div><div class="hact">${hscViewMenu(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
       <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
         ${m.items.map((i, n) => `
           <button class="item" data-i="${n}">
@@ -1153,8 +1160,15 @@ class HomeSummaryCard extends HTMLElement {
     const h = this._hass;
     if (!h || !h.user || !h.user.is_admin || this._config.edit_button === false) return "";
     const label = this._config.area ? "Edit room" : "Edit home";
-    return `<button class="edit hsc-gl txt" aria-haspopup="menu" aria-expanded="${!!this._editOpen}"><ha-icon icon="mdi:pencil-outline"></ha-icon>${label}</button>
+    return `<button class="edit hsc-gl" aria-haspopup="menu" aria-expanded="${!!this._editOpen}" aria-label="${label}" title="${label}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
       ${this._editOpen ? `<div class="emenu" role="menu">${this._editItems().map(([k, i, l]) => k === "-" ? "<hr>" : `<button role="menuitem" data-edit="${esc(k)}"><ha-icon icon="${i}"></ha-icon>${esc(l)}</button>`).join("")}</div>` : ""}`;
+  }
+  // Homes: this one, ticked, and a way to add another (not there yet)
+  _homeSel(name) {
+    return `<div class="hsc-vm"><button class="hsc-gl" data-vm-open aria-haspopup="menu" aria-expanded="false" aria-label="Switch home" title="Switch home"><ha-icon icon="mdi:home-outline"></ha-icon></button>
+      <div class="hsc-vmenu" role="menu" hidden><p>Homes</p>
+        <button role="menuitemradio" aria-checked="true" data-vm-close><ha-icon class="ck" icon="mdi:check"></ha-icon><span>${esc(name)}</span><ha-icon icon="mdi:home-outline"></ha-icon></button>
+        <hr><button role="menuitem" class="soon" aria-disabled="true"><ha-icon class="ck" icon="mdi:check"></ha-icon><span>Add a home<small>Not available yet</small></span><ha-icon icon="mdi:plus"></ha-icon></button></div></div>`;
   }
   _editWire() {
     const b = this.shadowRoot.querySelector(".edit"); if (!b) return;
