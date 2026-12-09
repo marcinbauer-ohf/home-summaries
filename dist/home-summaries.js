@@ -1,5 +1,5 @@
-// Home Summaries 0.7.65 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.65";
+// Home Summaries 0.7.66 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.66";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -5042,12 +5042,29 @@ window.customIcons.hais = {
 };
 const HAI_SCOPE = new Set(["home-summary-card", "area-summary-card", "area-summary-grid", "area-device-grid",
   "favorite-devices-card", "discovered-devices-card", "hsc-dialog-root", "hsc-kind-root", "kind-device-grid", "hsc-tabbar", "control-gallery"]);
+// Dashboards that hold these cards: there every icon on the page is swapped, the built-in
+// heading and shortcut cards included (a floor heading sits next to the area cards)
+const HAI_DASH = new Set();
+const haiDash = () => location.pathname.split("/")[1] || "";
+function haiDeep(root, out) {
+  for (const n of root.querySelectorAll("*")) { if (n.localName === "ha-icon") out.push(n); if (n.shadowRoot) haiDeep(n.shadowRoot, out); }
+  return out;
+}
+function haiSweep() {
+  const run = () => { for (const el of haiDeep(document.body, [])) if (haiInScope(el)) { const was = el.icon; haiSwap(el); if (el.icon !== was && el.requestUpdate) el.requestUpdate(); } };
+  haiLoad().then(() => { run(); setTimeout(run, 600); });
+}
 function haiInScope(el) {
   let n = el;
-  for (let i = 0; i < 8 && n; i++) {
+  for (let i = 0; i < 30 && n; i++) {
     const host = n.getRootNode && n.getRootNode().host;
     if (!host) return false;
-    if (HAI_SCOPE.has(host.localName)) return true;
+    if (HAI_SCOPE.has(host.localName)) {
+      const d = haiDash();
+      if (d && !HAI_DASH.has(d) && location.pathname.split("/").length > 2) { HAI_DASH.add(d); haiSweep(); }
+      return true;
+    }
+    if (host.localName === "ha-panel-lovelace") return HAI_DASH.has(haiDash());
     n = host;
   }
   return false;
@@ -5077,6 +5094,12 @@ function haiSwap(el) {
   }
   if (HAI.filled && HAI.filled[name]) el.icon = "hai:" + name;
   else if (HAI.aliases && HAI.aliases[name]) el.icon = "hais:" + HAI.aliases[name];
+  else if (name.endsWith("-outline")) {
+    // an outline icon with no alias still has a stroked drawing under its base name
+    const base = name.slice(0, -8);
+    if (HAI.stroked) { if (HAI.stroked[base]) el.icon = "hais:" + base; }
+    else haiStroked().then(() => { if (el.isConnected && el.icon === icon && HAI.stroked[base]) { el.icon = "hais:" + base; el.requestUpdate && el.requestUpdate(); } });
+  }
 }
 customElements.whenDefined("ha-icon").then(() => {
   const proto = customElements.get("ha-icon").prototype;
