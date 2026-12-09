@@ -1,5 +1,5 @@
-// Home Summaries 0.7.71 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.71";
+// Home Summaries 0.7.72 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.72";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3343,12 +3343,14 @@ const MI_CSS = `
   /* motion: the sheet rises and fades in and out, its content fades when the entity or view changes, a pressed control settles */
   @keyframes mi-fade { from { opacity:0 } }
   @keyframes mi-rise { from { opacity:0; transform: translateY(16px) scale(.98) } }
+  /* the dialog: from a little below where it settles, fading in on the way; no scaling */
+  @keyframes mi-lift { from { opacity:0; transform: translateY(28px); } 55% { opacity:1; } }
+  @keyframes mi-up { from { transform: translateY(100%); } }
   @keyframes mi-settle { from { opacity:.55; transform: scale(.94) } }
   @media (prefers-reduced-motion: no-preference) {
-    .mi.in { animation: mi-fade .2s ease-out; }
-    .mi.in .mi-sheet { animation: mi-rise .32s cubic-bezier(.2,.8,.2,1); }
-    .mi.out { pointer-events:none; animation: mi-fade .18s ease-in reverse forwards; }
-    .mi.out .mi-sheet { animation: mi-rise .18s ease-in reverse forwards; }
+    .mi.in { animation: mi-fade .3s ease-out; }
+    .mi.in .mi-sheet { animation: mi-lift .46s cubic-bezier(.32,.72,0,1); }
+    @media (max-width:600px) { .mi.in .mi-sheet { animation: mi-up .5s cubic-bezier(.32,.72,0,1); } }  /* a phone: the sheet comes up from the bottom edge */
     .mi-body.swap > * { animation: mi-fade .24s ease-out; }
     .mi .settle { animation: mi-settle .28s cubic-bezier(.2,.8,.2,1); }
   }
@@ -4067,15 +4069,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
 
   const timer = setInterval(() => render(), 1000);
   let closing = false;
-  // The sheet comes out of the card that opened it and goes back into it. On a wide screen it also opens near that card:
-  // centred on it as far as the window allows.
+  // On a wide screen the dialog opens over the card that opened it, centred on it as far as the window allows: it rises
+  // into place from a little lower and fades in (mi-lift). On a phone it is a bottom sheet from the bottom edge.
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const fromCard = () => {
-    if (!origin || !origin.isConnected || matchMedia("(max-width:600px)").matches) return null;  // a phone keeps the plain bottom sheet
-    const c = origin.getBoundingClientRect(), r = sheet.getBoundingClientRect();
-    if (!c.width || !r.width) return null;
-    return { transformOrigin: "0 0", transform: `translate(${c.left - r.left}px, ${c.top - r.top}px) scale(${c.width / r.width}, ${c.height / r.height})`, opacity: 0 };
-  };
   function place() {
     if (!origin || !origin.isConnected || matchMedia("(max-width:600px)").matches) return;
     const c = origin.getBoundingClientRect(), W = sheet.offsetWidth, H = sheet.offsetHeight, m = 16;
@@ -4096,11 +4092,11 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     // the dim behind it fades out on its own, whatever the sheet does
     mi.animate([{ backgroundColor: getComputedStyle(mi).backgroundColor }, { backgroundColor: "transparent" }], { duration: D, easing: "ease-in", fill: "forwards" });
     if (!dragged) {
-      const to = fromCard(), phone = matchMedia("(max-width:600px)").matches;
-      sheet.animate(to ? [{ transformOrigin: "0 0", transform: "none", opacity: 1 }, to]
-        : phone ? [{ transform: "none" }, { transform: "translateY(100%)" }]
-        : [{ transform: "none", opacity: 1 }, { transform: "translateY(24px) scale(.97)", opacity: 0 }],
-        { duration: D, easing: to ? "cubic-bezier(.4,0,.2,1)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+      const phone = matchMedia("(max-width:600px)").matches;
+      // out the way it came in, quicker: down a little and fading (down off the screen on a phone)
+      sheet.animate(phone ? [{ transform: "none" }, { transform: "translateY(100%)" }]
+        : [{ transform: "none", opacity: 1 }, { transform: "translateY(16px)", opacity: 0 }],
+        { duration: phone ? D : 200, easing: phone ? "cubic-bezier(.32,0,.67,0)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
     }
     setTimeout(done, D);
   }
@@ -4130,8 +4126,6 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   document.body.appendChild(root);
   render();
   place();
-  { const from = !still() && fromCard();
-    if (from && sheet.animate) { sheet.style.animation = "none"; sheet.animate([from, { transformOrigin: "0 0", transform: "none", opacity: 1 }], { duration: 340, easing: "cubic-bezier(.2,.8,.2,1)" }); } }
   sheet.focus();
 }
 
