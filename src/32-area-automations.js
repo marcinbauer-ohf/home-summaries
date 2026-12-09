@@ -238,8 +238,9 @@ function auNext(hass, t) {
   }
   return null;
 }
+let AU_LOC = { lang: undefined, h12: undefined };
 function auWhen(d, withClock) {
-  const mins = Math.round((d - Date.now()) / 60000), clock = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const mins = Math.round((d - Date.now()) / 60000), clock = d.toLocaleTimeString(AU_LOC.lang, { hour: "numeric", minute: "2-digit", hour12: AU_LOC.h12 });
   if (mins < 60) return `in ${Math.max(1, mins)} min`;
   const day = new Date(); day.setHours(0, 0, 0, 0);
   const n = Math.round((new Date(d).setHours(0, 0, 0, 0) - day) / 86400000);
@@ -260,6 +261,8 @@ function auChanges(hass, cfg) {
   return { list: out, notify: !!notify };
 }
 function auStatus(hass, id, cfg, areaName) {
+  const tf = hass.locale && hass.locale.time_format;
+  AU_LOC = { lang: (hass.locale && hass.locale.language) || hass.language, h12: tf === "12" ? true : tf === "24" ? false : undefined };
   const st = hass.states[id], tr = AU_TRACE.get(id), trig = cfg ? auList(cfg.triggers || cfg.trigger).filter((x) => x && x.enabled !== false) : [];
   const name = auShortName(st.attributes.friendly_name || id, areaName);
   if (st.state === "unavailable") return { tone: "attention", name, line: "Needs attention · it can't start", badge: "alert-circle" };
@@ -300,15 +303,16 @@ function auTiles(hass, ch, max = 3) {
 }
 const AU_CARD_CSS = `
   .au.plain { background:none; padding:0; margin-top:8px; }
-  .au.plain .au-h { padding:2px 4px 10px; font-size:16px; } .au.plain .au-h .ic { display:none; }
-  .au-g.card { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+  .au.plain .au-h { padding:2px 4px 10px; font-size:16px; font-weight:600; } .au.plain .au-h .c { font-weight:400; } .au.plain .au-h .ic { display:none; }
+  .au-g.card { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
   .ak { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:132px; padding:16px; min-width:0;
         border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border:1px solid var(--divider-color, #e0e0e0); font-family:${HSC_FONT}; }
   .ak:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
   .ak:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
-  .ak-g { position:relative; display:grid; place-items:center; width:40px; height:40px; border-radius:12px; --mdc-icon-size:24px;
-          color: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
-  .ak-b { position:absolute; right:-6px; bottom:-6px; display:grid; place-items:center; width:20px; height:20px; border-radius:50%; --mdc-icon-size:16px;
+  .ak-g { position:relative; align-self:flex-start; display:grid; place-items:center; width:36px; height:36px; --mdc-icon-size:32px; color: var(--secondary-text-color); }
+  .ak > .ak-g { opacity:.8; } .ak.running > .ak-g, .ak.attention > .ak-g { opacity:1; }
+  .ss-head .ak-g { width:40px; height:40px; border-radius:12px; --mdc-icon-size:24px; background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .ak-b { position:absolute; right:-6px; bottom:-4px; display:grid; place-items:center; width:20px; height:20px; border-radius:50%; --mdc-icon-size:16px;
           background: var(--ha-card-background, var(--card-background-color, #fff)); }
   .ak-bot { display:flex; align-items:flex-end; gap:12px; min-width:0; }
   .ak-t { flex:1; min-width:0; display:grid; gap:2px; }
@@ -319,9 +323,9 @@ const AU_CARD_CSS = `
           background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
   .ak-i svg { width:20px; height:20px; } .ak-i.n { font-size:11px; font-weight:600; line-height:1; }
   .ak.running { border-color: color-mix(in srgb, var(--au) 60%, transparent); }
-  .ak.running .ak-g { color: var(--au); background: color-mix(in srgb, var(--au) 20%, transparent); } .ak.running .ak-t small, .ak.running .ak-b { color: var(--au); }
+  .ak.running .ak-g { color: var(--au); } .ak.running .ak-t small, .ak.running .ak-b { color: var(--au); }
   .ak.attention { border-color: color-mix(in srgb, var(--warning-color, #ffa600) 50%, transparent); }
-  .ak.attention .ak-g { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent); }
+  .ak.attention .ak-g { color: var(--warning-color, #ffa600); }
   .ak.attention .ak-t small, .ak.attention .ak-b { color: var(--warning-color, #ffa600); }
   .ak.off { opacity:.6; } .ak.off .ak-b { color: var(--secondary-text-color); }
 `;
