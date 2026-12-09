@@ -1,5 +1,5 @@
-// Home Summaries 0.7.69 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.69";
+// Home Summaries 0.7.70 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.70";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3250,6 +3250,14 @@ const MI_CSS = `
   .mi-ftile .fi.tg:hover { background: color-mix(in srgb, var(--fc) 28%, transparent); } .mi-ftile .fi.tg:active { transform: scale(.92); }
   .mi-ftile .fi.tg:focus-visible { outline:2px solid var(--primary-text-color, #212121); outline-offset:2px; } .mi-dedit.solo { align-self:center; margin:4px 0 0; padding:8px 14px; border:0; border-radius:999px; justify-content:center; gap:6px; font-size:13px; font-weight:500; color:var(--secondary-text-color); }
   .mi-dedit.solo ha-icon { --mdc-icon-size:18px; }
+  .mi-fedit { display:inline-flex !important; align-items:center; gap:6px; height:32px; padding:0 14px 0 10px; border-radius:16px; box-sizing:border-box; white-space:nowrap;
+              font-size:14px; font-weight:500; color: var(--txt); background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); --mdc-icon-size:18px; }
+  .mi-fedit:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .1); }
+  .mi-fedit:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:2px; }
+  .mi-slot { position:relative; }
+  .mi-slot > .mi-fedit { position:absolute; right:0; bottom:-6px; z-index:1; }  /* centred on the heading's line, outside the flow */
+  .mi-slot.has-edit .mi-fh { padding-right:140px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+  .mi-fedit.solo { flex:none; align-self:center; margin:4px 0 0; }
   .mi-solo { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
              font-size:13px; font-weight:600; color: var(--sub); font-variant-numeric:tabular-nums; --mdc-icon-size:20px; }
@@ -3769,7 +3777,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     s.style.top = (bottom - top) / 2 + "px";
   }
   // "Main + list": every feature as a row with its value; a row opens it
-  const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>` : "");
+  // Edit features: the same pill as Edit home and Edit room, beside the heading of what it edits
+  const editBtn = (h, cls = "") => (h.user && h.user.is_admin ? `<button class="mi-fedit${cls}" data-act="pick-edit" aria-label="Edit what shows here" title="Edit what shows here">${miIcon("pencil-outline")}<span>Edit features</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
   const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-slot") ? 198 : 190)) + "px";
@@ -3849,9 +3858,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const tiles = list.filter((id) => id !== primaryId);
     // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
     const heading = `<p class="mi-h mi-fh">Other ${kindWord} features</p>`;
-    const slot = `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>`;
-    const feats = tab === "control" && list.length > 1 ? `${slot}${featureList(tiles, dname, true)}${editBtn(h)}` : "";
-    const solo = !feats && tab === "control" && !inBrowse ? editBtn(h) : "";
+    const slot = `<div class="mi-slot${away ? "" : " has-edit"}">${away ? "" : editBtn(h)}${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>`;
+    const feats = tab === "control" && list.length > 1 ? `${slot}${featureList(tiles, dname, true)}` : "";
+    const solo = !feats && tab === "control" && !inBrowse ? editBtn(h, " solo") : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
