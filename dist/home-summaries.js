@@ -1,5 +1,5 @@
-// Home Summaries 0.7.72 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.72";
+// Home Summaries 0.7.73 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.73";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2938,7 +2938,7 @@ const miCap = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.t
 const MI_CSS = `
   .mi { --card: var(--card-background-color, #fff); --txt: var(--primary-text-color, #212121); --sub: var(--secondary-text-color, #727272);
         --edge: var(--divider-color, rgba(0,0,0,.12)); --well: rgba(var(--rgb-primary-text-color, 0,0,0), .05);
-        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0,.44); overflow:hidden; font-family: ${HSC_FONT}; }
+        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; background: rgba(0,0,0,.44); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); overflow:hidden; font-family: ${HSC_FONT}; }
   :where(.mi button) { all:unset; box-sizing:border-box; cursor:pointer; }
   .mi-sheet { --panel: var(--card); --ink: var(--txt); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; width:min(680px, calc(100% - 32px));
               height:min(720px, calc(100% - 48px)); background: var(--card); color: var(--txt); border-radius:28px; box-shadow:0 24px 64px rgba(0,0,0,.4); outline:none; overflow:hidden; }
@@ -3344,13 +3344,15 @@ const MI_CSS = `
   @keyframes mi-fade { from { opacity:0 } }
   @keyframes mi-rise { from { opacity:0; transform: translateY(16px) scale(.98) } }
   /* the dialog: from a little below where it settles, fading in on the way; no scaling */
-  @keyframes mi-lift { from { opacity:0; transform: translateY(28px); } 55% { opacity:1; } }
+  /* from a little below the place it settles (or above, for a card near the top of the screen), fading in; no scaling */
+  @keyframes mi-lift { from { opacity:0; transform: translateY(var(--lift, 28px)); } 55% { opacity:1; } }
+  @keyframes mi-dim { from { background-color: transparent; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }
   @keyframes mi-up { from { transform: translateY(100%); } }
   @keyframes mi-settle { from { opacity:.55; transform: scale(.94) } }
   @media (prefers-reduced-motion: no-preference) {
-    .mi.in { animation: mi-fade .3s ease-out; }
-    .mi.in .mi-sheet { animation: mi-lift .46s cubic-bezier(.32,.72,0,1); }
-    @media (max-width:600px) { .mi.in .mi-sheet { animation: mi-up .5s cubic-bezier(.32,.72,0,1); } }  /* a phone: the sheet comes up from the bottom edge */
+    .mi.in { animation: mi-dim .26s ease-out; }
+    .mi.in .mi-sheet { animation: mi-lift .46s cubic-bezier(.32,.72,0,1) .06s backwards; }
+    @media (max-width:600px) { .mi.in .mi-sheet { animation: mi-up .5s cubic-bezier(.32,.72,0,1) .06s backwards; } }  /* a phone: the sheet comes up from the bottom edge */
     .mi-body.swap > * { animation: mi-fade .24s ease-out; }
     .mi .settle { animation: mi-settle .28s cubic-bezier(.2,.8,.2,1); }
   }
@@ -4072,11 +4074,14 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   // On a wide screen the dialog opens over the card that opened it, centred on it as far as the window allows: it rises
   // into place from a little lower and fades in (mi-lift). On a phone it is a bottom sheet from the bottom edge.
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let lift = 28;
   function place() {
     if (!origin || !origin.isConnected || matchMedia("(max-width:600px)").matches) return;
     const c = origin.getBoundingClientRect(), W = sheet.offsetWidth, H = sheet.offsetHeight, m = 16;
     const left = Math.max(m, Math.min(innerWidth - W - m, c.left + c.width / 2 - W / 2)), top = Math.max(m, Math.min(innerHeight - H - m, c.top + c.height / 2 - H / 2));
     Object.assign(sheet.style, { position: "fixed", left: left + "px", top: top + "px", margin: "0" });
+    lift = c.top + c.height / 2 < top + H / 2 - 24 ? -28 : 28;  // a card above the dialog's middle: it drops in from above
+    sheet.style.setProperty("--lift", lift + "px");
   }
   function close(now) {
     if (closing) return;
@@ -4090,15 +4095,16 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     sheet.style.animation = "none";
     const D = dragged ? 160 : 260;
     // the dim behind it fades out on its own, whatever the sheet does
-    mi.animate([{ backgroundColor: getComputedStyle(mi).backgroundColor }, { backgroundColor: "transparent" }], { duration: D, easing: "ease-in", fill: "forwards" });
+    mi.animate([{ backgroundColor: getComputedStyle(mi).backgroundColor, backdropFilter: "blur(4px)" }, { backgroundColor: "transparent", backdropFilter: "blur(0px)" }],
+      { duration: D, delay: dragged ? 0 : 40, easing: "ease-in", fill: "forwards" });
     if (!dragged) {
       const phone = matchMedia("(max-width:600px)").matches;
       // out the way it came in, quicker: down a little and fading (down off the screen on a phone)
       sheet.animate(phone ? [{ transform: "none" }, { transform: "translateY(100%)" }]
-        : [{ transform: "none", opacity: 1 }, { transform: "translateY(16px)", opacity: 0 }],
+        : [{ transform: "none", opacity: 1 }, { transform: `translateY(${lift < 0 ? -16 : 16}px)`, opacity: 0 }],
         { duration: phone ? D : 200, easing: phone ? "cubic-bezier(.32,0,.67,0)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
     }
-    setTimeout(done, D);
+    setTimeout(done, D + (dragged ? 0 : 40));
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
