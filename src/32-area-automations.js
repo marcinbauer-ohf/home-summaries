@@ -304,7 +304,12 @@ function auTiles(hass, ch, max = 3) {
 const AU_CARD_CSS = `
   .au.plain { background:none; padding:0; margin-top:8px; }
   .au.plain .au-h { padding:2px 4px 10px; font-size:16px; font-weight:600; } .au.plain .au-h .c { font-weight:400; } .au.plain .au-h .ic { display:none; }
-  .au-g.card { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+  :host { display:block; container-type:inline-size; }
+  /* the device grid's columns: one on a phone, then two, three from 860 px, four from 1150 px */
+  .au-g.card { grid-template-columns: minmax(0, 1fr); }
+  @container (min-width: 520px) { .au-g.card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container (min-width: 860px) { .au-g.card { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container (min-width: 1150px) { .au-g.card { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .ak { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; gap:8px; height:132px; padding:16px; min-width:0;
         border-radius:20px; background: var(--ha-card-background, var(--card-background-color, #fff)); border:1px solid var(--divider-color, #e0e0e0); font-family:${HSC_FONT}; }
   .ak:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 5%, var(--ha-card-background, var(--card-background-color, #fff))); }
