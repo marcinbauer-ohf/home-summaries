@@ -256,11 +256,28 @@ function auShortName(name, areaName) {
   const out = String(name).replace(new RegExp(`^\\s*\\[?${a}\\]?\\s*[:\\-–—|·]?\\s*`, "i"), "");
   return out && out !== name ? out.charAt(0).toUpperCase() + out.slice(1) : name;
 }
-// The devices it changes (only its actions), with what it sends a notification to
+// The entities it changes (only its actions; a device target by its main entity), and whether it sends a notification
 function auChanges(hass, cfg) {
-  const acts = auList(cfg.actions || cfg.action), out = auDevices(hass, { actions: acts });
+  const acts = auList(cfg.actions || cfg.action), ids = new Set();
+  const walk = (x, k) => {
+    if (Array.isArray(x)) return x.forEach((y) => walk(y, k));
+    if (x && typeof x === "object") return Object.entries(x).forEach(([kk, v]) => walk(v, kk));
+    if (typeof x !== "string") return;
+    if (k === "entity_id") for (const e of x.split(",").map((y) => y.trim())) { if (hass.states[e] && !e.startsWith("automation.")) ids.add(e); }
+    if (k === "device_id" && hass.devices && hass.devices[x]) { const e = devEntities(hass, x)[0]; if (e && hass.states[e]) ids.add(e); }
+  };
+  walk(acts);
   const notify = JSON.stringify(acts).match(/"(?:action|service)":"(notify|persistent_notification)\./);
-  return { list: out, notify: !!notify };
+  return { list: [...ids], notify: !!notify };
+}
+// The entity pictograms: ha-state-icon needs its state object, so the tiles are filled in after each render
+function auHydrate(root, hass) {
+  for (const el of root.querySelectorAll("[data-si]")) {
+    const st = hass.states[el.dataset.si]; if (!st) continue;
+    let ic = el.querySelector("ha-state-icon");
+    if (!ic) { ic = document.createElement("ha-state-icon"); el.appendChild(ic); }
+    ic.hass = hass; ic.stateObj = st;
+  }
 }
 function auStatus(hass, id, cfg, areaName) {
   const tf = hass.locale && hass.locale.time_format;
@@ -294,11 +311,9 @@ function auTraceFetch(hass, id, onDone) {
 function auTiles(hass, ch, max = 3) {
   const items = [];
   if (ch.notify) items.push(`<span class="ak-i" title="Notification"><ha-icon icon="mdi:cellphone-message"></ha-icon></span>`);
-  for (const u of ch.list) {
-    if (u.d) { const e = devEntities(hass, u.d)[0], art = e && typeof devArt === "function" ? devArt(hass, u.d, e, 24) : "";
-      items.push(`<span class="ak-i" title="${esc(u.name)}">${art || `<ha-icon icon="mdi:devices"></ha-icon>`}</span>`); }
-    else { const st = hass.states[u.e], c = st && activeColor(st);
-      items.push(`<span class="ak-i" title="${esc(u.name)}"${c ? ` style="color:${c}"` : ""}><ha-icon icon="${esc((st && st.attributes.icon) || "mdi:" + auGlyph(hass, { entity_id: u.e }))}"></ha-icon></span>`); }
+  for (const id of ch.list) {
+    const st = hass.states[id], c = activeColor(st), nm = (hass.formatEntityName ? hass.formatEntityName(st) : st.attributes.friendly_name) || id;
+    items.push(`<span class="ak-i" data-si="${esc(id)}" title="${esc(nm)}"${c ? ` style="color:${c}"` : " hai-stroked"}></span>`);
   }
   const more = items.length - max;
   return items.length ? `<span class="ak-d">${items.slice(0, more > 0 ? max - 1 : max).join("")}${more > 0 ? `<span class="ak-i n">+${more + 1}</span>` : ""}</span>` : "";
@@ -438,7 +453,7 @@ function openAutoDialog(host, id, areaName) {
       ${res ? `<section><h3>Last time, ${esc(miAgo(st.attributes.last_triggered || (tr.timestamp || {}).start))}</h3><div class="ad-last"><ha-icon icon="mdi:${res[0]}" style="color:${col}"></ha-icon><span>${esc(res[1])}${tr.error ? `: ${esc(String(tr.error).slice(0, 140))}` : ""}</span></div></section>` : ""}`;
     const admin = hs.user && hs.user.is_admin && st.attributes.id;
     $(".ad-f").innerHTML = `<button class="p" data-run>Run now</button><button class="s" data-tog>${st.state === "off" ? "Turn on" : "Turn off"}</button>${admin ? `<button class="l" data-edit>Edit automation</button>` : ""}`;
-    artCss(sh);
+    auHydrate(sh, hs);
   }
   const sheet = $(".ss-sheet");
   sheet.addEventListener("click", (e) => {
@@ -484,7 +499,8 @@ class HscAreaAutomations extends HTMLElement {
     }
     if (AU_VIEW === "card") for (const id of ids) auTraceFetch(h, id, () => { this._sig = null; clearTimeout(this._t); this._t = setTimeout(() => this._h && (this.hass = this._h), 50); });
     const sig = JSON.stringify([ids.map((id) => [id, h.states[id].state, h.states[id].attributes.last_triggered, h.states[id].attributes.current, !!AU_CFG.get(id),
-      ((AU_TRACE.get(id) || {}).last || {}).script_execution]), AU_FOLD, AU_VIEW, !!this._menu, !!(AU_REL.get(this._area) || {}).ids, AU_VIEW === "card" ? Math.floor(Date.now() / 60000) : 0]);
+      ((AU_TRACE.get(id) || {}).last || {}).script_execution]), AU_FOLD, AU_VIEW, !!this._menu, !!(AU_REL.get(this._area) || {}).ids, AU_VIEW === "card" ? Math.floor(Date.now() / 60000) : 0,
+      AU_VIEW === "card" ? ids.map((id) => (AU_CFG.get(id) ? auChanges(h, AU_CFG.get(id)).list.map((e) => h.states[e] && h.states[e].state).join() : "")) : 0]);
     if (sig === this._sig) return;
     this._sig = sig;
     this._draw(ids);
@@ -542,7 +558,8 @@ class HscAreaAutomations extends HTMLElement {
         <button class="au-m" data-menu aria-haspopup="menu" aria-expanded="${!!this._menu}" aria-label="View options" title="View options"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
         ${this._menu ? `<div class="au-pop" role="menu"><small>Show as · prototype</small>${AU_VIEWS.map(([k, l, d]) => `<button role="menuitemradio" aria-checked="${k === view}" data-view="${k}"><span class="ck">${k === view ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>` : ""}</div>
       <div class="au-b"><div class="au-w">${body}</div></div></section>`;
-    if ((view === "faces" || view === "card") && typeof artCss === "function") artCss(this.shadowRoot);
+    if (view === "faces" && typeof artCss === "function") artCss(this.shadowRoot);
+    if (view === "card") auHydrate(this.shadowRoot, h);
   }
   _click(e) {
     const h = this._h, t = e.target;
