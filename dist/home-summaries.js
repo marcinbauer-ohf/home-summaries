@@ -1,5 +1,5 @@
-// Home Summaries 0.7.88 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.88";
+// Home Summaries 0.7.89 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.89";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -394,9 +394,23 @@ function hscLayoutToggle(scope, small) {
 // clicks on any toggle inside root (delegated, so a re-rendered toggle keeps working)
 function hscLayoutWire(root) {
   if (root.__hscLt) return; root.__hscLt = true;
+  const closeAll = () => root.querySelectorAll(".hsc-vmenu:not([hidden])").forEach((m) => { m.hidden = true; const o = m.parentNode.querySelector("[data-vm-open]"); if (o) o.setAttribute("aria-expanded", "false"); });
   root.addEventListener("click", (e) => {
-    const b = e.composedPath().find((x) => x.dataset && x.dataset.lay); if (!b) return;
-    e.stopPropagation();
+    const path = e.composedPath();
+    const open = path.find((x) => x.dataset && x.dataset.vmOpen !== undefined);
+    if (open) {
+      e.stopPropagation();
+      const m = open.parentNode.querySelector(".hsc-vmenu"), was = !m.hidden;
+      closeAll(); if (was) return;
+      m.hidden = false; open.setAttribute("aria-expanded", "true");
+      const off = (ev) => { if (!ev.composedPath().includes(m) && !ev.composedPath().includes(open)) { closeAll(); window.removeEventListener("click", off, true); } };
+      setTimeout(() => window.addEventListener("click", off, true));
+      return;
+    }
+    const g = path.find((x) => x.dataset && x.dataset.vmG);
+    if (g) { e.stopPropagation(); closeAll(); if (g.getAttribute("aria-checked") !== "true") hscSetGroup(g.dataset.scope, g.dataset.vmG); return; }
+    const b = path.find((x) => x.dataset && x.dataset.lay); if (!b) return;
+    e.stopPropagation(); closeAll();
     if (b.getAttribute("aria-checked") !== "true") hscSetLayout(b.dataset.scope, b.dataset.lay);
   });
 }
@@ -405,6 +419,61 @@ function hscOnLayout(el, scope, fn) {
   if (el.__hscLo) window.removeEventListener("hsc-layout", el.__hscLo);
   el.__hscLo = (e) => { if (e.detail.scope === scope()) fn(); };
   window.addEventListener("hsc-layout", el.__hscLo);
+}
+
+// How a dashboard page is grouped: rooms by floor on Home; a room's devices by type; a type's devices by room. Or by
+// whether they are on, or not at all. One choice per kind of page, kept per browser, like cards or a list.
+const HSC_GROUPS = {
+  home: [["floor", "Floor", "mdi:home-floor-1"], ["none", "None", "mdi:view-grid-outline"]],
+  area: [["type", "Type", "mdi:shape-outline"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
+  kind: [["area", "Room", "mdi:texture-box"], ["floor", "Floor", "mdi:home-floor-1"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
+};
+function hscGroup(scope) {
+  const all = (HSC_GROUPS[scope] || []).map(([k]) => k);
+  try { const v = localStorage.getItem("hsc-group:" + scope); if (all.includes(v)) return v; } catch (e) {}
+  return all[0];
+}
+function hscSetGroup(scope, v) {
+  try { localStorage.setItem("hsc-group:" + scope, v); } catch (e) {}
+  window.dispatchEvent(new CustomEvent("hsc-layout", { detail: { scope, group: v } }));
+}
+// iOS-style glass: a round button (or a pill with a label) on the page, 44 tall, and its menu
+const HSC_GLASS_CSS = `
+  .hsc-gl { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; height:44px; min-width:44px; border-radius:22px;
+            color: var(--primary-text-color); --mdc-icon-size:22px; white-space:nowrap; -webkit-tap-highlight-color:transparent;
+            background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 72%, transparent);
+            -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #000) 9%, transparent), inset 0 1px 0 rgba(255,255,255,.3), 0 4px 14px rgba(0,0,0,.08);
+            transition: transform .25s cubic-bezier(.32,.72,0,1), background-color .15s; }
+  .hsc-gl:hover, .hsc-gl[aria-expanded=true] { background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 92%, transparent); }
+  .hsc-gl:active { transform: scale(.94); }
+  .hsc-gl:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:2px; }
+  .hsc-gl.txt { padding:0 18px 0 14px; font-size:16px; font-weight:600; letter-spacing:-.1px; }
+  .hsc-vm { position:relative; flex:none; display:inline-flex; }
+  .hsc-vmenu { position:absolute; right:0; top:calc(100% + 8px); z-index:20; min-width:240px; padding:6px; border-radius:24px; box-sizing:border-box; display:grid;
+               background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 84%, transparent);
+               -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+               box-shadow: 0 18px 50px rgba(0,0,0,.22), inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent);
+               transform-origin: top right; animation: hsc-pop .24s cubic-bezier(.32,.72,0,1); }
+  .hsc-vmenu[hidden] { display:none; }
+  @keyframes hsc-pop { from { opacity:0; transform: scale(.9); } }
+  .hsc-vmenu p { margin:8px 12px 4px; font-size:13px; font-weight:500; color: var(--secondary-text-color); }
+  .hsc-vmenu hr { border:0; height:1px; margin:6px 8px; background: color-mix(in srgb, var(--primary-text-color, #000) 10%, transparent); }
+  .hsc-vmenu button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; height:44px; padding:0 14px 0 10px; border-radius:16px;
+                      font-size:16px; color: var(--primary-text-color); --mdc-icon-size:20px; }
+  .hsc-vmenu button:hover, .hsc-vmenu button:focus-visible { background: color-mix(in srgb, var(--primary-text-color, #000) 7%, transparent); outline:none; }
+  .hsc-vmenu .ck { width:20px; flex:none; visibility:hidden; --mdc-icon-size:18px; }
+  .hsc-vmenu [aria-checked=true] .ck { visibility:visible; }
+  .hsc-vmenu button > span { flex:1; }
+  .hsc-vmenu button > ha-icon:last-child { color: var(--secondary-text-color); }
+  @media (prefers-reduced-motion: reduce) { .hsc-vmenu { animation:none; } .hsc-gl { transition:none; } }`;
+// the view button: group by and show as, in one menu
+function hscViewMenu(scope) {
+  const g = hscGroup(scope), l = hscLayout(scope);
+  const item = (attr, k, label, icon, on) => `<button role="menuitemradio" ${attr}="${k}" data-scope="${scope}" aria-checked="${on}"><ha-icon class="ck" icon="mdi:check"></ha-icon><span>${label}</span><ha-icon icon="${icon}"></ha-icon></button>`;
+  return `<div class="hsc-vm"><button class="hsc-gl" data-vm-open aria-haspopup="menu" aria-expanded="false" aria-label="View options" title="View options"><ha-icon icon="mdi:filter-variant"></ha-icon></button>
+    <div class="hsc-vmenu" role="menu" hidden><p>Group by</p>${(HSC_GROUPS[scope] || []).map(([k, n, i]) => item("data-vm-g", k, n, i, g === k)).join("")}
+    <hr><p>Show as</p>${item("data-lay", "grid", "Cards", "mdi:view-grid-outline", l === "grid")}${item("data-lay", "list", "List", "mdi:format-list-bulleted", l === "list")}</div></div>`;
 }
 
 // ---- src/02-design-01.js
@@ -955,17 +1024,15 @@ class HomeSummaryCard extends HTMLElement {
           ha-card.rows2::-webkit-scrollbar { display:none; }
           ha-card.rows2 .item { margin:0; scroll-snap-align:start; }
         }
-        ${HSC_LT_CSS}
-        .hact { display:flex; align-items:center; gap:8px; margin-bottom:2px; } .hact .edit { margin-bottom:0; }
+        ${HSC_GLASS_CSS}
+        .hact { display:flex; align-items:center; gap:8px; margin-bottom:0; }
         .hdr { padding: 4px 4px 16px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:12px; position:relative; }
         /* Edit home (Edit room on a room's page): on the heading's line, scrolling with it */
-        .edit { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; height:36px; margin-bottom:2px; padding:0 14px 0 10px; border-radius:18px;
-                font-size:14px; font-weight:500; white-space:nowrap; color: var(--primary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.06); --mdc-icon-size:18px; }
-        .edit:hover, .edit[aria-expanded=true] { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.1); }
-        .edit:focus-visible { outline:2px solid var(--primary-color); }
-        .emenu { position:absolute; right:0; top:100%; z-index:5; display:grid; min-width:250px; margin-top:-8px; padding:6px; border-radius:20px;
-                 background: var(--ha-card-background, var(--card-background-color, #fff)); box-shadow: 0 12px 36px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.08); animation: epop .16s ease-out; transform-origin: top right; }
-        .emenu button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; font-size:15px; color: var(--primary-text-color); --mdc-icon-size:20px; }
+        /* the same glass as the view button, 44 tall, with its label */
+        .emenu { position:absolute; right:4px; top:calc(100% - 8px); z-index:5; display:grid; min-width:250px; padding:6px; border-radius:24px;
+                 background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 84%, transparent); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+                 box-shadow: 0 18px 50px rgba(0,0,0,.22), inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent); animation: hsc-pop .24s cubic-bezier(.32,.72,0,1); transform-origin: top right; }
+        .emenu button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; height:44px; padding:0 12px; border-radius:16px; font-size:16px; color: var(--primary-text-color); --mdc-icon-size:20px; }
         .emenu button ha-icon { color: var(--secondary-text-color); }
         .emenu button:hover, .emenu button:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.06); }
         .emenu hr { border:0; height:1px; margin:4px 10px; background: var(--divider-color, rgba(0,0,0,.12)); }
@@ -985,7 +1052,7 @@ class HomeSummaryCard extends HTMLElement {
                 background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
         .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
       </style>
-      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div><div class="hact">${hscLayoutToggle(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
+      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div><div class="hact">${hscViewMenu(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
       <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
         ${m.items.map((i, n) => `
           <button class="item" data-i="${n}">
@@ -1027,7 +1094,7 @@ class HomeSummaryCard extends HTMLElement {
     const h = this._hass;
     if (!h || !h.user || !h.user.is_admin || this._config.edit_button === false) return "";
     const label = this._config.area ? "Edit room" : "Edit home";
-    return `<button class="edit" aria-haspopup="menu" aria-expanded="${!!this._editOpen}"><ha-icon icon="mdi:pencil-outline"></ha-icon>${label}</button>
+    return `<button class="edit hsc-gl txt" aria-haspopup="menu" aria-expanded="${!!this._editOpen}"><ha-icon icon="mdi:pencil-outline"></ha-icon>${label}</button>
       ${this._editOpen ? `<div class="emenu" role="menu">${this._editItems().map(([k, i, l]) => k === "-" ? "<hr>" : `<button role="menuitem" data-edit="${esc(k)}"><ha-icon icon="${i}"></ha-icon>${esc(l)}</button>`).join("")}</div>` : ""}`;
   }
   _editWire() {
@@ -1424,6 +1491,19 @@ class AreaSummaryCard extends HTMLElement {
 
 // ---- src/21-area-summary-grid.js
 const AREA_GRIDS = new Set();
+// every room grid on the page, in the order they first drew: grouped by nothing, the first shows all their rooms
+const HSC_ROOM_GRIDS = new Set();
+// the dashboard section a card sits in (across shadow roots), and its heading cards
+function hscSectionOf(el) {
+  let n = el;
+  for (let i = 0; i < 30 && n; i++) { n = n.parentNode || n.host; if (n && /^hui-(grid-)?section$/.test(n.localName || "")) return n; }
+  return null;
+}
+function hscSectionHeadings(sec) {
+  const out = [], walk = (r) => { for (const x of r.querySelectorAll("*")) { if (x.localName === "hui-heading-card") out.push(x); if (x.shadowRoot && x.localName !== "area-summary-grid") walk(x.shadowRoot); } };
+  if (sec) { walk(sec); if (sec.shadowRoot) walk(sec.shadowRoot); }
+  return out;
+}
 // A grid of area cards: 2 across on a phone, up to 4 on a wide screen
 class AreaSummaryGrid extends HTMLElement {
   setConfig(config) {
@@ -1433,8 +1513,26 @@ class AreaSummaryGrid extends HTMLElement {
   }
   getCardSize() { return 6; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
+  // the rooms this grid shows: its own, or (grouped by nothing) every grid's rooms in the first grid and none in the rest
+  _areas() {
+    if (hscGroup("home") !== "none") return this._config.areas;
+    const all = [...HSC_ROOM_GRIDS].filter((g) => g.isConnected);
+    if (all[0] !== this) return [];
+    const seen = new Set();
+    return all.flatMap((g) => g._config.areas).filter((a) => { const k = typeof a === "string" ? a : a.area; return !seen.has(k) && seen.add(k); });
+  }
   set hass(hass) {
     this._hass = hass;
+    if (!HSC_ROOM_GRIDS.has(this)) {  // a grid that arrives later: the others look again
+      HSC_ROOM_GRIDS.add(this);
+      if (hscGroup("home") === "none") for (const g of HSC_ROOM_GRIDS) if (g !== this && g._hass) { g._mode = null; g.hass = g._hass; }
+    }
+    const mode = JSON.stringify([hscGroup("home"), this._areas()]);
+    if (mode !== this._mode) {
+      this._mode = mode; this._cards = null;
+      const none = hscGroup("home") === "none", sec = hscSectionOf(this), empty = !this._areas().length;
+      if (sec) { sec.style.display = none && empty ? "none" : ""; for (const hd of hscSectionHeadings(sec)) (hd.closest("hui-card") || hd).style.display = none ? "none" : ""; }
+    }
     if (!this._cards) this._build();
     // cards or a list, as chosen on the home page
     const list = hscLayout("home") === "list", grid = this.shadowRoot.querySelector(".grid");
@@ -1518,7 +1616,7 @@ class AreaSummaryGrid extends HTMLElement {
         window.addEventListener("keydown", AREA_GRIDS.key);
       }
     }
-    this._cards = this._config.areas.map((a) => {
+    this._cards = this._areas().map((a) => {
       const el = document.createElement("area-summary-card");
       const cfg = typeof a === "string" ? { area: a } : { ...a };
       if (!cfg.navigation_path && this._config.navigation_base) cfg.navigation_path = this._config.navigation_base + cfg.area;
@@ -1613,7 +1711,13 @@ class AreaDeviceGrid extends HTMLElement {
       tiles.push({ id: p.entity_id, key, name: devName || pName, state, more: sts.length - 1, group, color: activeColor(p), toggle: TOGGLE.has(d), off: p.state === "unavailable", m: deviceModel(hass, key, p.entity_id) });
     }
     tiles.sort((a, b) => a.name.localeCompare(b.name));
-    if (this._config.flat) return tiles.length ? [{ g: "", tiles }] : [];
+    const by = this._config.area ? hscGroup("area") : "type";
+    if (this._config.flat || by === "none") return tiles.length ? [{ g: "", tiles }] : [];
+    if (by === "status") {  // what is on, what is off, what only reads, what is out of reach
+      const ro = (t) => !HSC_CONTROLLABLE.has(domainOf(t.id));
+      return [["On", tiles.filter((t) => !t.off && !ro(t) && t.color)], ["Off", tiles.filter((t) => !t.off && !ro(t) && !t.color)],
+        ["Readings", tiles.filter((t) => !t.off && ro(t))], ["Unavailable", tiles.filter((t) => t.off)]].map(([g, l]) => ({ g, tiles: l, plain: true })).filter((x) => x.tiles.length);
+    }
     const order = [...GROUPS.map(([g]) => g), "Other"];
     return order.map((g) => ({ g, tiles: tiles.filter((t) => t.group === g) })).filter((x) => x.tiles.length);
   }
@@ -1663,7 +1767,7 @@ class AreaDeviceGrid extends HTMLElement {
     if (this._config.collapsible) this.shadowRoot.appendChild(collapsibleHeader(this, this._config.title || "Devices", count, this._config.hint, this._config.title || "devices"));
     for (const grp of m) {
       const g = document.createElement("div"); g.className = "group";
-      const kp = this._config.kind_path && !this._config.unassigned;
+      const kp = this._config.kind_path && !this._config.unassigned && !grp.plain;  // a type heading opens that type's page
       g.innerHTML = `${grp.g ? `<h2>${kp ? `<button class="kl">${esc(grp.g)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}${list ? " list" : ""}"></div>`;
       if (kp && grp.g) g.querySelector(".kl").addEventListener("click", () => hscNavigate(`${this._config.kind_path}?kind=${encodeURIComponent(grp.g)}&from=${encodeURIComponent(this._config.area)}`));
       const grid = g.querySelector(".grid, .dgrid");
@@ -5035,6 +5139,12 @@ function openKindDialog(host, kind, areaId, ids) {
 
 // The kind page, opened from a room's heading: that kind of device in every area. It reads the kind (and an area, to stay
 // in one) from the address: <kind page>?kind=Lights&from=<area id>. Put it alone in a subview.
+// on, off, a reading only, or out of reach: for grouping by whether things are on
+function kindBucket(hass, v) {
+  const st = hass.states[v.id]; if (!st || ["unavailable", "unknown"].includes(st.state)) return "Unavailable";
+  if (!HSC_CONTROLLABLE.has(domainOf(v.id))) return "Readings";
+  return activeColor(st) ? "On" : "Off";
+}
 class KindDeviceGrid extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._sig = null; if (this._config.navigation_base) HSC_NAV = this._config.navigation_base; }
   getCardSize() { return 8; }
@@ -5058,12 +5168,13 @@ class KindDeviceGrid extends HTMLElement {
       .filter((v) => v && (!only || v.area === only));
     const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])]);
     hscOnLayout(this, () => "kind", () => { this._sig = this._struct = null; if (this._hass) this.hass = this._hass; });
-    const sig = JSON.stringify([hscLayout("kind"), kind, from, only, devs.map(cardSig)]);
+    const sig = JSON.stringify([hscLayout("kind"), hscGroup("kind"), kind, from, only, devs.map(cardSig)]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
     // the same devices in the same places: only the cards whose device changed are drawn again
-    const struct = JSON.stringify([kind, from, only, devs.map((v) => [v.key, v.area, v.id])]);
+    const mode = hscGroup("kind");
+    const struct = JSON.stringify([mode, kind, from, only, devs.map((v) => [v.key, v.area, v.id, mode === "status" ? kindBucket(hass, v) : 0])]);
     if (struct === this._struct && this._cards) {
       for (const v of devs) {
         const c = this._cards.get(v.key), cs = cardSig(v);
@@ -5085,8 +5196,8 @@ class KindDeviceGrid extends HTMLElement {
     const by = new Map();
     for (const v of devs) (by.get(v.area) || by.set(v.area, []).get(v.area)).push(v);
     this.shadowRoot.innerHTML = `<style>${DEVICE_CSS}${SHORTCUT_CSS}
-        :host { display:block; container-type:inline-size; }${HSC_LT_CSS}
-        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-lt { margin-bottom:10px; }
+        :host { display:block; container-type:inline-size; }${HSC_GLASS_CSS}
+        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-vm { margin-bottom:8px; }
         .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
                 border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
         .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
@@ -5100,22 +5211,35 @@ class KindDeviceGrid extends HTMLElement {
         button.al { cursor:pointer; } button.al:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         .empty { color: var(--secondary-text-color); padding:8px 4px; }
       </style>
-      <div class="hdr"><div class="hl"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>${hscLayoutToggle("kind")}</div>
+      <div class="hdr"><div class="hl"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>${hscViewMenu("kind")}</div>
       ${devs.length ? "" : `<div class="empty">No ${esc(kind.toLowerCase() || "devices")} in any area.</div>`}`;
     this.shadowRoot.querySelector(".back span").textContent = back;
     hscLayoutWire(this.shadowRoot);
     this.shadowRoot.querySelector("h1").textContent = this._config.all ? this._config.title || `All devices (${devs.length})` : kind || "Devices";
     const sub = this.shadowRoot.querySelector(".sub"); if (sub) sub.textContent = hass.areas[only].name;
     this.shadowRoot.querySelector(".back").addEventListener("click", () => (from && base ? hscNavigate(base + from) : history.back()));
-    for (const aId of hscAreaOrder(hass, by.keys())) {
-      const a = hass.areas[aId], link = a && base;
-      const hd = document.createElement("h2");
-      hd.innerHTML = `<${link ? "button" : "span"} class="al"><ha-icon icon="${esc((a && a.icon) || "mdi:texture-box")}"></ha-icon><span></span>${link ? `<ha-icon icon="mdi:chevron-right"></ha-icon>` : ""}</${link ? "button" : "span"}>`;
-      hd.querySelector(".al > span").textContent = a ? a.name : "No area";
-      if (link) hd.querySelector(".al").addEventListener("click", () => hscNavigate(base + aId));
-      this.shadowRoot.appendChild(hd);
+    // the groups: by room (rooms in the home's order), by floor, by whether it is on, or one grid
+    const mode = hscGroup("kind"), byName = (x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id));
+    let groups;
+    if (mode === "none") groups = [{ devs: devs.slice() }];
+    else if (mode === "status") groups = [["On", "mdi:power"], ["Off", "mdi:power-off"], ["Readings", "mdi:gauge"], ["Unavailable", "mdi:alert-circle-outline"]]
+      .map(([t, i]) => ({ title: t, icon: i, devs: devs.filter((v) => kindBucket(hass, v) === t) })).filter((g) => g.devs.length);
+    else if (mode === "floor") {
+      const fl = new Map();
+      for (const aId of hscAreaOrder(hass, by.keys())) { const a = hass.areas[aId], f = a && a.floor_id && hass.floors && hass.floors[a.floor_id] ? a.floor_id : ""; (fl.get(f) || fl.set(f, []).get(f)).push(...by.get(aId)); }
+      groups = [...fl].map(([f, l]) => ({ title: f ? hass.floors[f].name : "No floor", icon: (f && hass.floors[f].icon) || "mdi:home-floor-1", devs: l }));
+    } else groups = hscAreaOrder(hass, by.keys()).map((aId) => { const a = hass.areas[aId];
+      return { title: a ? a.name : "No area", icon: (a && a.icon) || "mdi:texture-box", go: a && base ? base + aId : null, devs: by.get(aId) }; });
+    for (const g of groups) {
+      if (g.title) {
+        const hd = document.createElement("h2"), link = !!g.go;
+        hd.innerHTML = `<${link ? "button" : "span"} class="al"><ha-icon icon="${esc(g.icon)}"></ha-icon><span></span>${link ? `<ha-icon icon="mdi:chevron-right"></ha-icon>` : ""}</${link ? "button" : "span"}>`;
+        hd.querySelector(".al > span").textContent = g.title;
+        if (link) hd.querySelector(".al").addEventListener("click", () => hscNavigate(g.go));
+        this.shadowRoot.appendChild(hd);
+      }
       const grid = document.createElement("div"); grid.className = "dgrid" + (list ? " list" : "");
-      for (const v of by.get(aId).sort((x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id)))) {
+      for (const v of g.devs.sort(byName)) {
         const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
         const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null, list });
         grid.appendChild(el); this._cards.set(v.key, { el, sig: cardSig ? cardSig(v) : "" });

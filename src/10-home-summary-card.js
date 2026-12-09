@@ -102,17 +102,15 @@ class HomeSummaryCard extends HTMLElement {
           ha-card.rows2::-webkit-scrollbar { display:none; }
           ha-card.rows2 .item { margin:0; scroll-snap-align:start; }
         }
-        ${HSC_LT_CSS}
-        .hact { display:flex; align-items:center; gap:8px; margin-bottom:2px; } .hact .edit { margin-bottom:0; }
+        ${HSC_GLASS_CSS}
+        .hact { display:flex; align-items:center; gap:8px; margin-bottom:0; }
         .hdr { padding: 4px 4px 16px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:12px; position:relative; }
         /* Edit home (Edit room on a room's page): on the heading's line, scrolling with it */
-        .edit { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; height:36px; margin-bottom:2px; padding:0 14px 0 10px; border-radius:18px;
-                font-size:14px; font-weight:500; white-space:nowrap; color: var(--primary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.06); --mdc-icon-size:18px; }
-        .edit:hover, .edit[aria-expanded=true] { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.1); }
-        .edit:focus-visible { outline:2px solid var(--primary-color); }
-        .emenu { position:absolute; right:0; top:100%; z-index:5; display:grid; min-width:250px; margin-top:-8px; padding:6px; border-radius:20px;
-                 background: var(--ha-card-background, var(--card-background-color, #fff)); box-shadow: 0 12px 36px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.08); animation: epop .16s ease-out; transform-origin: top right; }
-        .emenu button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; font-size:15px; color: var(--primary-text-color); --mdc-icon-size:20px; }
+        /* the same glass as the view button, 44 tall, with its label */
+        .emenu { position:absolute; right:4px; top:calc(100% - 8px); z-index:5; display:grid; min-width:250px; padding:6px; border-radius:24px;
+                 background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 84%, transparent); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+                 box-shadow: 0 18px 50px rgba(0,0,0,.22), inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent); animation: hsc-pop .24s cubic-bezier(.32,.72,0,1); transform-origin: top right; }
+        .emenu button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; height:44px; padding:0 12px; border-radius:16px; font-size:16px; color: var(--primary-text-color); --mdc-icon-size:20px; }
         .emenu button ha-icon { color: var(--secondary-text-color); }
         .emenu button:hover, .emenu button:focus-visible { background: rgba(var(--rgb-primary-text-color, 0,0,0), 0.06); }
         .emenu hr { border:0; height:1px; margin:4px 10px; background: var(--divider-color, rgba(0,0,0,.12)); }
@@ -132,7 +130,7 @@ class HomeSummaryCard extends HTMLElement {
                 background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
         .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
       </style>
-      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div><div class="hact">${hscLayoutToggle(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
+      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div><div class="hact">${hscViewMenu(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
       <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
         ${m.items.map((i, n) => `
           <button class="item" data-i="${n}">
@@ -174,7 +172,7 @@ class HomeSummaryCard extends HTMLElement {
     const h = this._hass;
     if (!h || !h.user || !h.user.is_admin || this._config.edit_button === false) return "";
     const label = this._config.area ? "Edit room" : "Edit home";
-    return `<button class="edit" aria-haspopup="menu" aria-expanded="${!!this._editOpen}"><ha-icon icon="mdi:pencil-outline"></ha-icon>${label}</button>
+    return `<button class="edit hsc-gl txt" aria-haspopup="menu" aria-expanded="${!!this._editOpen}"><ha-icon icon="mdi:pencil-outline"></ha-icon>${label}</button>
       ${this._editOpen ? `<div class="emenu" role="menu">${this._editItems().map(([k, i, l]) => k === "-" ? "<hr>" : `<button role="menuitem" data-edit="${esc(k)}"><ha-icon icon="${i}"></ha-icon>${esc(l)}</button>`).join("")}</div>` : ""}`;
   }
   _editWire() {

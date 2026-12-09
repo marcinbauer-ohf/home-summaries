@@ -182,9 +182,23 @@ function hscLayoutToggle(scope, small) {
 // clicks on any toggle inside root (delegated, so a re-rendered toggle keeps working)
 function hscLayoutWire(root) {
   if (root.__hscLt) return; root.__hscLt = true;
+  const closeAll = () => root.querySelectorAll(".hsc-vmenu:not([hidden])").forEach((m) => { m.hidden = true; const o = m.parentNode.querySelector("[data-vm-open]"); if (o) o.setAttribute("aria-expanded", "false"); });
   root.addEventListener("click", (e) => {
-    const b = e.composedPath().find((x) => x.dataset && x.dataset.lay); if (!b) return;
-    e.stopPropagation();
+    const path = e.composedPath();
+    const open = path.find((x) => x.dataset && x.dataset.vmOpen !== undefined);
+    if (open) {
+      e.stopPropagation();
+      const m = open.parentNode.querySelector(".hsc-vmenu"), was = !m.hidden;
+      closeAll(); if (was) return;
+      m.hidden = false; open.setAttribute("aria-expanded", "true");
+      const off = (ev) => { if (!ev.composedPath().includes(m) && !ev.composedPath().includes(open)) { closeAll(); window.removeEventListener("click", off, true); } };
+      setTimeout(() => window.addEventListener("click", off, true));
+      return;
+    }
+    const g = path.find((x) => x.dataset && x.dataset.vmG);
+    if (g) { e.stopPropagation(); closeAll(); if (g.getAttribute("aria-checked") !== "true") hscSetGroup(g.dataset.scope, g.dataset.vmG); return; }
+    const b = path.find((x) => x.dataset && x.dataset.lay); if (!b) return;
+    e.stopPropagation(); closeAll();
     if (b.getAttribute("aria-checked") !== "true") hscSetLayout(b.dataset.scope, b.dataset.lay);
   });
 }
@@ -193,4 +207,59 @@ function hscOnLayout(el, scope, fn) {
   if (el.__hscLo) window.removeEventListener("hsc-layout", el.__hscLo);
   el.__hscLo = (e) => { if (e.detail.scope === scope()) fn(); };
   window.addEventListener("hsc-layout", el.__hscLo);
+}
+
+// How a dashboard page is grouped: rooms by floor on Home; a room's devices by type; a type's devices by room. Or by
+// whether they are on, or not at all. One choice per kind of page, kept per browser, like cards or a list.
+const HSC_GROUPS = {
+  home: [["floor", "Floor", "mdi:home-floor-1"], ["none", "None", "mdi:view-grid-outline"]],
+  area: [["type", "Type", "mdi:shape-outline"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
+  kind: [["area", "Room", "mdi:texture-box"], ["floor", "Floor", "mdi:home-floor-1"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
+};
+function hscGroup(scope) {
+  const all = (HSC_GROUPS[scope] || []).map(([k]) => k);
+  try { const v = localStorage.getItem("hsc-group:" + scope); if (all.includes(v)) return v; } catch (e) {}
+  return all[0];
+}
+function hscSetGroup(scope, v) {
+  try { localStorage.setItem("hsc-group:" + scope, v); } catch (e) {}
+  window.dispatchEvent(new CustomEvent("hsc-layout", { detail: { scope, group: v } }));
+}
+// iOS-style glass: a round button (or a pill with a label) on the page, 44 tall, and its menu
+const HSC_GLASS_CSS = `
+  .hsc-gl { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; height:44px; min-width:44px; border-radius:22px;
+            color: var(--primary-text-color); --mdc-icon-size:22px; white-space:nowrap; -webkit-tap-highlight-color:transparent;
+            background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 72%, transparent);
+            -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #000) 9%, transparent), inset 0 1px 0 rgba(255,255,255,.3), 0 4px 14px rgba(0,0,0,.08);
+            transition: transform .25s cubic-bezier(.32,.72,0,1), background-color .15s; }
+  .hsc-gl:hover, .hsc-gl[aria-expanded=true] { background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 92%, transparent); }
+  .hsc-gl:active { transform: scale(.94); }
+  .hsc-gl:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:2px; }
+  .hsc-gl.txt { padding:0 18px 0 14px; font-size:16px; font-weight:600; letter-spacing:-.1px; }
+  .hsc-vm { position:relative; flex:none; display:inline-flex; }
+  .hsc-vmenu { position:absolute; right:0; top:calc(100% + 8px); z-index:20; min-width:240px; padding:6px; border-radius:24px; box-sizing:border-box; display:grid;
+               background: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #fff)) 84%, transparent);
+               -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+               box-shadow: 0 18px 50px rgba(0,0,0,.22), inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent);
+               transform-origin: top right; animation: hsc-pop .24s cubic-bezier(.32,.72,0,1); }
+  .hsc-vmenu[hidden] { display:none; }
+  @keyframes hsc-pop { from { opacity:0; transform: scale(.9); } }
+  .hsc-vmenu p { margin:8px 12px 4px; font-size:13px; font-weight:500; color: var(--secondary-text-color); }
+  .hsc-vmenu hr { border:0; height:1px; margin:6px 8px; background: color-mix(in srgb, var(--primary-text-color, #000) 10%, transparent); }
+  .hsc-vmenu button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; height:44px; padding:0 14px 0 10px; border-radius:16px;
+                      font-size:16px; color: var(--primary-text-color); --mdc-icon-size:20px; }
+  .hsc-vmenu button:hover, .hsc-vmenu button:focus-visible { background: color-mix(in srgb, var(--primary-text-color, #000) 7%, transparent); outline:none; }
+  .hsc-vmenu .ck { width:20px; flex:none; visibility:hidden; --mdc-icon-size:18px; }
+  .hsc-vmenu [aria-checked=true] .ck { visibility:visible; }
+  .hsc-vmenu button > span { flex:1; }
+  .hsc-vmenu button > ha-icon:last-child { color: var(--secondary-text-color); }
+  @media (prefers-reduced-motion: reduce) { .hsc-vmenu { animation:none; } .hsc-gl { transition:none; } }`;
+// the view button: group by and show as, in one menu
+function hscViewMenu(scope) {
+  const g = hscGroup(scope), l = hscLayout(scope);
+  const item = (attr, k, label, icon, on) => `<button role="menuitemradio" ${attr}="${k}" data-scope="${scope}" aria-checked="${on}"><ha-icon class="ck" icon="mdi:check"></ha-icon><span>${label}</span><ha-icon icon="${icon}"></ha-icon></button>`;
+  return `<div class="hsc-vm"><button class="hsc-gl" data-vm-open aria-haspopup="menu" aria-expanded="false" aria-label="View options" title="View options"><ha-icon icon="mdi:filter-variant"></ha-icon></button>
+    <div class="hsc-vmenu" role="menu" hidden><p>Group by</p>${(HSC_GROUPS[scope] || []).map(([k, n, i]) => item("data-vm-g", k, n, i, g === k)).join("")}
+    <hr><p>Show as</p>${item("data-lay", "grid", "Cards", "mdi:view-grid-outline", l === "grid")}${item("data-lay", "list", "List", "mdi:format-list-bulleted", l === "list")}</div></div>`;
 }

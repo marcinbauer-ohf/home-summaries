@@ -229,6 +229,12 @@ function openKindDialog(host, kind, areaId, ids) {
 
 // The kind page, opened from a room's heading: that kind of device in every area. It reads the kind (and an area, to stay
 // in one) from the address: <kind page>?kind=Lights&from=<area id>. Put it alone in a subview.
+// on, off, a reading only, or out of reach: for grouping by whether things are on
+function kindBucket(hass, v) {
+  const st = hass.states[v.id]; if (!st || ["unavailable", "unknown"].includes(st.state)) return "Unavailable";
+  if (!HSC_CONTROLLABLE.has(domainOf(v.id))) return "Readings";
+  return activeColor(st) ? "On" : "Off";
+}
 class KindDeviceGrid extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._sig = null; if (this._config.navigation_base) HSC_NAV = this._config.navigation_base; }
   getCardSize() { return 8; }
@@ -252,12 +258,13 @@ class KindDeviceGrid extends HTMLElement {
       .filter((v) => v && (!only || v.area === only));
     const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])]);
     hscOnLayout(this, () => "kind", () => { this._sig = this._struct = null; if (this._hass) this.hass = this._hass; });
-    const sig = JSON.stringify([hscLayout("kind"), kind, from, only, devs.map(cardSig)]);
+    const sig = JSON.stringify([hscLayout("kind"), hscGroup("kind"), kind, from, only, devs.map(cardSig)]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
     // the same devices in the same places: only the cards whose device changed are drawn again
-    const struct = JSON.stringify([kind, from, only, devs.map((v) => [v.key, v.area, v.id])]);
+    const mode = hscGroup("kind");
+    const struct = JSON.stringify([mode, kind, from, only, devs.map((v) => [v.key, v.area, v.id, mode === "status" ? kindBucket(hass, v) : 0])]);
     if (struct === this._struct && this._cards) {
       for (const v of devs) {
         const c = this._cards.get(v.key), cs = cardSig(v);
@@ -279,8 +286,8 @@ class KindDeviceGrid extends HTMLElement {
     const by = new Map();
     for (const v of devs) (by.get(v.area) || by.set(v.area, []).get(v.area)).push(v);
     this.shadowRoot.innerHTML = `<style>${DEVICE_CSS}${SHORTCUT_CSS}
-        :host { display:block; container-type:inline-size; }${HSC_LT_CSS}
-        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-lt { margin-bottom:10px; }
+        :host { display:block; container-type:inline-size; }${HSC_GLASS_CSS}
+        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-vm { margin-bottom:8px; }
         .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
                 border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
         .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
@@ -294,22 +301,35 @@ class KindDeviceGrid extends HTMLElement {
         button.al { cursor:pointer; } button.al:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         .empty { color: var(--secondary-text-color); padding:8px 4px; }
       </style>
-      <div class="hdr"><div class="hl"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>${hscLayoutToggle("kind")}</div>
+      <div class="hdr"><div class="hl"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>${hscViewMenu("kind")}</div>
       ${devs.length ? "" : `<div class="empty">No ${esc(kind.toLowerCase() || "devices")} in any area.</div>`}`;
     this.shadowRoot.querySelector(".back span").textContent = back;
     hscLayoutWire(this.shadowRoot);
     this.shadowRoot.querySelector("h1").textContent = this._config.all ? this._config.title || `All devices (${devs.length})` : kind || "Devices";
     const sub = this.shadowRoot.querySelector(".sub"); if (sub) sub.textContent = hass.areas[only].name;
     this.shadowRoot.querySelector(".back").addEventListener("click", () => (from && base ? hscNavigate(base + from) : history.back()));
-    for (const aId of hscAreaOrder(hass, by.keys())) {
-      const a = hass.areas[aId], link = a && base;
-      const hd = document.createElement("h2");
-      hd.innerHTML = `<${link ? "button" : "span"} class="al"><ha-icon icon="${esc((a && a.icon) || "mdi:texture-box")}"></ha-icon><span></span>${link ? `<ha-icon icon="mdi:chevron-right"></ha-icon>` : ""}</${link ? "button" : "span"}>`;
-      hd.querySelector(".al > span").textContent = a ? a.name : "No area";
-      if (link) hd.querySelector(".al").addEventListener("click", () => hscNavigate(base + aId));
-      this.shadowRoot.appendChild(hd);
+    // the groups: by room (rooms in the home's order), by floor, by whether it is on, or one grid
+    const mode = hscGroup("kind"), byName = (x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id));
+    let groups;
+    if (mode === "none") groups = [{ devs: devs.slice() }];
+    else if (mode === "status") groups = [["On", "mdi:power"], ["Off", "mdi:power-off"], ["Readings", "mdi:gauge"], ["Unavailable", "mdi:alert-circle-outline"]]
+      .map(([t, i]) => ({ title: t, icon: i, devs: devs.filter((v) => kindBucket(hass, v) === t) })).filter((g) => g.devs.length);
+    else if (mode === "floor") {
+      const fl = new Map();
+      for (const aId of hscAreaOrder(hass, by.keys())) { const a = hass.areas[aId], f = a && a.floor_id && hass.floors && hass.floors[a.floor_id] ? a.floor_id : ""; (fl.get(f) || fl.set(f, []).get(f)).push(...by.get(aId)); }
+      groups = [...fl].map(([f, l]) => ({ title: f ? hass.floors[f].name : "No floor", icon: (f && hass.floors[f].icon) || "mdi:home-floor-1", devs: l }));
+    } else groups = hscAreaOrder(hass, by.keys()).map((aId) => { const a = hass.areas[aId];
+      return { title: a ? a.name : "No area", icon: (a && a.icon) || "mdi:texture-box", go: a && base ? base + aId : null, devs: by.get(aId) }; });
+    for (const g of groups) {
+      if (g.title) {
+        const hd = document.createElement("h2"), link = !!g.go;
+        hd.innerHTML = `<${link ? "button" : "span"} class="al"><ha-icon icon="${esc(g.icon)}"></ha-icon><span></span>${link ? `<ha-icon icon="mdi:chevron-right"></ha-icon>` : ""}</${link ? "button" : "span"}>`;
+        hd.querySelector(".al > span").textContent = g.title;
+        if (link) hd.querySelector(".al").addEventListener("click", () => hscNavigate(g.go));
+        this.shadowRoot.appendChild(hd);
+      }
       const grid = document.createElement("div"); grid.className = "dgrid" + (list ? " list" : "");
-      for (const v of by.get(aId).sort((x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id)))) {
+      for (const v of g.devs.sort(byName)) {
         const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
         const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null, list });
         grid.appendChild(el); this._cards.set(v.key, { el, sig: cardSig ? cardSig(v) : "" });

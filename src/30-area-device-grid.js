@@ -55,7 +55,13 @@ class AreaDeviceGrid extends HTMLElement {
       tiles.push({ id: p.entity_id, key, name: devName || pName, state, more: sts.length - 1, group, color: activeColor(p), toggle: TOGGLE.has(d), off: p.state === "unavailable", m: deviceModel(hass, key, p.entity_id) });
     }
     tiles.sort((a, b) => a.name.localeCompare(b.name));
-    if (this._config.flat) return tiles.length ? [{ g: "", tiles }] : [];
+    const by = this._config.area ? hscGroup("area") : "type";
+    if (this._config.flat || by === "none") return tiles.length ? [{ g: "", tiles }] : [];
+    if (by === "status") {  // what is on, what is off, what only reads, what is out of reach
+      const ro = (t) => !HSC_CONTROLLABLE.has(domainOf(t.id));
+      return [["On", tiles.filter((t) => !t.off && !ro(t) && t.color)], ["Off", tiles.filter((t) => !t.off && !ro(t) && !t.color)],
+        ["Readings", tiles.filter((t) => !t.off && ro(t))], ["Unavailable", tiles.filter((t) => t.off)]].map(([g, l]) => ({ g, tiles: l, plain: true })).filter((x) => x.tiles.length);
+    }
     const order = [...GROUPS.map(([g]) => g), "Other"];
     return order.map((g) => ({ g, tiles: tiles.filter((t) => t.group === g) })).filter((x) => x.tiles.length);
   }
@@ -105,7 +111,7 @@ class AreaDeviceGrid extends HTMLElement {
     if (this._config.collapsible) this.shadowRoot.appendChild(collapsibleHeader(this, this._config.title || "Devices", count, this._config.hint, this._config.title || "devices"));
     for (const grp of m) {
       const g = document.createElement("div"); g.className = "group";
-      const kp = this._config.kind_path && !this._config.unassigned;
+      const kp = this._config.kind_path && !this._config.unassigned && !grp.plain;  // a type heading opens that type's page
       g.innerHTML = `${grp.g ? `<h2>${kp ? `<button class="kl">${esc(grp.g)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}${list ? " list" : ""}"></div>`;
       if (kp && grp.g) g.querySelector(".kl").addEventListener("click", () => hscNavigate(`${this._config.kind_path}?kind=${encodeURIComponent(grp.g)}&from=${encodeURIComponent(this._config.area)}`));
       const grid = g.querySelector(".grid, .dgrid");
