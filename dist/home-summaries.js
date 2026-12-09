@@ -1,5 +1,5 @@
-// Home Summaries 0.7.75 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.75";
+// Home Summaries 0.7.76 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.76";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -2514,6 +2514,12 @@ const DEVICE_CSS = `
   .dcard2.narrow.alert .ds { color: var(--nc, var(--warning-color, #ffa600)); font-weight:600; }
   .dcard2.narrow .dn { font-size:13px; line-height:17px; white-space:normal; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word; }
   .dcard2.narrow { gap:4px; } .dcard2.narrow .dart svg { width:40px; height:40px; }
+  /* narrow keeps its action button too: top right, beside the drawing; too narrow for both, it takes the drawing's place */
+  .dcard2.narrow > .sc.one { display:flex; position:absolute; top:12px; right:10px; width:40px; height:40px; border-radius:14px; --mdc-icon-size:22px; z-index:2; }
+  @container (max-width: 104px) {
+    .dcard2.narrow.hasone .dtop2, .dcard2.narrow.hasone .dlive { visibility:hidden; }
+    .dcard2.narrow > .sc.one { right:auto; left:10px; }
+  }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
@@ -2896,7 +2902,8 @@ function buildDeviceCard(host, m, opts = {}) {
     b.title = `${shortName(hass, one, m.name)}: ${fstate(hass, st)}`; b.setAttribute("aria-label", b.title);
     b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(!!col));
     b.addEventListener("click", (e) => { e.stopPropagation(); runShortcut(host, m.key, one); });
-    c.querySelector(".dbot").appendChild(b);
+    // a narrow card holds it in its top corner, over everything, so it goes on the card itself
+    (c.classList.contains("narrow") ? c : c.querySelector(".dbot")).appendChild(b); c.classList.add("hasone");
   }
   // a camera's picture, or what a player plays, takes the drawing's place; the voice window sits on the right instead of
   // the button and the reading
@@ -2941,7 +2948,7 @@ function buildDeviceCard(host, m, opts = {}) {
       c.title = [a.media_title, a.media_artist].filter(Boolean).join(" · ");
     }
   } else if (pnl && pnl.kind === "voice") {
-    c.querySelectorAll(".dbot > .sc, .dbot > .rv").forEach((x) => x.remove());
+    c.querySelectorAll(".dbot > .sc, .dbot > .rv, :scope > .sc").forEach((x) => x.remove()); c.classList.remove("hasone");
     c.classList.add("haspanel"); c.appendChild(devPanelEl(host, hass, m, pnl));
   }
   if (showArea) {
