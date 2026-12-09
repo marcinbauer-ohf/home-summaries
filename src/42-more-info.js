@@ -349,7 +349,8 @@ const MI_CSS = `
   .mi-mainb.wide:focus-visible { outline:2px solid var(--primary-text-color, #212121); outline-offset:-2px; }
   .mi-mainb[hidden] { display:none !important; }
   .mi-ghost { position:absolute; left:16px; z-index:2; pointer-events:none; background: var(--card); }
-  .mi-body { position:relative; overflow-anchor:none; }  /* patching the content must not move the scroll (the browser's anchoring did) */
+  /* patching the content must not move the scroll (the browser's anchoring did); no browser Back from a sideways swipe in here */
+  .mi-body { position:relative; overflow-anchor:none; overscroll-behavior-x:none; }
   /* back, across the sheet: the bent handle, the words, the main one's value */
                 color: var(--primary-color, #03a9f4); background: color-mix(in srgb, var(--primary-color, #03a9f4) 10%, transparent); }
   /* back, as a chip that stays at the top of the sheet while you scroll */
@@ -1222,18 +1223,36 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
-  // swipe the control sideways: the next feature (left) or the one before (right), the main one first
+  // swipe the control sideways: the next feature (left) or the one before (right), the main one first.
+  // A finger on a touch screen, or two fingers on a trackpad (they arrive as sideways scrolling).
   { const b = sh.querySelector(".mi-body"); let sx = null, sy = 0;
+    const step = (dir) => {  // dir 1: the next feature, -1: the one before
+      const l = ents(), order = [primaryId, ...l.filter((x) => x !== primaryId)], i = order.indexOf(sel), n = i + dir;
+      if (i < 0 || n < 0 || n >= order.length) {  // nothing further that way: a small nudge says so
+        const fd = b.querySelector(".mi-fold"); if (fd && fd.animate && !still()) fd.animate([{ transform: "none" }, { transform: `translateX(${dir > 0 ? -14 : 14}px)` }, { transform: "none" }], { duration: 260, easing: "ease-out" }); return; }
+      prevSel = sel; sel = order[n]; swipeDir = dir; lastSig = ""; render("soft");
+    };
+    const onControl = (t) => tab === "control" && !sub && t && t.closest && t.closest(".mi-fold") && !t.closest("input, select, textarea, .mi-graph, .mi-upd");
     b.addEventListener("touchstart", (e) => { const t = e.target;
-      sx = e.touches.length === 1 && tab === "control" && !sub && t.closest && t.closest(".mi-fold") && !t.closest("input, select, textarea, .mi-graph, .mi-upd, button") ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive: true });
+      sx = e.touches.length === 1 && onControl(t) && !t.closest("button") ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive: true });
     b.addEventListener("touchend", (e) => {
       if (sx === null) return; const c = e.changedTouches[0], dx = c.clientX - sx, dy = c.clientY - sy; sx = null;
       if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      const l = ents(), order = [primaryId, ...l.filter((x) => x !== primaryId)], i = order.indexOf(sel), n = i + (dx < 0 ? 1 : -1);
-      if (i < 0 || n < 0 || n >= order.length) {  // nothing further that way: a small nudge says so
-        const fd = b.querySelector(".mi-fold"); if (fd && fd.animate && !still()) fd.animate([{ transform: "none" }, { transform: `translateX(${dx < 0 ? -14 : 14}px)` }, { transform: "none" }], { duration: 260, easing: "ease-out" }); return; }
-      prevSel = sel; sel = order[n]; swipeDir = dx < 0 ? 1 : -1; lastSig = ""; render("soft");
+      step(dx < 0 ? 1 : -1);
     }, { passive: true });
+    // trackpad: add up the sideways scrolling of one gesture; past a threshold, one step, then nothing more until the
+    // fingers lift and the momentum dies out (a pause in the events), so one swipe never skips two features
+    let acc = 0, spent = false, quiet = null;
+    b.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || !onControl(e.target)) return;  // ctrl: a pinch zoom
+      const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
+      if (Math.abs(dx) <= Math.abs(e.deltaY)) { if (!spent) acc = 0; return; }  // mostly up and down: the body scrolls as usual
+      e.preventDefault();  // over the control, a sideways swipe is ours, not the browser's Back or Forward
+      clearTimeout(quiet); quiet = setTimeout(() => { acc = 0; spent = false; }, 180);
+      if (spent) return;
+      acc += dx;
+      if (Math.abs(acc) >= 80) { spent = true; const d = acc > 0 ? 1 : -1; acc = 0; step(d); }
+    }, { passive: false });
   }
   // the fold follows the body's height (the sheet opening, the keyboard, a turned phone)
   if (window.ResizeObserver) new ResizeObserver(() => { const b = sh.querySelector(".mi-body"), fd = b && b.querySelector(".mi-fold"); if (fd) fd.style.minHeight = foldH(b); }).observe(sh.querySelector(".mi-body"));
