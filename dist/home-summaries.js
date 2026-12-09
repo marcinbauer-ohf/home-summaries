@@ -1,5 +1,5 @@
-// Home Summaries 0.7.68 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.68";
+// Home Summaries 0.7.69 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.69";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -3146,12 +3146,6 @@ const MI_CSS = `
   .mi-chips[hidden] { display:none !important; }
   .mi-tabs[hidden] { display:none !important; }
   .mi-head { position:relative; }
-  .mi-hmenu { top:52px; right:12px; min-width:260px; z-index:5; }
-  .mi-hmenu[hidden] { display:none; }
-  .mi-hm-c { flex:none; width:18px; }
-  .mi-hm-t { display:block; padding:6px 12px 4px; font-size:12px; color: var(--sub); }
-  .mi-hmenu button { display:flex; align-items:flex-start; gap:10px; --mdc-icon-size:18px; }
-  .mi-hmenu button b { display:block; font-weight:600; } .mi-hmenu button small { display:block; font-size:12px; color: var(--sub); }
   .mi-tag { margin-left:6px; padding:1px 6px; border-radius:6px; font-style:normal; font-size:11px; font-weight:600; vertical-align:1px; color: var(--state); background: color-mix(in srgb, var(--state) 14%, transparent); }
   /* grid: tiles that wrap, two across on a phone; "more" opens the rest in place */
   .mi-chips[data-layout=grid] { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); overflow:visible; padding:12px 16px 4px; }
@@ -3222,21 +3216,14 @@ const MI_CSS = `
   .mi-mainb.wide:hover::before, .mi-mainb.wide:focus-visible::before { opacity:1; }
   .mi-mainb.wide:hover .bend { transform: translateY(2px) scaleX(1.08); color: var(--txt); }
   .mi-mainb.wide:focus-visible { outline:2px solid var(--primary-text-color, #212121); outline-offset:-2px; }
-  .mi-mainb[hidden], .mi-backbar[hidden], .mi-backchip[hidden] { display:none !important; }
+  .mi-mainb[hidden] { display:none !important; }
   .mi-ghost { position:absolute; left:16px; z-index:2; pointer-events:none; background: var(--card); }
   .mi-body { position:relative; overflow-anchor:none; }  /* patching the content must not move the scroll (the browser's anchoring did) */
-  .mi-hm-hr { border:0; height:1px; margin:4px 8px; background: var(--edge); }
   /* back, across the sheet: the bent handle, the words, the main one's value */
-  .mi-backbar { flex:none; align-self:stretch; display:flex !important; align-items:center; gap:12px; min-height:48px; padding:0 16px 0 14px; border-radius:16px; font-size:14px;
                 color: var(--primary-color, #03a9f4); background: color-mix(in srgb, var(--primary-color, #03a9f4) 10%, transparent); }
-  .mi-backbar svg { flex:none; } .mi-backbar span { flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color: var(--txt); }
-  .mi-backbar b { font-weight:600; } .mi-backbar small { flex:none; font-size:13px; color: var(--sub); font-variant-numeric:tabular-nums; }
-  .mi-backbar:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 15%, transparent); }
   /* back, as a chip that stays at the top of the sheet while you scroll */
-  .mi-backchip { position:sticky; top:0; z-index:3; flex:none; align-self:center; display:inline-flex !important; align-items:center; gap:8px; height:36px; margin-bottom:-36px; padding:0 14px 0 10px;
                  border-radius:18px; font-size:13px; color: var(--txt); background: color-mix(in srgb, var(--card) 80%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
                  box-shadow: 0 4px 16px rgba(0,0,0,.12), 0 0 0 .5px var(--edge); --mdc-icon-size:16px; }
-  .mi-backchip ha-icon { color: var(--primary-color, #03a9f4); } .mi-backchip b { font-weight:600; font-variant-numeric:tabular-nums; }
   .mi-mainb:hover { filter:brightness(1.06); }
   .mi-backp { background: var(--primary-color, #03a9f4) !important; border-color:transparent !important; } .mi-backp b, .mi-backp > ha-icon { color: var(--text-primary-color, #fff) !important; }
   .mi-upd { flex:none; align-self:stretch; display:flex; align-items:center; gap:10px; min-height:56px; padding:6px 8px 6px 14px; border-radius:16px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 12%, transparent); --mdc-icon-size:20px; }
@@ -3244,7 +3231,8 @@ const MI_CSS = `
   .mi-upd small { display:block; font-size:12px; color: var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mi-upd .mi-btn { min-width:0; height:40px; border-radius:12px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); } .mi-upd .mi-btn[disabled] { opacity:.5; cursor:default; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-body > .mi-fgrid, .mi-dedit.solo { flex:none; }
-  .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+  @media (max-width:480px) { .mi-fgrid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }  /* three would cut the names on a phone */
   .mi-frow.mi-ftile { box-sizing:border-box; grid-template-columns:none; display:flex !important; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border-radius:16px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
   .mi-ftile .fi { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; }
   .mi-ftile.ro .fi { background:none; }
@@ -3363,25 +3351,14 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1"><div class="hsc-grab" aria-hidden="true"></div>
       <header class="mi-head"><button class="mi-ib mi-hback" data-act="sub:" aria-label="Back" title="Back" hidden>${miIcon("arrow-left")}</button><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
         <button class="mi-hpeek" data-act="to-top" title="Back to the top" hidden></button>
-        <button class="mi-ib" data-act="hdr-menu" aria-label="Prototype options" title="Prototype options" aria-haspopup="menu">${miIcon("dots-vertical")}</button>
-        <button class="mi-ib" data-act="close" aria-label="Close" title="Close">${miIcon("close")}</button><div class="mi-hmenu es-menu" role="menu" hidden></div></header>
+        <button class="mi-ib" data-act="close" aria-label="Close" title="Close">${miIcon("close")}</button></header>
       <div class="mi-body" role="tabpanel"></div>
       <div class="mi-chips" role="tablist"></div>
       <nav class="mi-tabs" role="tablist" aria-label="View"></nav>
     </div></div>`;
   artCss(sh);
   const $ = (s) => sh.querySelector(s);
-  // prototype: five ways to reach the device's other features, switched from the header's ⋮ (kept per browser)
-  const PICKERS = [["bar", "Features button", "One full-width button; it opens the list of every feature"],
-    ["peek", "Peek row", "The other features as chips, one tap each; the arrow opens them all"],
-    ["inbody", "Below the fold", "No bar: the features peek in under the control; scroll to see them all"]];
-  let pickLayout = "inbody", pickOpen = false, browse = false, hdrMenu = false;  // the other layouts were tried and set aside
-  // prototype: ways back to the main feature, and how the switch is shown (header ⋮, kept per browser)
-  const BACKS = [["handle", "Handle", "The bent handle over Back, across the sheet, in the heading's place"], ["bar", "Full-width bar", "The handle, Back to the main one and its value, across the sheet"],
-    ["sticky", "Sticky chip", "The main one's value stays at the top while you scroll"], ["tile", "First tile", "The main one leads the tiles; no separate control"]];
-  const MOTIONS = [["slide", "Slide", "Content slides in from the side it comes from"], ["flip", "Flip", "The control turns over like a card"], ["fade", "Fade", "A quiet fade and rise"]];
-  const pref = (k, list, d) => { try { const v = localStorage.getItem(k); return list.some(([x]) => x === v) ? v : d; } catch (e) { return d; } };
-  let backStyle = pref("hsc-back", BACKS, "handle"), motion = pref("hsc-motion", MOTIONS, "slide"), prevSel = null, swipeDir = 0;
+  let pickOpen = false, browse = false, prevSel = null, swipeDir = 0;
   let sel = pickId || primaryId, tab = "control", lastSig = "", dragging = false;  // the main entity stays pinned; a picked one opens selected
   const hist = new Map();  // "<span ms>|<entity id>" -> [[ms, state], …] over that span, null while loading
   // the spans the history view can show; the reading view keeps the last day
@@ -3795,7 +3772,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const editBtn = (h) => (h.user && h.user.is_admin ? `<button class="mi-dedit solo" data-act="pick-edit">${miIcon("pencil-outline")}<span>Edit what shows here</span></button>` : "");
   // rows of features with their values. toggle: the picked one is pressed, and pressing it again goes back to the main feature
   // the control's share of the view: all but a strip, where the way back to the main feature and the first other feature show
-  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-slot") ? 198 : b.querySelector(".mi-mainb:not([hidden])") ? 238 : b.querySelector(".mi-backbar:not([hidden])") ? 254 : 190)) + "px";
+  const foldH = (b) => Math.max(240, b.clientHeight - 16 - (b.querySelector(".mi-slot") ? 198 : 190)) + "px";
   // a feature you can work (a switch, a light, a number) has its icon on a tinted disc; a reading has the bare icon
   function featureList(list, dname, toggle) {
     const h = hass();
@@ -3826,7 +3803,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   // stay put, the control fades over and the view glides back up
   function render(swap) {
     if (dragging) return;
-    if (swap === "soft" && (!$(".mi-body .mi-fold") || tab !== "control" || pickLayout !== "inbody")) swap = true;
+    if (swap === "soft" && (!$(".mi-body .mi-fold") || tab !== "control")) swap = true;
     // back to the main feature: the feature you were on slides down and away, from where it stands
     let ghost = null;
     if (swap === "soft" && !swipeDir && sel === primaryId && prevSel && prevSel !== primaryId && !still()) {
@@ -3840,7 +3817,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
-    const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", hscSize(h, key), confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickLayout, pickOpen, browse, hdrMenu, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
+    const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", hscSize(h, key), confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickOpen, browse, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
     if (sig === lastSig) return;
@@ -3854,9 +3831,6 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi-head h2").textContent = inSub ? SUBS[sub] : dname;
     { const hp = $(".mi-hpeek"), txt = fstate(h, st); peekTxt = txt; hp.hidden = true;
       hp.setAttribute("aria-label", `${shortName(h, sel, dname)}: ${txt}. Back to the top`); peek(); }
-    const hm = $(".mi-hmenu"); hm.hidden = !hdrMenu; $("[data-act=hdr-menu]").setAttribute("aria-expanded", String(hdrMenu));
-    hm.innerHTML = `<small class="mi-hm-t">Back to the main one · prototype</small>` + BACKS.map(([k, l, d]) =>
-        `<button role="menuitemradio" aria-checked="${k === backStyle}" data-act="hdr-back:${k}"><span class="mi-hm-c">${k === backStyle ? miIcon("check") : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("");
     $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
     // body
     const body = $(".mi-body"), top = body.scrollTop;
@@ -3872,17 +3846,13 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       humidifier: "humidifier", water_heater: "water heater", valve: "valve", siren: "siren", lawn_mower: "mower", sensor: "sensor", binary_sensor: "sensor", assist_satellite: "voice assistant" }[domainOf(primaryId)] || "device";
     const away = sel !== primaryId, mainName = shortName(h, primaryId, dname), mainVal = fstate(h, h.states[primaryId]);
     const bend = `<svg viewBox="0 0 40 10" width="40" height="10" aria-hidden="true"><path d="M3 2.5 20 7.5 37 2.5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    const backEl = backStyle === "handle" ? "" 
-      : backStyle === "bar" ? `<button class="mi-backbar" data-act="pick-main"${away ? "" : " hidden"} aria-label="Back to ${esc(mainName)}"><svg viewBox="0 0 12 22" width="12" height="22" aria-hidden="true"><path d="M9 3 3 11l6 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back to <b>${esc(mainName)}</b></span><small>${esc(mainVal)}</small></button>` : "";
-    const sticky = backStyle === "sticky" ? `<button class="mi-backchip" data-act="pick-main"${away ? "" : " hidden"} aria-label="Back to ${esc(mainName)}">${miIcon("arrow-up")}<span>${esc(mainName)}</span><b>${esc(mainVal)}</b></button>` : "";
-    const tiles0 = list.filter((id) => backStyle === "tile" ? (away ? id !== sel : id !== primaryId) : id !== primaryId);
-    const tiles = backStyle === "tile" && away ? [primaryId, ...tiles0.filter((x) => x !== primaryId)] : tiles0;
+    const tiles = list.filter((id) => id !== primaryId);
     // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
-    const heading = `<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>`;
-    const slot = backStyle === "handle" ? `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>` : "";
-    const feats = tab === "control" && pickLayout === "inbody" && list.length > 1 ? (slot ? `${slot}${featureList(tiles, dname, true)}${editBtn(h)}` : `${backEl}<p class="mi-h mi-fh">${backStyle === "tile" && away ? `${kindWord[0].toUpperCase()}${kindWord.slice(1)} features` : `Other ${kindWord} features`}</p>${featureList(tiles, dname, true)}${editBtn(h)}`) : "";
+    const heading = `<p class="mi-h mi-fh">Other ${kindWord} features</p>`;
+    const slot = `<div class="mi-slot">${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>`;
+    const feats = tab === "control" && list.length > 1 ? `${slot}${featureList(tiles, dname, true)}${editBtn(h)}` : "";
     const solo = !feats && tab === "control" && !inBrowse ? editBtn(h) : "";
-    const all = feats ? `${sticky}<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
+    const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
     const view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center", fold = body.querySelector(".mi-fold");
@@ -3910,57 +3880,11 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
         // and the tile you came from, or went to, answers
 
 
-        const bb = body.querySelector(".mi-backbar:not([hidden]), .mi-backchip:not([hidden]), .mi-mainb:not([hidden])");
+        const bb = body.querySelector(".mi-mainb:not([hidden])");
         if (bb && sel !== primaryId) bb.animate([{ opacity: 0, transform: "translateY(-6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" });
       }
     } else if (swap) { body.scrollTop = 0; body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap"); } else body.scrollTop = top;
-    // chips: the main entity pinned and filled, the others stroked
-    let chips = $(".mi-chips"); const left = chips.scrollLeft;
-    chips.hidden = list.length < 2 || pickLayout === "inbody";  // one entity: the device is the entity, nothing to pick
-    chips.setAttribute("aria-label", `Entities of ${dname}`);
-    const chipsEl = chips; chips = document.createElement("div"); chipsEl.dataset.layout = pickLayout;
-    const chip = (id, extra = "") => {
-      const s2 = h.states[id], b = document.createElement("button");
-      b.className = "mi-chip" + (id === primaryId ? " main" : "") + extra; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(id === sel && !inBrowse)); b.dataset.ent = id;
-      if (id !== primaryId) b.setAttribute("hai-stroked", "");
-      const si = document.createElement("ha-state-icon"); si.dataset.sid = id; si.hass = h; si.stateObj = s2; b.appendChild(si);
-      const t = document.createElement("span"); t.innerHTML = `<b></b><small></small>`;
-      t.querySelector("b").textContent = shortName(h, id, dname); t.querySelector("small").textContent = fstate(h, s2); b.appendChild(t);
-      return b;
-    };
-    const btnEl = (html) => { const w = document.createElement("div"); w.innerHTML = html.trim(); return w.firstChild; };
-    const name = (id) => shortName(h, id, dname), others = list.filter((id) => id !== sel);
-    const chev = `<span class="mi-chev">${miIcon(pickOpen ? "chevron-down" : "chevron-up")}</span>`;
-    // the full list, popping up over the body from the bar: every feature with its value, and the way to edit them
-    const popList = () => {
-      const pop = btnEl(`<div class="mi-pop mi-drop wide" role="listbox" aria-label="Features of ${esc(dname)}"></div>`);
-      list.forEach((id) => {
-        const r = btnEl(`<button class="mi-drow" role="option" aria-selected="${id === sel}" data-ent="${esc(id)}"><ha-state-icon></ha-state-icon><b></b><small></small>${id === sel ? miIcon("check") : "<i></i>"}</button>`);
-        const si = r.querySelector("ha-state-icon"); si.dataset.sid = id; si.hass = h; si.stateObj = h.states[id];
-        r.querySelector("b").textContent = name(id);
-        if (id === primaryId) r.querySelector("b").insertAdjacentHTML("beforeend", `<i class="mi-tag">Main</i>`);
-        r.querySelector("small").textContent = fstate(h, h.states[id]);
-        pop.appendChild(r);
-      });
-
-      return pop;
-    };
-    // away from the main feature, the way back to it comes first
-    const back = () => { if (sel === primaryId) return; const b = chip(primaryId, " mi-pill mi-backp"); b.querySelector("small").remove(); b.insertAdjacentHTML("afterbegin", miIcon("arrow-left")); b.title = "Back to the main feature"; chips.appendChild(b); };
-    if (pickLayout === "bar") {
-      back();
-      chips.appendChild(btnEl(`<button class="mi-bar" data-act="pick-open" aria-haspopup="listbox" aria-expanded="${pickOpen}">${miIcon("shape-outline")}<b>Other device features</b><span class="mi-count">${others.length}</span>${chev}</button>`));
-      if (pickOpen) chips.appendChild(popList());
-    } else if (pickLayout === "peek") {
-      const row = btnEl(`<div class="mi-peek"></div>`);
-      (sel === primaryId ? others : [primaryId, ...others.filter((id) => id !== primaryId)]).forEach((id) => row.appendChild(chip(id, " mi-pill")));
-      chips.appendChild(row);
-      chips.appendChild(btnEl(`<button class="mi-allb" data-act="pick-open" aria-haspopup="listbox" aria-expanded="${pickOpen}" aria-label="All ${list.length} features" title="All features"><span>All</span>${chev}</button>`));
-      if (pickOpen) chips.appendChild(popList());
-    }
-    hscMorph(chipsEl, chips); chips = chipsEl;
-    chips.querySelectorAll("ha-state-icon[data-sid]").forEach((si) => { si.hass = h; si.stateObj = h.states[si.dataset.sid]; });
-    if (pickLayout === "strip") chips.scrollLeft = left;
+    $(".mi-chips").hidden = true;  // the features are below the fold, not in a bar
     // views
     const kind = miKind(st), read = !MI_CONTROLS.has(kind);
     const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"], ["settings", "Settings", "cog-outline"]];
@@ -3981,10 +3905,6 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("etoggle:")) return h.callService("homeassistant", "toggle", { entity_id: name.slice(8) });
     if (name.startsWith("epress:")) { const e = name.slice(7); return h.callService(domainOf(e), "press", { entity_id: e }); }
     if (name.startsWith("go:")) { close(); return history_push(name.slice(3)); }
-    if (name === "hdr-menu") { hdrMenu = !hdrMenu; lastSig = ""; return render(); }
-    if (name.startsWith("hdr-back:")) { backStyle = name.slice(9); try { localStorage.setItem("hsc-back", backStyle); } catch (e) {} hdrMenu = false; lastSig = ""; return render(true); }
-    if (name.startsWith("hdr-motion:")) { motion = name.slice(11); try { localStorage.setItem("hsc-motion", motion); } catch (e) {} hdrMenu = false; lastSig = ""; return render(); }
-    if (name.startsWith("hdr-layout:")) { pickLayout = name.slice(11); try { localStorage.setItem("hsc-picker", pickLayout); } catch (e) {} pickOpen = browse = hdrMenu = false; lastSig = ""; return render(); }
     if (name.startsWith("span:")) { span = Number(name.slice(5)); lastSig = ""; return render(); }
     if (name === "pick-edit") { pickOpen = false; tab = "settings"; sub = "entities"; esInfo = esMenu = esArm = ""; loadRegs(true); lastSig = ""; return render(true); }
     if (name.startsWith("upd-install:")) return h.callService("update", "install", { entity_id: name.slice(12) });
@@ -4072,7 +3992,6 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const t = e.target.closest("[data-ent],[data-tab],[data-act]");
     if (esMenu && !(t && t.dataset.act && /^es-(menu|batch):/.test(t.dataset.act))) { esMenu = esArm = ""; lastSig = ""; render(); }
     if (labOpen && !(t && t.dataset.act && /^dlabel/.test(t.dataset.act))) { labOpen = false; lastSig = ""; render(); }
-    if (hdrMenu && !(t && t.dataset.act && /^hdr-/.test(t.dataset.act))) { hdrMenu = false; lastSig = ""; render(); }
     if (pickOpen && !(t && (t.dataset.act === "pick-open" || t.closest(".mi-pop, .mi-sgrid")))) { pickOpen = false; lastSig = ""; render(); }
     if (!t) return;
     // an entity row in the settings opens that entity's control; a chip keeps the view
@@ -4137,17 +4056,22 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     closing = true;
     clearInterval(timer);
     document.removeEventListener("keydown", onKey);
-    const done = () => root.remove();
-    if (now === true || still()) return done();
-    const to = fromCard();
-    if (to && sheet.animate) {
-      $(".mi").classList.remove("in"); $(".mi").classList.add("out");
-      sheet.style.animation = "none";
-      sheet.animate([{ transformOrigin: "0 0", transform: "none", opacity: 1 }, to], { duration: 220, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" });
-      return setTimeout(done, 210);
+    const done = () => root.remove(), mi = $(".mi");
+    const dragged = /translateY\(100%\)/.test(sheet.style.transform || "");  // pulled down: the sheet is already gone
+    if ((now === true && !dragged) || still() || !sheet.animate) return done();
+    mi.classList.remove("in"); mi.style.pointerEvents = "none";
+    sheet.style.animation = "none";
+    const D = dragged ? 160 : 260;
+    // the dim behind it fades out on its own, whatever the sheet does
+    mi.animate([{ backgroundColor: getComputedStyle(mi).backgroundColor }, { backgroundColor: "transparent" }], { duration: D, easing: "ease-in", fill: "forwards" });
+    if (!dragged) {
+      const to = fromCard(), phone = matchMedia("(max-width:600px)").matches;
+      sheet.animate(to ? [{ transformOrigin: "0 0", transform: "none", opacity: 1 }, to]
+        : phone ? [{ transform: "none" }, { transform: "translateY(100%)" }]
+        : [{ transform: "none", opacity: 1 }, { transform: "translateY(24px) scale(.97)", opacity: 0 }],
+        { duration: D, easing: to ? "cubic-bezier(.4,0,.2,1)" : "cubic-bezier(.4,0,1,1)", fill: "forwards" });
     }
-    $(".mi").classList.remove("in"); $(".mi").classList.add("out");
-    setTimeout(done, 180);
+    setTimeout(done, D);
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now) => close(now), [sh.querySelector(".mi-body")]);
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
