@@ -251,6 +251,23 @@ const MI_CSS = `
   .es-hd .ds-sec { margin:0; }
   .es-i { display:grid !important; place-items:center; width:28px; height:28px; border-radius:50%; color: var(--sub); --mdc-icon-size:16px; }
   .es-i:hover, .es-i[aria-expanded=true] { background: var(--well); color: var(--txt); }
+  /* what a section means: a tooltip on hover or focus (or pinned by a click); on a phone a small sheet from the bottom */
+  .es-tipw { position:relative; display:inline-grid; }
+  .es-tip { position:absolute; left:-6px; top:calc(100% + 6px); z-index:6; width:max-content; max-width:260px; padding:8px 12px; border-radius:12px;
+            font-size:13px; line-height:18px; font-weight:400; color: var(--card); background: var(--txt); box-shadow:0 6px 20px rgba(0,0,0,.18);
+            opacity:0; visibility:hidden; transform:translateY(-4px); transition: opacity .15s, transform .15s, visibility 0s .15s; pointer-events:none; }
+  .es-tip::before { content:""; position:absolute; left:14px; top:-5px; width:10px; height:10px; background:inherit; transform:rotate(45deg); border-radius:2px; }
+  @media (hover:hover) and (min-width:601px) {
+    .es-tipw:hover .es-tip, .es-i:focus-visible + .es-tip, .es-i[aria-expanded=true] + .es-tip { opacity:1; visibility:visible; transform:none; transition-delay:0s; }
+  }
+  .es-tsheet { position:fixed; inset:0; z-index:20; display:flex; align-items:flex-end; background: rgba(0,0,0,.32); animation: mi-fade .18s ease-out; }
+  .es-tcard { box-sizing:border-box; width:100%; padding:8px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius:24px 24px 0 0; background: var(--card); color: var(--txt);
+              box-shadow:0 -8px 32px rgba(0,0,0,.2); animation: es-up .24s cubic-bezier(.2,.8,.2,1); }
+  @keyframes es-up { from { transform: translateY(100%); } }
+  @media (min-width:601px) { .es-tsheet { justify-content:center; } .es-tcard { max-width:420px; margin-bottom:24px; border-radius:24px; } }  /* a touch screen that is not a phone */
+  .es-tgrab { width:36px; height:4px; margin:0 auto 14px; border-radius:2px; background: var(--edge); }
+  .es-tcard b { display:block; font-size:16px; font-weight:600; } .es-tcard p { margin:6px 0 16px; font-size:14px; line-height:20px; color: var(--sub); }
+  .es-tok { display:flex !important; align-items:center; justify-content:center; width:100%; height:44px; border-radius:22px; font-size:14px; font-weight:600; background: var(--well); color: var(--txt); }
   .es-more { margin-left:auto; width:32px; height:32px; --mdc-icon-size:20px; }
   .es-menu { position:absolute; right:0; top:34px; z-index:3; display:grid; min-width:200px; padding:6px; border-radius:16px; background: var(--card); border:1px solid var(--edge);
              box-shadow:0 12px 32px rgba(0,0,0,.18); }
@@ -618,7 +635,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       .finally(() => { regsLoading = false; regVer++; lastSig = ""; render(); });
   }
   const ES = [["main", "Main feature", "The device card's button and drawing follow it. Drop another feature here to change it."],
-    ["shown", "Shown", "Chips in this sheet, under the device."], ["hidden", "Hidden", "Out of sight, still working."],
+    ["shown", "Shown", "Tiles under the main feature in this sheet, ready to tap."], ["hidden", "Hidden", "Out of sight, still working."],
     ["disabled", "Disabled", "Turned off in Home Assistant: no state, no history."]];
   const esOf = (r) => (r.entity_id === primaryId ? "main" : r.disabled_by ? "disabled" : r.hidden_by ? "hidden" : "shown");
   const esType = (r) => (r.entity_category === "config" ? "Setting" : r.entity_category === "diagnostic" ? "Diagnostic" : ER_CTRL.has(domainOf(r.entity_id)) ? "Control" : "Sensor");
@@ -641,14 +658,16 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       ${ES.map(([k, l, hint]) => {
         const acts = admin ? esBatch(k) : [];
         return `<section class="es-sec" data-sec="${k}"><div class="es-hd"><p class="ds-sec">${l}</p>
-            <button class="es-i" data-act="es-info:${k}" aria-label="What ${l} means" aria-expanded="${esInfo === k}" title="${esc(hint)}">${miIcon("information-outline")}</button>
+            <span class="es-tipw"><button class="es-i" data-act="es-info:${k}" aria-label="What ${l} means" aria-expanded="${esInfo === k}" aria-describedby="es-tip-${k}">${miIcon("information-outline")}</button><span class="es-tip" role="tooltip" id="es-tip-${k}">${hint}</span></span>
             ${acts.length ? `<button class="mi-ib es-more" data-act="es-menu:${k}" aria-label="All ${l.toLowerCase()}" aria-haspopup="menu" aria-expanded="${esMenu === k}">${miIcon("dots-horizontal")}</button>` : ""}
             ${esMenu === k ? `<div class="es-menu" role="menu">${acts.map(([a2, label]) => `<button role="menuitem" data-act="es-batch:${k}:${a2}"${esArm === k + ":" + a2 ? ' class="arm"' : ""}>${esc(esArm === k + ":" + a2 ? label.confirm : label.text)}</button>`).join("")}</div>` : ""}</div>
-          ${esInfo === k ? `<small class="es-hint">${hint}</small>` : ""}
           <div class="es-list">${rows(k) || `<div class="es-drop">${admin ? "Drag entities here" : "None"}</div>`}</div></section>`; }).join("")}
-      ${regs.some((r) => r.disabled_by) ? `<small class="es-hint">Enabling an entity reloads its integration, about 30 seconds.</small>` : ""}</div>`;
+      ${regs.some((r) => r.disabled_by) ? `<small class="es-hint">Enabling an entity reloads its integration, about 30 seconds.</small>` : ""}</div>
+      ${esInfo && esPhone() ? (([, l, hint]) => `<div class="es-tsheet" data-act="es-info-close"><div class="es-tcard" role="dialog" aria-modal="true" aria-labelledby="es-tt" data-act="es-noop">
+        <div class="es-tgrab" aria-hidden="true"></div><b id="es-tt">${l}</b><p>${hint}</p><button class="es-tok" data-act="es-info-close">Got it</button></div></div>`)(ES.find(([x]) => x === esInfo)) : ""}`;
   }
   let esInfo = "", esMenu = "", esArm = "";
+  const esPhone = () => matchMedia("(max-width:600px), (hover:none)").matches;  // a phone: a small sheet, not a tooltip
   // what a section's menu does to all of its entities; a disable asks a second tap
   function esBatch(k) {
     const n = regs.filter((r) => esOf(r) === k).length;
@@ -1038,6 +1057,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (name.startsWith("pick-step:")) { const l = ents(), i = l.indexOf(sel); sel = l[(i + Number(name.slice(10)) + l.length) % l.length]; lastSig = ""; return render(true); }
     if (name.startsWith("sub:")) { browse = false; sub = name.slice(4); esInfo = esMenu = esArm = ""; if (sub) loadRegs(true); lastSig = ""; return render(true); }
     if (name.startsWith("es-info:")) { const k = name.slice(8); esInfo = esInfo === k ? "" : k; lastSig = ""; return render(); }
+    if (name === "es-info-close") { esInfo = ""; lastSig = ""; return render(); }
+    if (name === "es-noop") return;
     if (name.startsWith("es-menu:")) { const k = name.slice(8); esMenu = esMenu === k ? "" : k; esArm = ""; lastSig = ""; return render(); }
     if (name.startsWith("es-batch:")) {
       const [, k, a2] = name.split(":"), item = esBatch(k).find(([x]) => x === a2);
@@ -1114,6 +1135,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
       return; }
     const t = e.target.closest("[data-ent],[data-tab],[data-act]");
     if (esMenu && !(t && t.dataset.act && /^es-(menu|batch):/.test(t.dataset.act))) { esMenu = esArm = ""; lastSig = ""; render(); }
+    if (esInfo && !esPhone() && !(t && t.dataset.act && /^es-info/.test(t.dataset.act))) { esInfo = ""; lastSig = ""; render(); }
     if (labOpen && !(t && t.dataset.act && /^dlabel/.test(t.dataset.act))) { labOpen = false; lastSig = ""; render(); }
     if (pickOpen && !(t && (t.dataset.act === "pick-open" || t.closest(".mi-pop, .mi-sgrid")))) { pickOpen = false; lastSig = ""; render(); }
     if (!t) return;
