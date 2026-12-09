@@ -54,12 +54,14 @@ class FavoriteDevicesCard extends HTMLElement {
       if (n >= max) break;
       const t = this._tile(id, "sug"); if (t && !seen.has(t.key)) { seen.add(t.key); tiles.push(t); n++; }
     }
-    const sig = JSON.stringify(tiles);
+    hscOnLayout(this, () => "home", () => { this._sig = null; if (this._hass) this.hass = this._hass; });
+    const sig = JSON.stringify([hscLayout("home"), tiles]);
     if (sig === this._sig) return;
     this._sig = sig;
     this._render(tiles);
   }
   _render(tiles) {
+    const list = hscLayout("home") === "list";
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     // With hide_when_empty, no favorites and no suggestions means no section at all, heading included
     const gone = !tiles.length && !!this._config.hide_when_empty;
@@ -103,15 +105,15 @@ class FavoriteDevicesCard extends HTMLElement {
       </style>
       ${this._config.title ? `<div class="ftitle">${esc(this._config.title)}</div>` : ""}
       ${tiles.length ? "" : `<div class="empty">Star devices on the Home dashboard to pin them here. Devices you use often will show up on their own.</div>`}
-      <div class="dgrid${rows2 ? " rows2" : " fav"}${this._all ? " all" : ""}"></div>`;
+      <div class="dgrid${list ? " list fav" : rows2 ? " rows2" : " fav"}${this._all ? " all" : ""}"></div>`;
     const grid = this.shadowRoot.querySelector(".dgrid");
     let shown = 0;
     for (const t of tiles) {
       if (!t.m) continue;
-      const card = buildDeviceCard(this, t.m, { showArea: true });
+      const card = buildDeviceCard(this, t.m, { showArea: true, list });
       grid.appendChild(card); shown++;
     }
-    if (!rows2 && (shown > capM)) {
+    if ((list || !rows2) && (shown > capM)) {
       const b = document.createElement("button");
       b.className = "showall" + (shown > capM ? " m" : "") + (shown > capD ? " d" : "");
       b.textContent = this._all ? "Show less" : `Show all ${shown}`;

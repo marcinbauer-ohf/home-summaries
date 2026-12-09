@@ -1,5 +1,5 @@
-// Home Summaries 0.7.86 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.86";
+// Home Summaries 0.7.87 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.87";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -367,6 +367,45 @@ const AREA_LINGER_MS = 1800;
 
 // temperature and humidity as compactly as they read: 21.4° · 48%
 const climText = (t, hu) => [t !== null && t !== undefined ? `${fmt(t)}°` : null, hu !== null && hu !== undefined ? `${Math.round(hu)}%` : null].filter(Boolean).join(" · ") || "No sensors";
+
+// Cards or a list: one choice per kind of page (home, a room, a device type, the device dialog), kept per browser.
+// Every grid on such a page follows it, and changes as soon as the toggle is pressed anywhere.
+const HSC_LAYOUT_KEY = "hsc-layout:";
+function hscLayout(scope) { try { return localStorage.getItem(HSC_LAYOUT_KEY + scope) === "list" ? "list" : "grid"; } catch (e) { return "grid"; } }
+function hscSetLayout(scope, v) {
+  try { localStorage.setItem(HSC_LAYOUT_KEY + scope, v); } catch (e) {}
+  window.dispatchEvent(new CustomEvent("hsc-layout", { detail: { scope, layout: v } }));
+}
+// the toggle: two icons in one pill, the chosen one raised, like a segmented control
+const HSC_LT_CSS = `
+  .hsc-lt { display:inline-flex; align-items:center; gap:2px; height:36px; padding:2px; box-sizing:border-box; border-radius:18px;
+            background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); flex:none; }
+  .hsc-lt button { all:unset; box-sizing:border-box; cursor:pointer; display:grid; place-items:center; width:40px; height:32px; border-radius:16px;
+                   color: var(--secondary-text-color); --mdc-icon-size:20px; transition: background-color .15s, color .15s; }
+  .hsc-lt button:hover { color: var(--primary-text-color); }
+  .hsc-lt button[aria-checked=true] { background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .hsc-lt button:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:1px; }
+  .hsc-lt.sm { height:32px; } .hsc-lt.sm button { width:36px; height:28px; border-radius:14px; --mdc-icon-size:18px; }`;
+function hscLayoutToggle(scope, small) {
+  const v = hscLayout(scope);
+  return `<div class="hsc-lt${small ? " sm" : ""}" role="radiogroup" aria-label="Show as">${[["grid", "mdi:view-grid-outline", "Cards"], ["list", "mdi:format-list-bulleted", "List"]]
+    .map(([k, i, l]) => `<button role="radio" data-lay="${k}" data-scope="${scope}" aria-checked="${v === k}" aria-label="${l}" title="${l}"><ha-icon icon="${i}"></ha-icon></button>`).join("")}</div>`;
+}
+// clicks on any toggle inside root (delegated, so a re-rendered toggle keeps working)
+function hscLayoutWire(root) {
+  if (root.__hscLt) return; root.__hscLt = true;
+  root.addEventListener("click", (e) => {
+    const b = e.composedPath().find((x) => x.dataset && x.dataset.lay); if (!b) return;
+    e.stopPropagation();
+    if (b.getAttribute("aria-checked") !== "true") hscSetLayout(b.dataset.scope, b.dataset.lay);
+  });
+}
+// a component re-renders when its page's choice changes
+function hscOnLayout(el, scope, fn) {
+  if (el.__hscLo) window.removeEventListener("hsc-layout", el.__hscLo);
+  el.__hscLo = (e) => { if (e.detail.scope === scope()) fn(); };
+  window.addEventListener("hsc-layout", el.__hscLo);
+}
 
 // ---- src/02-design-01.js
 // Design 01 (github.com/mbb365/design-01): when its plugin is on the page, these cards follow the rules switched on there.
@@ -916,6 +955,8 @@ class HomeSummaryCard extends HTMLElement {
           ha-card.rows2::-webkit-scrollbar { display:none; }
           ha-card.rows2 .item { margin:0; scroll-snap-align:start; }
         }
+        ${HSC_LT_CSS}
+        .hact { display:flex; align-items:center; gap:8px; margin-bottom:2px; } .hact .edit { margin-bottom:0; }
         .hdr { padding: 4px 4px 16px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:12px; position:relative; }
         /* Edit home (Edit room on a room's page): on the heading's line, scrolling with it */
         .edit { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; height:36px; margin-bottom:2px; padding:0 14px 0 10px; border-radius:18px;
@@ -944,7 +985,7 @@ class HomeSummaryCard extends HTMLElement {
                 background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
         .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
       </style>
-      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div>${this._editBtn()}</div>` : ""}
+      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div><div class="hact">${hscLayoutToggle(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
       <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
         ${m.items.map((i, n) => `
           <button class="item" data-i="${n}">
@@ -960,6 +1001,8 @@ class HomeSummaryCard extends HTMLElement {
     this._fro = new ResizeObserver(fit); this._fro.observe(sc);
     requestAnimationFrame(fit);
     this._editWire();
+    hscLayoutWire(this.shadowRoot);
+    hscOnLayout(this, () => (this._config.area ? "area" : "home"), () => { this._sig = null; if (this._hass) this.hass = this._hass; });
     const back = this.shadowRoot.querySelector(".back");
     if (back) back.addEventListener("click", () => {
       const to = this._config.back_path;
@@ -1197,6 +1240,14 @@ class AreaSummaryCard extends HTMLElement {
           ha-card.haspic.lay-thumb .pic { position:absolute; top:16px; left:auto; right:16px; width:48px; height:48px; margin:0; border-radius:18px; }
           ha-card.haspic.lay-thumb .head { padding-right:56px; }
           .head { display:flex; align-items:center; gap:12px; padding:2px 4px 0; }
+          /* list: one row per room: its icon, name and status, then what is on in it */
+          :host([list]) ha-card { flex-direction:row; align-items:center; gap:12px; min-height:68px; padding:10px 12px 10px 14px; }
+          :host([list]) .head { flex:1; min-width:0; padding:0; flex-direction:row-reverse; justify-content:flex-end; }
+          :host([list]) .body { flex:0 1 auto; max-width:58%; height:auto; }
+          :host([list]) .big, :host([list]) .pic { display:none !important; }
+          :host([list]) .well { opacity:1 !important; transform:none !important; pointer-events:auto !important; }
+          :host([list]) ha-card.haspic .aicon { display:block; }
+          :host([list]) .well:not(:has(.sum)) { display:none; }  /* nothing on in the room: no empty well */
           .ht { flex:1; min-width:0; }
           .name { font-size:20px; font-weight:700; line-height:26px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           .status { font-size:14px; line-height:18px; min-height:18px; color: var(--secondary-text-color); margin-top:2px;
@@ -1385,6 +1436,13 @@ class AreaSummaryGrid extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._cards) this._build();
+    // cards or a list, as chosen on the home page
+    const list = hscLayout("home") === "list", grid = this.shadowRoot.querySelector(".grid");
+    if (grid && grid.classList.contains("list") !== list) {
+      grid.classList.toggle("list", list); grid.classList.toggle("rows2", !list && this._config.mobile_rows === 2);
+      for (const c of this._cards) c.toggleAttribute("list", list);
+    }
+    hscOnLayout(this, () => "home", () => { if (this._hass) this.hass = this._hass; });
     for (const c of this._cards) c.hass = hass;
   }
   _build() {
@@ -1395,6 +1453,7 @@ class AreaSummaryGrid extends HTMLElement {
         .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        .grid.list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)) !important; gap:8px 12px; }
         @container (max-width: 599px) {
           .grid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: calc((100% - 8px) / 2.2);
                         overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }
@@ -1512,8 +1571,10 @@ class AreaDeviceGrid extends HTMLElement {
       if (!this._autos) this._autos = document.createElement("hsc-area-automations");
       this._autos.area = this._config.area; this._autos.hass = hass;
     }
+    const scope = this._config.area ? "area" : "home";
+    hscOnLayout(this, () => (this._config.area ? "area" : "home"), () => { this._sig = null; if (this._hass) this.hass = this._hass; });
     const m = this._model(hass);
-    const sig = JSON.stringify(m);
+    const sig = JSON.stringify([hscLayout(scope), m]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
@@ -1561,6 +1622,7 @@ class AreaDeviceGrid extends HTMLElement {
     const hideEmpty = this._config.hide_when_empty;
     this.style.display = hideEmpty && !m.length ? "none" : "";
     const count = m.reduce((a, g) => a + g.tiles.length, 0);
+    const list = hscLayout(this._config.area ? "area" : "home") === "list";
     this.shadowRoot.innerHTML = `
       <style>${DEVICE_CSS}${SHORTCUT_CSS}${COLLAPSE_CSS}
         :host { display:block; container-type:inline-size; }
@@ -1602,10 +1664,10 @@ class AreaDeviceGrid extends HTMLElement {
     for (const grp of m) {
       const g = document.createElement("div"); g.className = "group";
       const kp = this._config.kind_path && !this._config.unassigned;
-      g.innerHTML = `${grp.g ? `<h2>${kp ? `<button class="kl">${esc(grp.g)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}"></div>`;
+      g.innerHTML = `${grp.g ? `<h2>${kp ? `<button class="kl">${esc(grp.g)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}${list ? " list" : ""}"></div>`;
       if (kp && grp.g) g.querySelector(".kl").addEventListener("click", () => hscNavigate(`${this._config.kind_path}?kind=${encodeURIComponent(grp.g)}&from=${encodeURIComponent(this._config.area)}`));
       const grid = g.querySelector(".grid, .dgrid");
-      if (!this._config.tiles) { for (const t of grp.tiles) if (t.m) grid.appendChild(buildDeviceCard(this, t.m, { showArea: !!this._config.unassigned })); this.shadowRoot.appendChild(g); continue; }
+      if (!this._config.tiles) { for (const t of grp.tiles) if (t.m) grid.appendChild(buildDeviceCard(this, t.m, { showArea: !!this._config.unassigned, list })); this.shadowRoot.appendChild(g); continue; }
       for (const t of grp.tiles) {
         const b = document.createElement("button");
         b.className = "tile" + (t.off ? " off" : "");
@@ -2556,6 +2618,13 @@ const DEVICE_CSS = `
     .dcard2.narrow.hasone .dbot { padding-right:0; }
   }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  /* list: a row per device (the drawing, name and state, its button), one column on a phone, more side by side when there is room */
+  .dgrid.list, .grid.list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)) !important; grid-auto-flow: row !important; gap:8px 12px; }
+  .dcard2.row { height:auto; min-height:68px; padding:10px 12px 10px 14px; flex-direction:row; align-items:center; gap:12px; grid-column:auto !important; grid-row:auto !important; }
+  .dcard2.row .dtop2 { flex:none; } .dcard2.row .dart svg { width:40px; height:40px; } .dcard2.row .dglyph.lg { --mdc-icon-size:32px; }
+  .dcard2.row .dbot { flex:1; align-items:center; margin:0; }
+  .dcard2.row .dcorner, .dcard2.row .dbot > .sc:not(.one) { display:none; }
+  .dcard2.row .rv { align-self:center; }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
   @container (max-width: 519px) {
@@ -2906,7 +2975,7 @@ window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h
 function buildDeviceCard(host, m, opts = {}) {
   const hass = host._hass;
   const c = document.createElement("div");
-  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : m.wide === "tall" ? " tall" : m.wide === "big" ? " wide tall" : "");
+  c.className = "dcard2" + (m.off ? " off" : "") + (opts.list ? " row" : m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : m.wide === "tall" ? " tall" : m.wide === "big" ? " wide tall" : "");
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
@@ -2983,7 +3052,7 @@ function buildDeviceCard(host, m, opts = {}) {
   // a camera's picture, or what a player plays, takes the drawing's place; the voice window sits on the right instead of
   // the button and the reading
   window.__hscHass = hass;  // the camera refresh reads fresh picture addresses from here
-  const pnl = !lead && devPanel(hass, m.key, m.id);
+  const pnl = !lead && !opts.list && devPanel(hass, m.key, m.id);  // a row has no room for a picture or a panel
   const pic = pnl && pnl.st.attributes.entity_picture && !["unavailable", "unknown"].includes(pnl.st.state) && (pnl.kind === "camera" || pnl.kind === "media") ? pnl : null;
   if (pic) {
     // The picture fills the card when it has the card's shape (a camera, mostly): shaded from the foot so the name, the
@@ -3162,12 +3231,14 @@ class FavoriteDevicesCard extends HTMLElement {
       if (n >= max) break;
       const t = this._tile(id, "sug"); if (t && !seen.has(t.key)) { seen.add(t.key); tiles.push(t); n++; }
     }
-    const sig = JSON.stringify(tiles);
+    hscOnLayout(this, () => "home", () => { this._sig = null; if (this._hass) this.hass = this._hass; });
+    const sig = JSON.stringify([hscLayout("home"), tiles]);
     if (sig === this._sig) return;
     this._sig = sig;
     this._render(tiles);
   }
   _render(tiles) {
+    const list = hscLayout("home") === "list";
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     // With hide_when_empty, no favorites and no suggestions means no section at all, heading included
     const gone = !tiles.length && !!this._config.hide_when_empty;
@@ -3211,15 +3282,15 @@ class FavoriteDevicesCard extends HTMLElement {
       </style>
       ${this._config.title ? `<div class="ftitle">${esc(this._config.title)}</div>` : ""}
       ${tiles.length ? "" : `<div class="empty">Star devices on the Home dashboard to pin them here. Devices you use often will show up on their own.</div>`}
-      <div class="dgrid${rows2 ? " rows2" : " fav"}${this._all ? " all" : ""}"></div>`;
+      <div class="dgrid${list ? " list fav" : rows2 ? " rows2" : " fav"}${this._all ? " all" : ""}"></div>`;
     const grid = this.shadowRoot.querySelector(".dgrid");
     let shown = 0;
     for (const t of tiles) {
       if (!t.m) continue;
-      const card = buildDeviceCard(this, t.m, { showArea: true });
+      const card = buildDeviceCard(this, t.m, { showArea: true, list });
       grid.appendChild(card); shown++;
     }
-    if (!rows2 && (shown > capM)) {
+    if ((list || !rows2) && (shown > capM)) {
       const b = document.createElement("button");
       b.className = "showall" + (shown > capM ? " m" : "") + (shown > capD ? " d" : "");
       b.textContent = this._all ? "Show less" : `Show all ${shown}`;
@@ -3614,7 +3685,13 @@ const MI_CSS = `
   .mi-upd .mi-btn { min-width:0; height:40px; border-radius:12px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); } .mi-upd .mi-btn[disabled] { opacity:.5; cursor:default; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-body > .mi-fgrid, .mi-dedit.solo { flex:none; }
   .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
-  @media (max-width:480px) { .mi-fgrid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }  /* three would cut the names on a phone */
+  /* list: the same features as rows in one rounded group, a line between them */
+  .mi-fgrid.list { grid-template-columns:minmax(0, 1fr) !important; gap:0; border:1px solid var(--edge); border-radius:16px; overflow:hidden; }
+  .mi-fgrid.list > .mi-ftile { border:0 !important; border-radius:0 !important; min-height:52px; padding:8px 12px; }
+  .mi-fgrid.list > .mi-ftile + .mi-ftile { box-shadow: inset 0 1px 0 var(--edge); }
+  .mi-fgrid.list .fn { display:flex; align-items:baseline; gap:12px; } .mi-fgrid.list .fn b { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-fgrid.list .fn small { flex:none; max-width:50%; font-size:14px; }
+  @media (max-width:480px) { .mi-fgrid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .mi-slot.has-edit .mi-fh { --fact-w:120px; } }  /* three would cut the names on a phone */
   .mi-frow.mi-ftile { box-sizing:border-box; grid-template-columns:none; display:flex !important; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border-radius:16px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
   .mi-ftile .fi { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; }
   .mi-ftile.ro .fi { background:none; }
@@ -3637,8 +3714,9 @@ const MI_CSS = `
   .mi-fedit:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .1); }
   .mi-fedit:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:2px; }
   .mi-slot { position:relative; }
-  .mi-slot > .mi-fedit { position:absolute; right:0; bottom:-6px; z-index:1; }  /* centred on the heading's line, outside the flow */
-  .mi-slot.has-edit .mi-fh { padding-right:140px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+  .mi-slot > .mi-fact { position:absolute; right:0; bottom:-6px; z-index:1; display:flex; align-items:center; gap:8px; }  /* centred on the heading's line, outside the flow */
+  @media (max-width:480px) { .mi-fact .mi-fedit span { display:none; } .mi-fact .mi-fedit { width:32px; padding:0; justify-content:center; } }  /* a phone: the pencil alone */
+  .mi-slot.has-edit .mi-fh { padding-right:var(--fact-w, 230px); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
   .mi-fedit.solo { flex:none; align-self:center; margin:4px 0 0; }
   .mi-solo { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
@@ -3741,7 +3819,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
   const sh = root.attachShadow({ mode: "open" });
-  sh.innerHTML = `<style>${MI_CSS}${HSC_GRAB_CSS}</style>
+  hscLayoutWire(sh);
+  hscOnLayout(root, () => "dialog", () => { lastSig = ""; render("soft"); });
+  sh.innerHTML = `<style>${MI_CSS}${HSC_GRAB_CSS}${HSC_LT_CSS}</style>
     <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1"><div class="hsc-grab" aria-hidden="true"></div>
       <header class="mi-head"><button class="mi-ib mi-hback" data-act="sub:" aria-label="Back" title="Back" hidden>${miIcon("arrow-left")}</button><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
         <button class="mi-hpeek" data-act="to-top" title="Back to the top" hidden></button>
@@ -4175,7 +4255,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const h = hass();
     // under the control: the features as tiles in the tile card's manner, which people know for entities: a round tinted
     // icon, the name over the state. (The device card's layout stays the device's alone.)
-    if (toggle) return `<div class="mi-fgrid">${list.map((id) => {
+    if (toggle) return `<div class="mi-fgrid${hscLayout("dialog") === "list" ? " list" : ""}">${list.map((id) => {
       const st = h.states[id], col = activeColor(st), ro = !HSC_CONTROLLABLE.has(domainOf(id)), tg = HSC_TOGGLE[domainOf(id)] && !["unavailable", "unknown"].includes(st.state), nm = shortName(h, id, dname);
       // the icon of a feature you can switch switches it, as in the tile card; the rest of the tile opens it
       const ic = tg ? `<button class="fi tg" data-tog="${esc(id)}" aria-label="${esc(`${HSC_TOGGLE[domainOf(id)] === "press" ? "Press" : col ? "Turn off" : "Turn on"} ${nm}`)}" title="${esc(HSC_TOGGLE[domainOf(id)] === "press" ? "Press" : col ? "Turn off" : "Turn on")}"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></button>`
@@ -4246,7 +4326,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const tiles = list.filter((id) => id !== primaryId);
     // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
     const heading = `<p class="mi-h mi-fh">Other ${kindWord} features</p>`;
-    const slot = `<div class="mi-slot${away ? "" : " has-edit"}">${away ? "" : editBtn(h)}${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>`;
+    const slot = `<div class="mi-slot${away ? "" : " has-edit"}">${away ? "" : `<div class="mi-fact">${hscLayoutToggle("dialog", true)}${editBtn(h)}</div>`}${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>`;
     const feats = tab === "control" && list.length > 1 ? `${slot}${featureList(tiles, dname, true)}` : "";
     const solo = !feats && tab === "control" && !inBrowse ? editBtn(h, " solo") : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
@@ -4452,7 +4532,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
-    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("keydown", onKey); window.removeEventListener("hsc-layout", root.__hscLo);
     const done = () => root.remove(), mi = $(".mi");
     const dragged = /translateY\(100%\)/.test(sheet.style.transform || "");  // pulled down: the sheet is already gone
     if ((now === true && !dragged) || still() || !sheet.animate) return done();
@@ -4975,7 +5055,8 @@ class KindDeviceGrid extends HTMLElement {
     const devs = this._config.all ? hscDevices(hass).filter((v) => !only || v.area === only) : hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
     const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])]);
-    const sig = JSON.stringify([kind, from, only, devs.map(cardSig)]);
+    hscOnLayout(this, () => "kind", () => { this._sig = this._struct = null; if (this._hass) this.hass = this._hass; });
+    const sig = JSON.stringify([hscLayout("kind"), kind, from, only, devs.map(cardSig)]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
@@ -4986,7 +5067,7 @@ class KindDeviceGrid extends HTMLElement {
         const c = this._cards.get(v.key), cs = cardSig(v);
         if (!c || c.sig === cs) continue;
         const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
-        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null });
+        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null, list: hscLayout("kind") === "list" });
         c.el.replaceWith(el); c.el = el; c.sig = cs;
       }
       return;
@@ -4995,13 +5076,15 @@ class KindDeviceGrid extends HTMLElement {
     this._render(hass, kind, from, only, devs, cardSig);
   }
   _render(hass, kind, from, only, devs, cardSig) {
+    const list = hscLayout("kind") === "list";
     this._cards = new Map();
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     const base = hscNavBase(this), back = hass.areas[from] ? hass.areas[from].name : "Home";
     const by = new Map();
     for (const v of devs) (by.get(v.area) || by.set(v.area, []).get(v.area)).push(v);
     this.shadowRoot.innerHTML = `<style>${DEVICE_CSS}${SHORTCUT_CSS}
-        :host { display:block; container-type:inline-size; }
+        :host { display:block; container-type:inline-size; }${HSC_LT_CSS}
+        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-lt { margin-bottom:10px; }
         .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
                 border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
         .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
@@ -5015,9 +5098,10 @@ class KindDeviceGrid extends HTMLElement {
         button.al { cursor:pointer; } button.al:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         .empty { color: var(--secondary-text-color); padding:8px 4px; }
       </style>
-      <div class="hdr"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>
+      <div class="hdr"><div class="hl"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>${hscLayoutToggle("kind")}</div>
       ${devs.length ? "" : `<div class="empty">No ${esc(kind.toLowerCase() || "devices")} in any area.</div>`}`;
     this.shadowRoot.querySelector(".back span").textContent = back;
+    hscLayoutWire(this.shadowRoot);
     this.shadowRoot.querySelector("h1").textContent = this._config.all ? this._config.title || `All devices (${devs.length})` : kind || "Devices";
     const sub = this.shadowRoot.querySelector(".sub"); if (sub) sub.textContent = hass.areas[only].name;
     this.shadowRoot.querySelector(".back").addEventListener("click", () => (from && base ? hscNavigate(base + from) : history.back()));
@@ -5028,10 +5112,10 @@ class KindDeviceGrid extends HTMLElement {
       hd.querySelector(".al > span").textContent = a ? a.name : "No area";
       if (link) hd.querySelector(".al").addEventListener("click", () => hscNavigate(base + aId));
       this.shadowRoot.appendChild(hd);
-      const grid = document.createElement("div"); grid.className = "dgrid";
+      const grid = document.createElement("div"); grid.className = "dgrid" + (list ? " list" : "");
       for (const v of by.get(aId).sort((x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id)))) {
         const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
-        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null });
+        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null, list });
         grid.appendChild(el); this._cards.set(v.key, { el, sig: cardSig ? cardSig(v) : "" });
       }
       this.shadowRoot.appendChild(grid);

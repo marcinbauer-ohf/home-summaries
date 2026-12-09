@@ -13,8 +13,10 @@ class AreaDeviceGrid extends HTMLElement {
       if (!this._autos) this._autos = document.createElement("hsc-area-automations");
       this._autos.area = this._config.area; this._autos.hass = hass;
     }
+    const scope = this._config.area ? "area" : "home";
+    hscOnLayout(this, () => (this._config.area ? "area" : "home"), () => { this._sig = null; if (this._hass) this.hass = this._hass; });
     const m = this._model(hass);
-    const sig = JSON.stringify(m);
+    const sig = JSON.stringify([hscLayout(scope), m]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
@@ -62,6 +64,7 @@ class AreaDeviceGrid extends HTMLElement {
     const hideEmpty = this._config.hide_when_empty;
     this.style.display = hideEmpty && !m.length ? "none" : "";
     const count = m.reduce((a, g) => a + g.tiles.length, 0);
+    const list = hscLayout(this._config.area ? "area" : "home") === "list";
     this.shadowRoot.innerHTML = `
       <style>${DEVICE_CSS}${SHORTCUT_CSS}${COLLAPSE_CSS}
         :host { display:block; container-type:inline-size; }
@@ -103,10 +106,10 @@ class AreaDeviceGrid extends HTMLElement {
     for (const grp of m) {
       const g = document.createElement("div"); g.className = "group";
       const kp = this._config.kind_path && !this._config.unassigned;
-      g.innerHTML = `${grp.g ? `<h2>${kp ? `<button class="kl">${esc(grp.g)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}"></div>`;
+      g.innerHTML = `${grp.g ? `<h2>${kp ? `<button class="kl">${esc(grp.g)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : esc(grp.g)}</h2>` : ""}<div class="${this._config.tiles ? "grid" : "dgrid"}${list ? " list" : ""}"></div>`;
       if (kp && grp.g) g.querySelector(".kl").addEventListener("click", () => hscNavigate(`${this._config.kind_path}?kind=${encodeURIComponent(grp.g)}&from=${encodeURIComponent(this._config.area)}`));
       const grid = g.querySelector(".grid, .dgrid");
-      if (!this._config.tiles) { for (const t of grp.tiles) if (t.m) grid.appendChild(buildDeviceCard(this, t.m, { showArea: !!this._config.unassigned })); this.shadowRoot.appendChild(g); continue; }
+      if (!this._config.tiles) { for (const t of grp.tiles) if (t.m) grid.appendChild(buildDeviceCard(this, t.m, { showArea: !!this._config.unassigned, list })); this.shadowRoot.appendChild(g); continue; }
       for (const t of grp.tiles) {
         const b = document.createElement("button");
         b.className = "tile" + (t.off ? " off" : "");

@@ -102,6 +102,8 @@ class HomeSummaryCard extends HTMLElement {
           ha-card.rows2::-webkit-scrollbar { display:none; }
           ha-card.rows2 .item { margin:0; scroll-snap-align:start; }
         }
+        ${HSC_LT_CSS}
+        .hact { display:flex; align-items:center; gap:8px; margin-bottom:2px; } .hact .edit { margin-bottom:0; }
         .hdr { padding: 4px 4px 16px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:12px; position:relative; }
         /* Edit home (Edit room on a room's page): on the heading's line, scrolling with it */
         .edit { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; height:36px; margin-bottom:2px; padding:0 14px 0 10px; border-radius:18px;
@@ -130,7 +132,7 @@ class HomeSummaryCard extends HTMLElement {
                 background: linear-gradient(to right, transparent, var(--ha-card-background, var(--card-background-color, #fff)) 85%); }
         .wrap.more .fade { opacity:1; } .wrap.more.end .fade { opacity:0; }
       </style>
-      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div>${this._editBtn()}</div>` : ""}
+      ${m.showHeader ? `<div class="hdr"><div>${m.back ? `<button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${esc(m.greet)}</button>` : `<div class="greet">${esc(m.greet)}</div>`}<div class="title">${esc(m.title)}</div></div><div class="hact">${hscLayoutToggle(this._config.area ? "area" : "home")}${this._editBtn()}</div></div>` : ""}
       <div class="wrap"><ha-card class="${m.rows2 ? "rows2" : ""}">
         ${m.items.map((i, n) => `
           <button class="item" data-i="${n}">
@@ -146,6 +148,8 @@ class HomeSummaryCard extends HTMLElement {
     this._fro = new ResizeObserver(fit); this._fro.observe(sc);
     requestAnimationFrame(fit);
     this._editWire();
+    hscLayoutWire(this.shadowRoot);
+    hscOnLayout(this, () => (this._config.area ? "area" : "home"), () => { this._sig = null; if (this._hass) this.hass = this._hass; });
     const back = this.shadowRoot.querySelector(".back");
     if (back) back.addEventListener("click", () => {
       const to = this._config.back_path;

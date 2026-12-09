@@ -249,7 +249,8 @@ class KindDeviceGrid extends HTMLElement {
     const devs = this._config.all ? hscDevices(hass).filter((v) => !only || v.area === only) : hscDevices(hass).map((v) => { const id = kindPick(v, (x) => doms.includes(domainOf(x.entity_id)), (x) => !!activeColor(x)); return id ? { ...v, main: v.id, id } : null; })
       .filter((v) => v && (!only || v.area === only));
     const cardSig = (v) => JSON.stringify([v.id, v.main, v.sts.map((s) => [s.entity_id, s.state, s.attributes.brightness, s.attributes.hvac_action, s.attributes.current_position, s.attributes.media_title, s.entity_id.startsWith("camera.") ? 1 : s.attributes.entity_picture, s.attributes.rgb_color, s.attributes.color_temp_kelvin, s.attributes.percentage, s.attributes.is_volume_muted, s.attributes.temperature])]);
-    const sig = JSON.stringify([kind, from, only, devs.map(cardSig)]);
+    hscOnLayout(this, () => "kind", () => { this._sig = this._struct = null; if (this._hass) this.hass = this._hass; });
+    const sig = JSON.stringify([hscLayout("kind"), kind, from, only, devs.map(cardSig)]);
     if (sig === this._sig) return;
     if (hscHold(this)) return;  // a finger on the page: draw once it lifts
     this._sig = sig;
@@ -260,7 +261,7 @@ class KindDeviceGrid extends HTMLElement {
         const c = this._cards.get(v.key), cs = cardSig(v);
         if (!c || c.sig === cs) continue;
         const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
-        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null });
+        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null, list: hscLayout("kind") === "list" });
         c.el.replaceWith(el); c.el = el; c.sig = cs;
       }
       return;
@@ -269,13 +270,15 @@ class KindDeviceGrid extends HTMLElement {
     this._render(hass, kind, from, only, devs, cardSig);
   }
   _render(hass, kind, from, only, devs, cardSig) {
+    const list = hscLayout("kind") === "list";
     this._cards = new Map();
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     const base = hscNavBase(this), back = hass.areas[from] ? hass.areas[from].name : "Home";
     const by = new Map();
     for (const v of devs) (by.get(v.area) || by.set(v.area, []).get(v.area)).push(v);
     this.shadowRoot.innerHTML = `<style>${DEVICE_CSS}${SHORTCUT_CSS}
-        :host { display:block; container-type:inline-size; }
+        :host { display:block; container-type:inline-size; }${HSC_LT_CSS}
+        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-lt { margin-bottom:10px; }
         .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
                 border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
         .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
@@ -289,9 +292,10 @@ class KindDeviceGrid extends HTMLElement {
         button.al { cursor:pointer; } button.al:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }
         .empty { color: var(--secondary-text-color); padding:8px 4px; }
       </style>
-      <div class="hdr"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>
+      <div class="hdr"><div class="hl"><button class="back"><ha-icon icon="mdi:arrow-left"></ha-icon><span></span></button>${only && hass.areas[only] ? `<div class="sub"></div>` : ""}<h1></h1></div>${hscLayoutToggle("kind")}</div>
       ${devs.length ? "" : `<div class="empty">No ${esc(kind.toLowerCase() || "devices")} in any area.</div>`}`;
     this.shadowRoot.querySelector(".back span").textContent = back;
+    hscLayoutWire(this.shadowRoot);
     this.shadowRoot.querySelector("h1").textContent = this._config.all ? this._config.title || `All devices (${devs.length})` : kind || "Devices";
     const sub = this.shadowRoot.querySelector(".sub"); if (sub) sub.textContent = hass.areas[only].name;
     this.shadowRoot.querySelector(".back").addEventListener("click", () => (from && base ? hscNavigate(base + from) : history.back()));
@@ -302,10 +306,10 @@ class KindDeviceGrid extends HTMLElement {
       hd.querySelector(".al > span").textContent = a ? a.name : "No area";
       if (link) hd.querySelector(".al").addEventListener("click", () => hscNavigate(base + aId));
       this.shadowRoot.appendChild(hd);
-      const grid = document.createElement("div"); grid.className = "dgrid";
+      const grid = document.createElement("div"); grid.className = "dgrid" + (list ? " list" : "");
       for (const v of by.get(aId).sort((x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id)))) {
         const m = deviceModel(hass, v.key, v.main || v.id); if (!m) continue;
-        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null });
+        const el = buildDeviceCard(this, m, { lead: v.id !== m.id ? v.id : null, list });
         grid.appendChild(el); this._cards.set(v.key, { el, sig: cardSig ? cardSig(v) : "" });
       }
       this.shadowRoot.appendChild(grid);

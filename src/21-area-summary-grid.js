@@ -11,6 +11,13 @@ class AreaSummaryGrid extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._cards) this._build();
+    // cards or a list, as chosen on the home page
+    const list = hscLayout("home") === "list", grid = this.shadowRoot.querySelector(".grid");
+    if (grid && grid.classList.contains("list") !== list) {
+      grid.classList.toggle("list", list); grid.classList.toggle("rows2", !list && this._config.mobile_rows === 2);
+      for (const c of this._cards) c.toggleAttribute("list", list);
+    }
+    hscOnLayout(this, () => "home", () => { if (this._hass) this.hass = this._hass; });
     for (const c of this._cards) c.hass = hass;
   }
   _build() {
@@ -21,6 +28,7 @@ class AreaSummaryGrid extends HTMLElement {
         .grid { display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; }
         @container (min-width: 600px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @container (min-width: 860px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        .grid.list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)) !important; gap:8px 12px; }
         @container (max-width: 599px) {
           .grid.rows2 { grid-template-columns:none; grid-template-rows:repeat(2, auto); grid-auto-flow:column; grid-auto-columns: calc((100% - 8px) / 2.2);
                         overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; overscroll-behavior-x:contain; }

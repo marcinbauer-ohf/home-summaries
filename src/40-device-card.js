@@ -252,6 +252,13 @@ const DEVICE_CSS = `
     .dcard2.narrow.hasone .dbot { padding-right:0; }
   }
   @container (min-width: 520px) { .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  /* list: a row per device (the drawing, name and state, its button), one column on a phone, more side by side when there is room */
+  .dgrid.list, .grid.list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)) !important; grid-auto-flow: row !important; gap:8px 12px; }
+  .dcard2.row { height:auto; min-height:68px; padding:10px 12px 10px 14px; flex-direction:row; align-items:center; gap:12px; grid-column:auto !important; grid-row:auto !important; }
+  .dcard2.row .dtop2 { flex:none; } .dcard2.row .dart svg { width:40px; height:40px; } .dcard2.row .dglyph.lg { --mdc-icon-size:32px; }
+  .dcard2.row .dbot { flex:1; align-items:center; margin:0; }
+  .dcard2.row .dcorner, .dcard2.row .dbot > .sc:not(.one) { display:none; }
+  .dcard2.row .rv { align-self:center; }
   @container (min-width: 860px) { .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   @container (min-width: 1150px) { .dgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
   @container (max-width: 519px) {
@@ -602,7 +609,7 @@ window.addEventListener("hai-art-ready", () => { for (const h of d01Hosts) if (h
 function buildDeviceCard(host, m, opts = {}) {
   const hass = host._hass;
   const c = document.createElement("div");
-  c.className = "dcard2" + (m.off ? " off" : "") + (m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : m.wide === "tall" ? " tall" : m.wide === "big" ? " wide tall" : "");
+  c.className = "dcard2" + (m.off ? " off" : "") + (opts.list ? " row" : m.wide === true || m.wide === "wide" ? " wide" : m.wide === "narrow" ? " narrow" : m.wide === "tall" ? " tall" : m.wide === "big" ? " wide tall" : "");
   c.setAttribute("role", "button"); c.tabIndex = 0;
   // Where the device is (Favorites, "Not in an area" off): a small label with the area's icon, top right beside the artwork,
   // in the space the control leaves free, so the card keeps its height.
@@ -679,7 +686,7 @@ function buildDeviceCard(host, m, opts = {}) {
   // a camera's picture, or what a player plays, takes the drawing's place; the voice window sits on the right instead of
   // the button and the reading
   window.__hscHass = hass;  // the camera refresh reads fresh picture addresses from here
-  const pnl = !lead && devPanel(hass, m.key, m.id);
+  const pnl = !lead && !opts.list && devPanel(hass, m.key, m.id);  // a row has no room for a picture or a panel
   const pic = pnl && pnl.st.attributes.entity_picture && !["unavailable", "unknown"].includes(pnl.st.state) && (pnl.kind === "camera" || pnl.kind === "media") ? pnl : null;
   if (pic) {
     // The picture fills the card when it has the card's shape (a camera, mostly): shaded from the foot so the name, the

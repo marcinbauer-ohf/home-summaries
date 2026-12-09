@@ -364,7 +364,13 @@ const MI_CSS = `
   .mi-upd .mi-btn { min-width:0; height:40px; border-radius:12px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); } .mi-upd .mi-btn[disabled] { opacity:.5; cursor:default; }
   .mi-fh { margin-top:0; } .mi-fh, .mi-body > .mi-flist, .mi-body > .mi-fgrid, .mi-dedit.solo { flex:none; }
   .mi-fgrid { align-self:stretch; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
-  @media (max-width:480px) { .mi-fgrid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }  /* three would cut the names on a phone */
+  /* list: the same features as rows in one rounded group, a line between them */
+  .mi-fgrid.list { grid-template-columns:minmax(0, 1fr) !important; gap:0; border:1px solid var(--edge); border-radius:16px; overflow:hidden; }
+  .mi-fgrid.list > .mi-ftile { border:0 !important; border-radius:0 !important; min-height:52px; padding:8px 12px; }
+  .mi-fgrid.list > .mi-ftile + .mi-ftile { box-shadow: inset 0 1px 0 var(--edge); }
+  .mi-fgrid.list .fn { display:flex; align-items:baseline; gap:12px; } .mi-fgrid.list .fn b { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mi-fgrid.list .fn small { flex:none; max-width:50%; font-size:14px; }
+  @media (max-width:480px) { .mi-fgrid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .mi-slot.has-edit .mi-fh { --fact-w:120px; } }  /* three would cut the names on a phone */
   .mi-frow.mi-ftile { box-sizing:border-box; grid-template-columns:none; display:flex !important; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border-radius:16px; border:1px solid var(--edge); background: var(--card); text-align:left; min-width:0; }
   .mi-ftile .fi { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background: color-mix(in srgb, var(--fc) 18%, transparent); color: var(--fc); --mdc-icon-size:20px; }
   .mi-ftile.ro .fi { background:none; }
@@ -387,8 +393,9 @@ const MI_CSS = `
   .mi-fedit:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .1); }
   .mi-fedit:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:2px; }
   .mi-slot { position:relative; }
-  .mi-slot > .mi-fedit { position:absolute; right:0; bottom:-6px; z-index:1; }  /* centred on the heading's line, outside the flow */
-  .mi-slot.has-edit .mi-fh { padding-right:140px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+  .mi-slot > .mi-fact { position:absolute; right:0; bottom:-6px; z-index:1; display:flex; align-items:center; gap:8px; }  /* centred on the heading's line, outside the flow */
+  @media (max-width:480px) { .mi-fact .mi-fedit span { display:none; } .mi-fact .mi-fedit { width:32px; padding:0; justify-content:center; } }  /* a phone: the pencil alone */
+  .mi-slot.has-edit .mi-fh { padding-right:var(--fact-w, 230px); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
   .mi-fedit.solo { flex:none; align-self:center; margin:4px 0 0; }
   .mi-solo { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
   .mi-allb { flex:none; margin-left:auto; display:inline-flex !important; align-items:center; gap:2px; height:40px; padding:0 8px 0 12px; border-radius:999px;
@@ -491,7 +498,9 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
   const prev = document.querySelector("hsc-dialog-root"); if (prev) prev.remove();
   const root = document.createElement("hsc-dialog-root");
   const sh = root.attachShadow({ mode: "open" });
-  sh.innerHTML = `<style>${MI_CSS}${HSC_GRAB_CSS}</style>
+  hscLayoutWire(sh);
+  hscOnLayout(root, () => "dialog", () => { lastSig = ""; render("soft"); });
+  sh.innerHTML = `<style>${MI_CSS}${HSC_GRAB_CSS}${HSC_LT_CSS}</style>
     <div class="mi in"><div class="mi-sheet" role="dialog" aria-modal="true" aria-labelledby="mi-t" tabindex="-1"><div class="hsc-grab" aria-hidden="true"></div>
       <header class="mi-head"><button class="mi-ib mi-hback" data-act="sub:" aria-label="Back" title="Back" hidden>${miIcon("arrow-left")}</button><div style="min-width:0"><small></small><h2 id="mi-t"></h2></div>
         <button class="mi-hpeek" data-act="to-top" title="Back to the top" hidden></button>
@@ -925,7 +934,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const h = hass();
     // under the control: the features as tiles in the tile card's manner, which people know for entities: a round tinted
     // icon, the name over the state. (The device card's layout stays the device's alone.)
-    if (toggle) return `<div class="mi-fgrid">${list.map((id) => {
+    if (toggle) return `<div class="mi-fgrid${hscLayout("dialog") === "list" ? " list" : ""}">${list.map((id) => {
       const st = h.states[id], col = activeColor(st), ro = !HSC_CONTROLLABLE.has(domainOf(id)), tg = HSC_TOGGLE[domainOf(id)] && !["unavailable", "unknown"].includes(st.state), nm = shortName(h, id, dname);
       // the icon of a feature you can switch switches it, as in the tile card; the rest of the tile opens it
       const ic = tg ? `<button class="fi tg" data-tog="${esc(id)}" aria-label="${esc(`${HSC_TOGGLE[domainOf(id)] === "press" ? "Press" : col ? "Turn off" : "Turn on"} ${nm}`)}" title="${esc(HSC_TOGGLE[domainOf(id)] === "press" ? "Press" : col ? "Turn off" : "Turn on")}"><ha-state-icon data-sid="${esc(id)}"></ha-state-icon></button>`
@@ -996,7 +1005,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const tiles = list.filter((id) => id !== primaryId);
     // the handle takes the heading's place, in a slot of one height, so going there and back moves nothing below it
     const heading = `<p class="mi-h mi-fh">Other ${kindWord} features</p>`;
-    const slot = `<div class="mi-slot${away ? "" : " has-edit"}">${away ? "" : editBtn(h)}${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>`;
+    const slot = `<div class="mi-slot${away ? "" : " has-edit"}">${away ? "" : `<div class="mi-fact">${hscLayoutToggle("dialog", true)}${editBtn(h)}</div>`}${away ? `<button class="mi-mainb wide" data-act="pick-main" aria-label="Back to ${esc(mainName)}" title="Back to ${esc(mainName)}"><svg class="bend" viewBox="0 0 44 10" width="44" height="10" aria-hidden="true"><path d="M4 3 22 7.5 40 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : heading}</div>`;
     const feats = tab === "control" && list.length > 1 ? `${slot}${featureList(tiles, dname, true)}` : "";
     const solo = !feats && tab === "control" && !inBrowse ? editBtn(h, " solo") : "";
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
@@ -1202,7 +1211,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
-    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("keydown", onKey); window.removeEventListener("hsc-layout", root.__hscLo);
     const done = () => root.remove(), mi = $(".mi");
     const dragged = /translateY\(100%\)/.test(sheet.style.transform || "");  // pulled down: the sheet is already gone
     if ((now === true && !dragged) || still() || !sheet.animate) return done();

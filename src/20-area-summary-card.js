@@ -88,6 +88,14 @@ class AreaSummaryCard extends HTMLElement {
           ha-card.haspic.lay-thumb .pic { position:absolute; top:16px; left:auto; right:16px; width:48px; height:48px; margin:0; border-radius:18px; }
           ha-card.haspic.lay-thumb .head { padding-right:56px; }
           .head { display:flex; align-items:center; gap:12px; padding:2px 4px 0; }
+          /* list: one row per room: its icon, name and status, then what is on in it */
+          :host([list]) ha-card { flex-direction:row; align-items:center; gap:12px; min-height:68px; padding:10px 12px 10px 14px; }
+          :host([list]) .head { flex:1; min-width:0; padding:0; flex-direction:row-reverse; justify-content:flex-end; }
+          :host([list]) .body { flex:0 1 auto; max-width:58%; height:auto; }
+          :host([list]) .big, :host([list]) .pic { display:none !important; }
+          :host([list]) .well { opacity:1 !important; transform:none !important; pointer-events:auto !important; }
+          :host([list]) ha-card.haspic .aicon { display:block; }
+          :host([list]) .well:not(:has(.sum)) { display:none; }  /* nothing on in the room: no empty well */
           .ht { flex:1; min-width:0; }
           .name { font-size:20px; font-weight:700; line-height:26px; color: var(--primary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
           .status { font-size:14px; line-height:18px; min-height:18px; color: var(--secondary-text-color); margin-top:2px;

@@ -155,3 +155,42 @@ const AREA_LINGER_MS = 1800;
 
 // temperature and humidity as compactly as they read: 21.4° · 48%
 const climText = (t, hu) => [t !== null && t !== undefined ? `${fmt(t)}°` : null, hu !== null && hu !== undefined ? `${Math.round(hu)}%` : null].filter(Boolean).join(" · ") || "No sensors";
+
+// Cards or a list: one choice per kind of page (home, a room, a device type, the device dialog), kept per browser.
+// Every grid on such a page follows it, and changes as soon as the toggle is pressed anywhere.
+const HSC_LAYOUT_KEY = "hsc-layout:";
+function hscLayout(scope) { try { return localStorage.getItem(HSC_LAYOUT_KEY + scope) === "list" ? "list" : "grid"; } catch (e) { return "grid"; } }
+function hscSetLayout(scope, v) {
+  try { localStorage.setItem(HSC_LAYOUT_KEY + scope, v); } catch (e) {}
+  window.dispatchEvent(new CustomEvent("hsc-layout", { detail: { scope, layout: v } }));
+}
+// the toggle: two icons in one pill, the chosen one raised, like a segmented control
+const HSC_LT_CSS = `
+  .hsc-lt { display:inline-flex; align-items:center; gap:2px; height:36px; padding:2px; box-sizing:border-box; border-radius:18px;
+            background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); flex:none; }
+  .hsc-lt button { all:unset; box-sizing:border-box; cursor:pointer; display:grid; place-items:center; width:40px; height:32px; border-radius:16px;
+                   color: var(--secondary-text-color); --mdc-icon-size:20px; transition: background-color .15s, color .15s; }
+  .hsc-lt button:hover { color: var(--primary-text-color); }
+  .hsc-lt button[aria-checked=true] { background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .hsc-lt button:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:1px; }
+  .hsc-lt.sm { height:32px; } .hsc-lt.sm button { width:36px; height:28px; border-radius:14px; --mdc-icon-size:18px; }`;
+function hscLayoutToggle(scope, small) {
+  const v = hscLayout(scope);
+  return `<div class="hsc-lt${small ? " sm" : ""}" role="radiogroup" aria-label="Show as">${[["grid", "mdi:view-grid-outline", "Cards"], ["list", "mdi:format-list-bulleted", "List"]]
+    .map(([k, i, l]) => `<button role="radio" data-lay="${k}" data-scope="${scope}" aria-checked="${v === k}" aria-label="${l}" title="${l}"><ha-icon icon="${i}"></ha-icon></button>`).join("")}</div>`;
+}
+// clicks on any toggle inside root (delegated, so a re-rendered toggle keeps working)
+function hscLayoutWire(root) {
+  if (root.__hscLt) return; root.__hscLt = true;
+  root.addEventListener("click", (e) => {
+    const b = e.composedPath().find((x) => x.dataset && x.dataset.lay); if (!b) return;
+    e.stopPropagation();
+    if (b.getAttribute("aria-checked") !== "true") hscSetLayout(b.dataset.scope, b.dataset.lay);
+  });
+}
+// a component re-renders when its page's choice changes
+function hscOnLayout(el, scope, fn) {
+  if (el.__hscLo) window.removeEventListener("hsc-layout", el.__hscLo);
+  el.__hscLo = (e) => { if (e.detail.scope === scope()) fn(); };
+  window.addEventListener("hsc-layout", el.__hscLo);
+}
