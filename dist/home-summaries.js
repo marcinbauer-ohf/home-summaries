@@ -1,5 +1,5 @@
-// Home Summaries 0.7.87 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.87";
+// Home Summaries 0.7.88 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.88";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -4927,7 +4927,9 @@ const KD_CSS = `
   @media (max-width:600px) { .kd-sheet { width:100%; max-height:90%; border-radius:28px 28px 0 0; } .kd-sheet .mi-head { padding-top:22px !important; } .kd-foot { padding-bottom:max(24px, calc(env(safe-area-inset-bottom) + 12px)) !important; } }
   .kd-sheet > .mi-head, .kd-foot { flex:none; }
   .kd-body { flex:1 1 auto; min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; overflow-y:auto; padding:0 20px 20px; scrollbar-width:thin; container-type:inline-size; }
-  .kd-body .dgrid { grid-template-columns: repeat(auto-fill, minmax(89px, 1fr)); grid-auto-flow: row dense; }
+  /* half-column tracks as on the pages: two cards a row on a phone (each exactly half), three in the wider sheet */
+  .kd-body .dgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; }
+  @container (min-width: 520px) { .kd-body .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   .kd-body .dcard2 { --ha-card-background: var(--card); }
   .kd-area { display:flex; margin:16px 0 8px; }
   .kd-area:first-child { margin-top:8px; }
