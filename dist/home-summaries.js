@@ -1,5 +1,5 @@
-// Home Summaries 0.7.90 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.90";
+// Home Summaries 0.7.91 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.91";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -423,11 +423,9 @@ function hscOnLayout(el, scope, fn) {
 
 // How a dashboard page is grouped: rooms by floor on Home; a room's devices by type; a type's devices by room. Or by
 // whether they are on, or not at all. One choice per kind of page, kept per browser, like cards or a list.
-const HSC_GROUPS = {
-  home: [["floor", "Floor", "mdi:home-floor-1"], ["none", "None", "mdi:view-grid-outline"]],
-  area: [["type", "Type", "mdi:shape-outline"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
-  kind: [["area", "Room", "mdi:texture-box"], ["floor", "Floor", "mdi:home-floor-1"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
-};
+// grouped (Home by floor, a room by type, a type by room) or not grouped at all
+const HSC_GROUP_OPTS = [["group", "Group", "mdi:format-list-group"], ["none", "No group", "mdi:view-grid-outline"]];
+const HSC_GROUPS = { home: HSC_GROUP_OPTS, area: HSC_GROUP_OPTS, kind: HSC_GROUP_OPTS };
 function hscGroup(scope) {
   const all = (HSC_GROUPS[scope] || []).map(([k]) => k);
   try { const v = localStorage.getItem("hsc-group:" + scope); if (all.includes(v)) return v; } catch (e) {}
@@ -472,7 +470,7 @@ function hscViewMenu(scope) {
   const g = hscGroup(scope), l = hscLayout(scope);
   const item = (attr, k, label, icon, on) => `<button role="menuitemradio" ${attr}="${k}" data-scope="${scope}" aria-checked="${on}"><ha-icon class="ck" icon="mdi:check"></ha-icon><span>${label}</span><ha-icon icon="${icon}"></ha-icon></button>`;
   return `<div class="hsc-vm"><button class="hsc-gl" data-vm-open aria-haspopup="menu" aria-expanded="false" aria-label="View options" title="View options"><ha-icon icon="mdi:filter-variant"></ha-icon></button>
-    <div class="hsc-vmenu" role="menu" hidden><p>Group by</p>${(HSC_GROUPS[scope] || []).map(([k, n, i]) => item("data-vm-g", k, n, i, g === k)).join("")}
+    <div class="hsc-vmenu" role="menu" hidden>${(HSC_GROUPS[scope] || []).map(([k, n, i]) => item("data-vm-g", k, n, i, g === k)).join("")}
     <hr><p>Show as</p>${item("data-lay", "grid", "Cards", "mdi:view-grid-outline", l === "grid")}${item("data-lay", "list", "List", "mdi:format-list-bulleted", l === "list")}</div></div>`;
 }
 
@@ -893,13 +891,18 @@ function hscSheetDrag(sheet, handles, close, scrollers = []) {
     }
     sheet.dispatchEvent(new Event("hsc-drag-end"));
   };
+  let armed = false;
   const down = (e) => {
     if (!phone() || e.button > 0 || (e.target.closest && e.target.closest("button, input, select, a"))) return;
-    y0 = e.clientY; start();
+    y0 = e.clientY; armed = false;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
   };
-  const move = (e) => { if (y0 === null) return; set(e.clientY - y0); };
-  const up = () => { if (y0 === null) return; y0 = null; finish(); };
+  const move = (e) => {
+    if (y0 === null) return;
+    if (!armed) { if (Math.abs(e.clientY - y0) < 6) return; armed = true; y0 = e.clientY; start(); }  // a tap stays a tap
+    set(e.clientY - y0);
+  };
+  const up = () => { if (y0 === null) return; y0 = null; if (armed) { armed = false; finish(); } };
   for (const hd of handles) {
     if (!hd) continue;
     hd.classList.add("hsc-dragzone");
@@ -910,22 +913,31 @@ function hscSheetDrag(sheet, handles, close, scrollers = []) {
   // move down at the top is taken, before the browser starts its own scroll or bounce (it would not let go of it later).
   for (const sc of scrollers) {
     if (!sc) continue;
-    let sy = null, pulling = false;
+    let sy = null, sx = 0, pulling = false, riding = false;
     sc.addEventListener("touchstart", (e) => {
       const t = e.target;
-      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu, .cx-range")) ? e.touches[0].clientY : null; pulling = false;
+      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu, .cx-range")) ? e.touches[0].clientY : null;
+      sx = e.touches[0].clientX; pulling = riding = false;
     }, { passive: true });
     sc.addEventListener("touchmove", (e) => {
       if (sy === null) return;
-      const y = e.touches[0].clientY;
+      const y = e.touches[0].clientY, x = e.touches[0].clientX;
       if (!pulling) {
-        if (sc.scrollTop > 0 || y - sy <= 0) { if (y - sy < -2) sy = null; return; }  // scrolling the content: leave it
-        pulling = true; sy = y; start();
+        if (riding) {  // scrolling the content back up with this same finger: once it reaches its top, the sheet follows on
+          if (sc.scrollTop <= 0 && y > sy) { pulling = true; sy = y; start(); } else { sy = Math.min(sy, y); return; }
+        } else {
+          const ddy = y - sy, ddx = x - sx;
+          if (Math.hypot(ddx, ddy) < 8) return;  // not yet clear which way
+          // sideways (a swipe between features) or upwards: this gesture is not ours
+          if (ddy <= 0 || Math.abs(ddx) * 1.2 > ddy) { sy = null; return; }
+          if (sc.scrollTop > 0) { riding = true; sy = y; return; }
+          pulling = true; sy = y; start();
+        }
       }
       if (e.cancelable) e.preventDefault();
       set(y - sy);
     }, { passive: false });
-    const end = () => { if (pulling) { pulling = false; finish(); } sy = null; };
+    const end = () => { if (pulling) { pulling = false; finish(); } sy = null; riding = false; };
     sc.addEventListener("touchend", end); sc.addEventListener("touchcancel", end);
   }
 }
@@ -1760,11 +1772,6 @@ class AreaDeviceGrid extends HTMLElement {
     tiles.sort((a, b) => a.name.localeCompare(b.name));
     const by = this._config.area ? hscGroup("area") : "type";
     if (this._config.flat || by === "none") return tiles.length ? [{ g: "", tiles }] : [];
-    if (by === "status") {  // what is on, what is off, what only reads, what is out of reach
-      const ro = (t) => !HSC_CONTROLLABLE.has(domainOf(t.id));
-      return [["On", tiles.filter((t) => !t.off && !ro(t) && t.color)], ["Off", tiles.filter((t) => !t.off && !ro(t) && !t.color)],
-        ["Readings", tiles.filter((t) => !t.off && ro(t))], ["Unavailable", tiles.filter((t) => t.off)]].map(([g, l]) => ({ g, tiles: l, plain: true })).filter((x) => x.tiles.length);
-    }
     const order = [...GROUPS.map(([g]) => g), "Other"];
     return order.map((g) => ({ g, tiles: tiles.filter((t) => t.group === g) })).filter((x) => x.tiles.length);
   }
@@ -5181,12 +5188,6 @@ function openKindDialog(host, kind, areaId, ids) {
 
 // The kind page, opened from a room's heading: that kind of device in every area. It reads the kind (and an area, to stay
 // in one) from the address: <kind page>?kind=Lights&from=<area id>. Put it alone in a subview.
-// on, off, a reading only, or out of reach: for grouping by whether things are on
-function kindBucket(hass, v) {
-  const st = hass.states[v.id]; if (!st || ["unavailable", "unknown"].includes(st.state)) return "Unavailable";
-  if (!HSC_CONTROLLABLE.has(domainOf(v.id))) return "Readings";
-  return activeColor(st) ? "On" : "Off";
-}
 class KindDeviceGrid extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._sig = null; if (this._config.navigation_base) HSC_NAV = this._config.navigation_base; }
   getCardSize() { return 8; }
@@ -5216,7 +5217,7 @@ class KindDeviceGrid extends HTMLElement {
     this._sig = sig;
     // the same devices in the same places: only the cards whose device changed are drawn again
     const mode = hscGroup("kind");
-    const struct = JSON.stringify([mode, kind, from, only, devs.map((v) => [v.key, v.area, v.id, mode === "status" ? kindBucket(hass, v) : 0])]);
+    const struct = JSON.stringify([mode, kind, from, only, devs.map((v) => [v.key, v.area, v.id])]);
     if (struct === this._struct && this._cards) {
       for (const v of devs) {
         const c = this._cards.get(v.key), cs = cardSig(v);
@@ -5260,17 +5261,11 @@ class KindDeviceGrid extends HTMLElement {
     this.shadowRoot.querySelector("h1").textContent = this._config.all ? this._config.title || `All devices (${devs.length})` : kind || "Devices";
     const sub = this.shadowRoot.querySelector(".sub"); if (sub) sub.textContent = hass.areas[only].name;
     this.shadowRoot.querySelector(".back").addEventListener("click", () => (from && base ? hscNavigate(base + from) : history.back()));
-    // the groups: by room (rooms in the home's order), by floor, by whether it is on, or one grid
+    // the groups: by room (rooms in the home's order), or one grid
     const mode = hscGroup("kind"), byName = (x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id));
     let groups;
     if (mode === "none") groups = [{ devs: devs.slice() }];
-    else if (mode === "status") groups = [["On", "mdi:power"], ["Off", "mdi:power-off"], ["Readings", "mdi:gauge"], ["Unavailable", "mdi:alert-circle-outline"]]
-      .map(([t, i]) => ({ title: t, icon: i, devs: devs.filter((v) => kindBucket(hass, v) === t) })).filter((g) => g.devs.length);
-    else if (mode === "floor") {
-      const fl = new Map();
-      for (const aId of hscAreaOrder(hass, by.keys())) { const a = hass.areas[aId], f = a && a.floor_id && hass.floors && hass.floors[a.floor_id] ? a.floor_id : ""; (fl.get(f) || fl.set(f, []).get(f)).push(...by.get(aId)); }
-      groups = [...fl].map(([f, l]) => ({ title: f ? hass.floors[f].name : "No floor", icon: (f && hass.floors[f].icon) || "mdi:home-floor-1", devs: l }));
-    } else groups = hscAreaOrder(hass, by.keys()).map((aId) => { const a = hass.areas[aId];
+    else groups = hscAreaOrder(hass, by.keys()).map((aId) => { const a = hass.areas[aId];
       return { title: a ? a.name : "No area", icon: (a && a.icon) || "mdi:texture-box", go: a && base ? base + aId : null, devs: by.get(aId) }; });
     for (const g of groups) {
       if (g.title) {

@@ -361,13 +361,18 @@ function hscSheetDrag(sheet, handles, close, scrollers = []) {
     }
     sheet.dispatchEvent(new Event("hsc-drag-end"));
   };
+  let armed = false;
   const down = (e) => {
     if (!phone() || e.button > 0 || (e.target.closest && e.target.closest("button, input, select, a"))) return;
-    y0 = e.clientY; start();
+    y0 = e.clientY; armed = false;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
   };
-  const move = (e) => { if (y0 === null) return; set(e.clientY - y0); };
-  const up = () => { if (y0 === null) return; y0 = null; finish(); };
+  const move = (e) => {
+    if (y0 === null) return;
+    if (!armed) { if (Math.abs(e.clientY - y0) < 6) return; armed = true; y0 = e.clientY; start(); }  // a tap stays a tap
+    set(e.clientY - y0);
+  };
+  const up = () => { if (y0 === null) return; y0 = null; if (armed) { armed = false; finish(); } };
   for (const hd of handles) {
     if (!hd) continue;
     hd.classList.add("hsc-dragzone");
@@ -378,22 +383,31 @@ function hscSheetDrag(sheet, handles, close, scrollers = []) {
   // move down at the top is taken, before the browser starts its own scroll or bounce (it would not let go of it later).
   for (const sc of scrollers) {
     if (!sc) continue;
-    let sy = null, pulling = false;
+    let sy = null, sx = 0, pulling = false, riding = false;
     sc.addEventListener("touchstart", (e) => {
       const t = e.target;
-      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu, .cx-range")) ? e.touches[0].clientY : null; pulling = false;
+      sy = phone() && e.touches.length === 1 && !(t.closest && t.closest("input, select, textarea, .mi-graph, .mi-pop, .es-menu, .cx-range")) ? e.touches[0].clientY : null;
+      sx = e.touches[0].clientX; pulling = riding = false;
     }, { passive: true });
     sc.addEventListener("touchmove", (e) => {
       if (sy === null) return;
-      const y = e.touches[0].clientY;
+      const y = e.touches[0].clientY, x = e.touches[0].clientX;
       if (!pulling) {
-        if (sc.scrollTop > 0 || y - sy <= 0) { if (y - sy < -2) sy = null; return; }  // scrolling the content: leave it
-        pulling = true; sy = y; start();
+        if (riding) {  // scrolling the content back up with this same finger: once it reaches its top, the sheet follows on
+          if (sc.scrollTop <= 0 && y > sy) { pulling = true; sy = y; start(); } else { sy = Math.min(sy, y); return; }
+        } else {
+          const ddy = y - sy, ddx = x - sx;
+          if (Math.hypot(ddx, ddy) < 8) return;  // not yet clear which way
+          // sideways (a swipe between features) or upwards: this gesture is not ours
+          if (ddy <= 0 || Math.abs(ddx) * 1.2 > ddy) { sy = null; return; }
+          if (sc.scrollTop > 0) { riding = true; sy = y; return; }
+          pulling = true; sy = y; start();
+        }
       }
       if (e.cancelable) e.preventDefault();
       set(y - sy);
     }, { passive: false });
-    const end = () => { if (pulling) { pulling = false; finish(); } sy = null; };
+    const end = () => { if (pulling) { pulling = false; finish(); } sy = null; riding = false; };
     sc.addEventListener("touchend", end); sc.addEventListener("touchcancel", end);
   }
 }

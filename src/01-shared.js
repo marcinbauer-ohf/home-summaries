@@ -211,11 +211,9 @@ function hscOnLayout(el, scope, fn) {
 
 // How a dashboard page is grouped: rooms by floor on Home; a room's devices by type; a type's devices by room. Or by
 // whether they are on, or not at all. One choice per kind of page, kept per browser, like cards or a list.
-const HSC_GROUPS = {
-  home: [["floor", "Floor", "mdi:home-floor-1"], ["none", "None", "mdi:view-grid-outline"]],
-  area: [["type", "Type", "mdi:shape-outline"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
-  kind: [["area", "Room", "mdi:texture-box"], ["floor", "Floor", "mdi:home-floor-1"], ["status", "On or off", "mdi:toggle-switch-outline"], ["none", "None", "mdi:view-grid-outline"]],
-};
+// grouped (Home by floor, a room by type, a type by room) or not grouped at all
+const HSC_GROUP_OPTS = [["group", "Group", "mdi:format-list-group"], ["none", "No group", "mdi:view-grid-outline"]];
+const HSC_GROUPS = { home: HSC_GROUP_OPTS, area: HSC_GROUP_OPTS, kind: HSC_GROUP_OPTS };
 function hscGroup(scope) {
   const all = (HSC_GROUPS[scope] || []).map(([k]) => k);
   try { const v = localStorage.getItem("hsc-group:" + scope); if (all.includes(v)) return v; } catch (e) {}
@@ -260,6 +258,6 @@ function hscViewMenu(scope) {
   const g = hscGroup(scope), l = hscLayout(scope);
   const item = (attr, k, label, icon, on) => `<button role="menuitemradio" ${attr}="${k}" data-scope="${scope}" aria-checked="${on}"><ha-icon class="ck" icon="mdi:check"></ha-icon><span>${label}</span><ha-icon icon="${icon}"></ha-icon></button>`;
   return `<div class="hsc-vm"><button class="hsc-gl" data-vm-open aria-haspopup="menu" aria-expanded="false" aria-label="View options" title="View options"><ha-icon icon="mdi:filter-variant"></ha-icon></button>
-    <div class="hsc-vmenu" role="menu" hidden><p>Group by</p>${(HSC_GROUPS[scope] || []).map(([k, n, i]) => item("data-vm-g", k, n, i, g === k)).join("")}
+    <div class="hsc-vmenu" role="menu" hidden>${(HSC_GROUPS[scope] || []).map(([k, n, i]) => item("data-vm-g", k, n, i, g === k)).join("")}
     <hr><p>Show as</p>${item("data-lay", "grid", "Cards", "mdi:view-grid-outline", l === "grid")}${item("data-lay", "list", "List", "mdi:format-list-bulleted", l === "list")}</div></div>`;
 }

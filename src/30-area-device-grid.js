@@ -57,11 +57,6 @@ class AreaDeviceGrid extends HTMLElement {
     tiles.sort((a, b) => a.name.localeCompare(b.name));
     const by = this._config.area ? hscGroup("area") : "type";
     if (this._config.flat || by === "none") return tiles.length ? [{ g: "", tiles }] : [];
-    if (by === "status") {  // what is on, what is off, what only reads, what is out of reach
-      const ro = (t) => !HSC_CONTROLLABLE.has(domainOf(t.id));
-      return [["On", tiles.filter((t) => !t.off && !ro(t) && t.color)], ["Off", tiles.filter((t) => !t.off && !ro(t) && !t.color)],
-        ["Readings", tiles.filter((t) => !t.off && ro(t))], ["Unavailable", tiles.filter((t) => t.off)]].map(([g, l]) => ({ g, tiles: l, plain: true })).filter((x) => x.tiles.length);
-    }
     const order = [...GROUPS.map(([g]) => g), "Other"];
     return order.map((g) => ({ g, tiles: tiles.filter((t) => t.group === g) })).filter((x) => x.tiles.length);
   }

@@ -229,12 +229,6 @@ function openKindDialog(host, kind, areaId, ids) {
 
 // The kind page, opened from a room's heading: that kind of device in every area. It reads the kind (and an area, to stay
 // in one) from the address: <kind page>?kind=Lights&from=<area id>. Put it alone in a subview.
-// on, off, a reading only, or out of reach: for grouping by whether things are on
-function kindBucket(hass, v) {
-  const st = hass.states[v.id]; if (!st || ["unavailable", "unknown"].includes(st.state)) return "Unavailable";
-  if (!HSC_CONTROLLABLE.has(domainOf(v.id))) return "Readings";
-  return activeColor(st) ? "On" : "Off";
-}
 class KindDeviceGrid extends HTMLElement {
   setConfig(config) { this._config = config || {}; this._sig = null; if (this._config.navigation_base) HSC_NAV = this._config.navigation_base; }
   getCardSize() { return 8; }
@@ -264,7 +258,7 @@ class KindDeviceGrid extends HTMLElement {
     this._sig = sig;
     // the same devices in the same places: only the cards whose device changed are drawn again
     const mode = hscGroup("kind");
-    const struct = JSON.stringify([mode, kind, from, only, devs.map((v) => [v.key, v.area, v.id, mode === "status" ? kindBucket(hass, v) : 0])]);
+    const struct = JSON.stringify([mode, kind, from, only, devs.map((v) => [v.key, v.area, v.id])]);
     if (struct === this._struct && this._cards) {
       for (const v of devs) {
         const c = this._cards.get(v.key), cs = cardSig(v);
@@ -308,17 +302,11 @@ class KindDeviceGrid extends HTMLElement {
     this.shadowRoot.querySelector("h1").textContent = this._config.all ? this._config.title || `All devices (${devs.length})` : kind || "Devices";
     const sub = this.shadowRoot.querySelector(".sub"); if (sub) sub.textContent = hass.areas[only].name;
     this.shadowRoot.querySelector(".back").addEventListener("click", () => (from && base ? hscNavigate(base + from) : history.back()));
-    // the groups: by room (rooms in the home's order), by floor, by whether it is on, or one grid
+    // the groups: by room (rooms in the home's order), or one grid
     const mode = hscGroup("kind"), byName = (x, y) => devName(hass, x.key, x.id).localeCompare(devName(hass, y.key, y.id));
     let groups;
     if (mode === "none") groups = [{ devs: devs.slice() }];
-    else if (mode === "status") groups = [["On", "mdi:power"], ["Off", "mdi:power-off"], ["Readings", "mdi:gauge"], ["Unavailable", "mdi:alert-circle-outline"]]
-      .map(([t, i]) => ({ title: t, icon: i, devs: devs.filter((v) => kindBucket(hass, v) === t) })).filter((g) => g.devs.length);
-    else if (mode === "floor") {
-      const fl = new Map();
-      for (const aId of hscAreaOrder(hass, by.keys())) { const a = hass.areas[aId], f = a && a.floor_id && hass.floors && hass.floors[a.floor_id] ? a.floor_id : ""; (fl.get(f) || fl.set(f, []).get(f)).push(...by.get(aId)); }
-      groups = [...fl].map(([f, l]) => ({ title: f ? hass.floors[f].name : "No floor", icon: (f && hass.floors[f].icon) || "mdi:home-floor-1", devs: l }));
-    } else groups = hscAreaOrder(hass, by.keys()).map((aId) => { const a = hass.areas[aId];
+    else groups = hscAreaOrder(hass, by.keys()).map((aId) => { const a = hass.areas[aId];
       return { title: a ? a.name : "No area", icon: (a && a.icon) || "mdi:texture-box", go: a && base ? base + aId : null, devs: by.get(aId) }; });
     for (const g of groups) {
       if (g.title) {
