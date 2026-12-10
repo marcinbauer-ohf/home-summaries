@@ -153,7 +153,7 @@ class AreaSummaryCard extends HTMLElement {
         const b = e.target.closest(".sum"); if (!b) return;
         e.stopPropagation();
         const s = this._sums.find((x) => x.k === b.dataset.k); if (!s) return;
-        openKindDialog(this, s.k, this._config.area, s.ids);
+        openKindDialog(this, s.k, this._config.area, s.ids, b);
       });
       const tr = wl.querySelector(".track");
       tr.addEventListener("scroll", () => wl.classList.toggle("end", tr.scrollLeft + tr.clientWidth >= tr.scrollWidth - 2), { passive: true });

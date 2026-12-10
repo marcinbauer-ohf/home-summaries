@@ -161,7 +161,7 @@ class HomeSummaryCard extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => {
       const i = m.items[+b.dataset.i];
-      openKindDialog(this, i.k, this._config.area || null, i.ids);
+      openKindDialog(this, i.k, this._config.area || null, i.ids, b);
     }));
   }
   // Edit home: the home itself (rooms, name and place, people, zones, devices) and this dashboard; on a room's page, the room

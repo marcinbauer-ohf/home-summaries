@@ -139,7 +139,7 @@ const KD_CSS = `
   .kd-empty { padding:24px 4px; color: var(--sub); }
 `;
 
-function openKindDialog(host, kind, areaId, ids) {
+function openKindDialog(host, kind, areaId, ids, origin) {
   kind = KIND_OF[kind] || kind;
   const K = KINDS[kind] || { title: kind };
   const prev = document.querySelector("hsc-kind-root"); if (prev) prev.remove();
@@ -214,7 +214,7 @@ function openKindDialog(host, kind, areaId, ids) {
     if (closing) return;
     closing = true;
     clearInterval(timer);
-    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("keydown", onKey); window.removeEventListener("resize", place);
     if (now === true) return root.remove();
     hscSheetOut($(".mi"), sheet, now, () => root.remove(), ms);
   }
@@ -224,6 +224,22 @@ function openKindDialog(host, kind, areaId, ids) {
   $(".mi").addEventListener("click", (e) => { if (e.target === e.currentTarget) close(); });
   document.body.appendChild(root);
   render();
+  // On a wide screen the sheet opens over the summary that opened it, centred on it as far as the window allows, rising
+  // into place from a little lower (or dropping from above, for a summary above its middle), as the device dialog does
+  let placed = false, at = origin && origin.getBoundingClientRect();  // where it was tapped (the summary may redraw meanwhile)
+  function place() {
+    if (!at || matchMedia("(max-width:600px)").matches) { if (placed) { Object.assign(sheet.style, { position: "", left: "", top: "", margin: "" }); placed = false; } return; }
+    if (origin && origin.isConnected) at = origin.getBoundingClientRect();
+    const c = at, W = sheet.offsetWidth, H = sheet.offsetHeight, m = 16;
+    const left = Math.max(m, Math.min(innerWidth - W - m, c.left + c.width / 2 - W / 2)), top = Math.max(m, Math.min(innerHeight - H - m, c.top + c.height / 2 - H / 2));
+    Object.assign(sheet.style, { position: "fixed", left: left + "px", top: top + "px", margin: "0" });
+    if (!placed) sheet.style.setProperty("--lift", (c.top + c.height / 2 < top + H / 2 - 24 ? -28 : 28) + "px");
+    placed = true;
+  }
+  place();
+  // it grows as its content arrives: keep it inside the window
+  new ResizeObserver(() => { if (!closing) place(); }).observe(sheet);
+  window.addEventListener("resize", place);
   sheet.focus();
 }
 
