@@ -4,7 +4,7 @@
 // where it is going (trend), how full (level, gauge), how good (comfort glow, air halo), how fast (flow), how bright
 // (light), what just happened (pulse). One per card, and none when the value is unremarkable: a comfortable room,
 // good air and zero watts draw nothing (a plain number with history still gets its trend).
-const HSC_FX = true;  // off: every reading is plain again
+const HSC_FX = false;  // off (10 Dec 2026: too much on a dashboard). The code stays; true brings every effect back. Branch reading-backgrounds has it on.
 const FX_TREND = new Map();  // entity id → { at, pts: [[ms, value]] | null }, so a card drawn again does not fetch again
 const FX_TREND_TTL = 10 * 60 * 1000;
 let FX_N = 0;  // unique ids for SVG gradients, one per drawn trend
