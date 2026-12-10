@@ -9,7 +9,8 @@ class AreaDeviceGrid extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     // the area's automations, at the foot: an element of its own that keeps its state across redraws of the devices
-    if (this._config.area && this._config.automations !== false) {
+    // moved to the device dialog's Automations tab; a room page can still show its own with automations: true
+    if (this._config.area && this._config.automations === true) {
       if (!this._autos) this._autos = document.createElement("hsc-area-automations");
       this._autos.area = this._config.area; this._autos.hass = hass;
     }

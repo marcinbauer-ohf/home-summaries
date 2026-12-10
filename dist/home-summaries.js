@@ -1,5 +1,5 @@
-// Home Summaries 0.7.96 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.96";
+// Home Summaries 0.7.97 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.97";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -1739,7 +1739,8 @@ class AreaDeviceGrid extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     // the area's automations, at the foot: an element of its own that keeps its state across redraws of the devices
-    if (this._config.area && this._config.automations !== false) {
+    // moved to the device dialog's Automations tab; a room page can still show its own with automations: true
+    if (this._config.area && this._config.automations === true) {
       if (!this._autos) this._autos = document.createElement("hsc-area-automations");
       this._autos.area = this._config.area; this._autos.hass = hass;
     }
@@ -1955,7 +1956,7 @@ if (!customElements.get("discovered-devices-card")) customElements.define("disco
 // name, its description, the devices it uses, and its switch. Tapping one opens it in the automation editor.
 
 const AU_CFG = new Map();   // entity id -> config, or null while loading
-const AU_REL = new Map();   // area id -> { at, ids }
+const AU_REL = new Map();   // "area:<id>" or "device:<id>" -> { at, ids }
 // prototype: four ways to show them, picked from the section's ⋮ (kept per browser)
 const AU_VIEWS = [["card", "Card", "Name, one line, the devices it changes"], ["tiles", "Tiles", "Like the tile card: the icon turns it on or off"], ["list", "List", "One compact list, devices in a line"],
   ["faces", "Device faces", "The devices it uses, drawn, above its name"], ["timeline", "Last run", "In the order they last ran"]];
@@ -2066,6 +2067,11 @@ function auDevices(hass, cfg) {
 const AU_CSS = `
   .au { --au: var(--hsc-automation-color, #6b5bd2); margin-top:12px; padding:6px 12px 12px; border-radius:28px; background: color-mix(in srgb, var(--au) 9%, transparent); }
   .au-hr { position:relative; display:flex; align-items:center; gap:4px; }
+  /* in the device dialog: a plain section of its tab, nothing to fold, and a way to start a new one */
+  .au.embed { margin-top:0; padding:0; background:none; } .au.embed .au-hr { margin-bottom:8px; } .au.embed.plain .au-h { padding:8px 4px; } .au.embed .au-h { cursor:default; } .au.embed .au-h .ch { display:none; }
+  .au-new { all:unset; box-sizing:border-box; cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:4px; height:36px; padding:0 14px 0 10px; border-radius:18px;
+            font-size:14px; font-weight:500; color: var(--primary-text-color); background: rgba(var(--rgb-primary-text-color, 0,0,0), .06); --mdc-icon-size:18px; }
+  .au-new:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .1); } .au-new:focus-visible { outline:2px solid var(--primary-color); }
   .au-m { all:unset; box-sizing:border-box; cursor:pointer; flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; color: var(--secondary-text-color); --mdc-icon-size:20px; }
   .au-m:hover, .au-m[aria-expanded=true] { background: color-mix(in srgb, var(--au) 14%, transparent); color: var(--primary-text-color); }
   .au-pop { position:absolute; right:0; top:42px; z-index:3; display:grid; min-width:270px; padding:6px; border-radius:18px; background: var(--ha-card-background, var(--card-background-color, #fff));
@@ -2431,19 +2437,22 @@ function openAutoDialog(host, id, areaName) {
 }
 
 class HscAreaAutomations extends HTMLElement {
-  set area(a) { if (a !== this._area) { this._area = a; this._sig = null; } }
+  // what it lists the automations of: a room (the room page) or a device (the device dialog's Automations tab)
+  set area(a) { if (a !== this._area) { this._area = a; this._type = "area"; this._rid = a; this._sig = null; } }
+  set device(d) { if (d !== this._rid) { this._type = "device"; this._rid = d; this._area = null; this._sig = null; } }
+  get _key() { return this._type + ":" + this._rid; }
   set hass(h) {
     this._h = h;
-    if (!this._area) return;
-    const rel = AU_REL.get(this._area);
+    if (!this._rid) return;
+    const rel = AU_REL.get(this._key);
     if (!rel || (Date.now() - rel.at > 60000 && !rel.loading)) {
       const next = { at: Date.now(), ids: rel ? rel.ids : null, loading: true };
-      AU_REL.set(this._area, next);
-      h.callWS({ type: "search/related", item_type: "area", item_id: this._area })
+      AU_REL.set(this._key, next);
+      h.callWS({ type: "search/related", item_type: this._type, item_id: this._rid })
         .then((r) => { next.ids = (r && r.automation) || []; }).catch(() => { next.ids = next.ids || []; })
         .finally(() => { next.loading = false; this._sig = null; if (this._h) this.hass = this._h; });
     }
-    const ids = ((AU_REL.get(this._area) || {}).ids || []).filter((id) => h.states[id]);
+    const ids = ((AU_REL.get(this._key) || {}).ids || []).filter((id) => h.states[id]);
     for (const id of ids) if (!AU_CFG.has(id)) {
       AU_CFG.set(id, null);
       h.callWS({ type: "automation/config", entity_id: id }).then((r) => AU_CFG.set(id, (r && r.config) || {})).catch(() => AU_CFG.set(id, {}))
@@ -2451,7 +2460,7 @@ class HscAreaAutomations extends HTMLElement {
     }
     if (AU_VIEW === "card") for (const id of ids) auTraceFetch(h, id, () => { this._sig = null; clearTimeout(this._t); this._t = setTimeout(() => this._h && (this.hass = this._h), 50); });
     const sig = JSON.stringify([ids.map((id) => [id, h.states[id].state, h.states[id].attributes.last_triggered, h.states[id].attributes.current, !!AU_CFG.get(id),
-      ((AU_TRACE.get(id) || {}).last || {}).script_execution]), AU_FOLD, AU_VIEW, !!this._menu, !!(AU_REL.get(this._area) || {}).ids, AU_VIEW === "card" ? Math.floor(Date.now() / 60000) : 0,
+      ((AU_TRACE.get(id) || {}).last || {}).script_execution]), AU_FOLD, AU_VIEW, !!this._menu, !!(AU_REL.get(this._key) || {}).ids, AU_VIEW === "card" ? Math.floor(Date.now() / 60000) : 0,
       AU_VIEW === "card" ? ids.map((id) => (AU_CFG.get(id) ? auChanges(h, AU_CFG.get(id)).list.map((e) => h.states[e] && h.states[e].state).join() : "")) : 0]);
     if (sig === this._sig) return;
     this._sig = sig;
@@ -2460,8 +2469,8 @@ class HscAreaAutomations extends HTMLElement {
   _draw(ids) {
     const h = this._h;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" }).addEventListener("click", (e) => this._click(e));
-    const loaded = !!(AU_REL.get(this._area) || {}).ids;
-    this.style.display = loaded && !ids.length ? "none" : "";
+    const loaded = !!(AU_REL.get(this._key) || {}).ids, embed = this._type === "device";
+    this.style.display = loaded && !ids.length && !embed ? "none" : "";
     const sorted = ids.slice().sort((a, b) => Number(h.states[b].state === "on") - Number(h.states[a].state === "on")
       || (h.states[a].attributes.friendly_name || a).localeCompare(h.states[b].attributes.friendly_name || b));
     const info = (id) => {
@@ -2492,7 +2501,7 @@ class HscAreaAutomations extends HTMLElement {
       return `<div class="tl${x.on ? "" : " off"}" role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(x.name)}"><time>${esc(x.last ? ran(x.last) : "Never")}</time><i></i>
         <div class="tt"><b>${esc(x.name)}${x.on ? "" : offTag}</b>${x.used && x.used.length ? `<small>${esc(usedLine(x.used))}</small>` : x.desc ? `<small>${esc(x.desc)}</small>` : ""}</div></div>`; };
     // card: the automation card (F), problems first, then running, then the rest, turned off last
-    const areaName = (h.areas && h.areas[this._area] && h.areas[this._area].name) || "";
+    const areaName = this._areaName();
     const RANK = { attention: 0, running: 1, normal: 2, off: 3 };
     const stat = new Map(ids.map((id) => [id, auStatus(h, id, AU_CFG.get(id), areaName)]));
     const card = (id) => { const x = stat.get(id), cfg = AU_CFG.get(id), trig = cfg ? auList(cfg.triggers || cfg.trigger).filter((t) => t && t.enabled !== false) : [];
@@ -2501,12 +2510,13 @@ class HscAreaAutomations extends HTMLElement {
         <div class="ak-bot"><div class="ak-t"><b>${esc(x.name)}</b><small>${esc(x.line)}</small></div>${cfg ? auTiles(h, auChanges(h, cfg)) : ""}</div></div>`; };
     const byStatus = ids.slice().sort((a, b) => RANK[stat.get(a).tone] - RANK[stat.get(b).tone] || stat.get(a).name.localeCompare(stat.get(b).name));
     const view = AU_VIEW, order = view === "card" ? byStatus : view === "timeline" ? ids.slice().sort((a, b) => String(h.states[b].attributes.last_triggered || "").localeCompare(String(h.states[a].attributes.last_triggered || ""))) : sorted;
-    const body = !loaded ? `<div class="au-x">Looking for automations…</div>` : view === "list" ? `<div class="al">${order.map(row).join("")}</div>`
+    const body = !loaded ? `<div class="au-x">Looking for automations…</div>` : !ids.length ? `<div class="au-x">No automation uses this device yet.</div>` : view === "list" ? `<div class="al">${order.map(row).join("")}</div>`
       : view === "timeline" ? `<div class="atl">${order.map(step).join("")}</div>` : `<div class="au-g ${view}">${order.map(view === "card" ? card : view === "faces" ? face : tile).join("")}</div>`;
     const active = ids.filter((id) => h.states[id].state === "on").length, attn = ids.filter((id) => stat.get(id).tone === "attention").length;
-    this.shadowRoot.innerHTML = `<style>${AU_CSS}${AU_CARD_CSS}</style><section class="au${AU_FOLD ? " folded" : ""}${view === "card" ? " plain" : ""}">
+    this.shadowRoot.innerHTML = `<style>${AU_CSS}${AU_CARD_CSS}</style><section class="au${AU_FOLD && !embed ? " folded" : ""}${view === "card" ? " plain" : ""}${embed ? " embed" : ""}">
       <div class="au-hr"><button class="au-h" data-fold aria-expanded="${!AU_FOLD}"><span class="ic"><ha-icon icon="mdi:robot-outline"></ha-icon></span>Automations
         <span class="c">${!loaded ? "" : view === "card" ? (attn ? `${attn} need${attn > 1 ? "" : "s"} attention` : String(ids.length)) : `${ids.length}${active < ids.length ? ` · ${active} on` : ""}`}</span><ha-icon class="ch" icon="mdi:chevron-down"></ha-icon></button>
+        ${embed && h.user && h.user.is_admin ? `<button class="au-new" data-new title="Start an automation with this device: pick what it should react to or do"><ha-icon icon="mdi:plus"></ha-icon>New</button>` : ""}
         <button class="au-m" data-menu aria-haspopup="menu" aria-expanded="${!!this._menu}" aria-label="View options" title="View options"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
         ${this._menu ? `<div class="au-pop" role="menu"><small>Show as · prototype</small>${AU_VIEWS.map(([k, l, d]) => `<button role="menuitemradio" aria-checked="${k === view}" data-view="${k}"><span class="ck">${k === view ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</span><span><b>${l}</b><small>${d}</small></span></button>`).join("")}</div>` : ""}</div>
       <div class="au-b"><div class="au-w">${body}</div></div></section>`;
@@ -2519,14 +2529,22 @@ class HscAreaAutomations extends HTMLElement {
     const vb = t.closest("[data-view]");
     if (vb) { AU_VIEW = vb.dataset.view; try { localStorage.setItem("hsc-autos-view2", AU_VIEW); } catch (_) {} this._menu = false; this._sig = null; this.hass = h; return; }
     if (this._menu) { this._menu = false; this._sig = null; this.hass = h; }
-    if (t.closest("[data-fold]")) { AU_FOLD = !AU_FOLD; try { localStorage.setItem("hsc-autos-folded", AU_FOLD ? "1" : "0"); } catch (_) {} this._sig = null; this.hass = h; return; }
+    if (t.closest("[data-new]")) {  // the device's own page: Home Assistant's way to start an automation from a device's triggers and actions
+      history.pushState(null, "", `/config/devices/device/${this._rid}`); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      this.dispatchEvent(new CustomEvent("hsc-leave", { bubbles: true, composed: true })); return;
+    }
+    if (t.closest("[data-fold]")) { if (this._type === "device") return; AU_FOLD = !AU_FOLD; try { localStorage.setItem("hsc-autos-folded", AU_FOLD ? "1" : "0"); } catch (_) {} this._sig = null; this.hass = h; return; }
     const sw = t.closest("[data-sw]");
     if (sw) { e.stopPropagation(); return h.callService("automation", "toggle", { entity_id: sw.dataset.sw }); }
     const c = t.closest("[data-id]"); if (!c) return;
-    if (AU_VIEW === "card") return openAutoDialog(this, c.dataset.id, (h.areas && h.areas[this._area] && h.areas[this._area].name) || "");
+    if (AU_VIEW === "card") return openAutoDialog(this, c.dataset.id, this._areaName());
     const st = h.states[c.dataset.id], aid = st && st.attributes.id;
     if (aid && h.user && h.user.is_admin) { history.pushState(null, "", `/config/automation/edit/${aid}`); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
     else this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: c.dataset.id }, bubbles: true, composed: true }));
+  }
+  _areaName() {
+    const h = this._h, d = this._type === "device" && h.devices && h.devices[this._rid], a = this._type === "area" ? this._area : d && d.area_id;
+    return (a && h.areas && h.areas[a] && h.areas[a].name) || "";
   }
   connectedCallback() {
     if (this._kd) return;
@@ -3954,6 +3972,7 @@ const MI_CSS = `
   .ds-danger:focus-visible { outline:2px solid var(--error-color, #db4437); outline-offset:2px; }
   /* the views of the picked entity: control or reading, history, settings */
   .mi-tabs { display:flex; gap:4px; padding:8px 12px 12px; }
+  .mi-au { display:block; align-self:stretch; width:100%; box-sizing:border-box; padding:4px 0 16px; }
   .mi-tabs button { flex:1; display:flex !important; flex-direction:column; align-items:center; gap:2px; padding:6px 0; border-radius:14px; font-size:12px; font-weight:600;
                     color: var(--sub); --mdc-icon-size:22px; }
   .mi-tabs button[aria-selected=true] { background: color-mix(in srgb, var(--txt) 8%, transparent); color: var(--txt); }
@@ -4475,6 +4494,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
+    { const au = $(".mi-body hsc-area-automations"); if (au) au.hass = h; }  // the Automations tab keeps itself up to date
     const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", hscSize(h, key), confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickOpen, browse, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
@@ -4492,7 +4512,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
     // body
     const body = $(".mi-body"), top = body.scrollTop;
-    let html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    let html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st)
+      : tab === "autos" ? `<hsc-area-automations class="mi-au"></hsc-area-automations>` : control(sel, st);
     // an update for the device: said once at the top of the control view, with the button to install it
     const ups = tab === "control" ? hscUpdates(h, key) : [];
     if (ups.length) { const u = ups[0], ua = u.attributes, busy = !!ua.in_progress, admin = !!(h.user && h.user.is_admin);
@@ -4513,6 +4534,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
+    { const au = body.querySelector("hsc-area-automations"); if (au) { au.device = key; au.hass = h; } }
     const view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center", fold = body.querySelector(".mi-fold");
     const soloEl = body.querySelector(":scope > .mi-solo");
     body.dataset.view = fold || soloEl ? "" : view; body.toggleAttribute("data-fold", !!fold);
@@ -4545,7 +4567,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi-chips").hidden = true;  // the features are below the fold, not in a bar
     // views
     const kind = miKind(st), read = !MI_CONTROLS.has(kind);
-    const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"], ["settings", "Settings", "cog-outline"]];
+    const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"],
+      ...(h.devices && h.devices[key] ? [["autos", "Automations", "robot-outline"]] : []), ["settings", "Settings", "cog-outline"]];
     $(".mi-tabs").hidden = inBrowse;
     { const tb = document.createElement("div"); tb.innerHTML = TABS.map(([t, l, n]) => `<button role="tab" aria-selected="${t === tab}" data-tab="${t}">${miIcon(n)}${l}</button>`).join(""); hscMorph($(".mi-tabs"), tb); }
     { const fd = body.querySelector(".mi-fold"); if (fd) fd.style.minHeight = foldH(body); }  // again, now that the bar under the body is gone
@@ -4719,6 +4742,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     hscSheetOut($(".mi"), sheet, now, done, ms);
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now, ms) => close(now, ms), [sh.querySelector(".mi-body")]);
+  sh.addEventListener("hsc-leave", () => close(true));  // went to a Home Assistant page: the dialog goes
   sheet.addEventListener("hsc-drag-end", () => { if (heldRender) { heldRender = false; render(); } });
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
   // swipe the control sideways: the next feature (left) or the one before (right), the main one first.

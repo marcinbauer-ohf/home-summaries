@@ -460,6 +460,7 @@ const MI_CSS = `
   .ds-danger:focus-visible { outline:2px solid var(--error-color, #db4437); outline-offset:2px; }
   /* the views of the picked entity: control or reading, history, settings */
   .mi-tabs { display:flex; gap:4px; padding:8px 12px 12px; }
+  .mi-au { display:block; align-self:stretch; width:100%; box-sizing:border-box; padding:4px 0 16px; }
   .mi-tabs button { flex:1; display:flex !important; flex-direction:column; align-items:center; gap:2px; padding:6px 0; border-radius:14px; font-size:12px; font-weight:600;
                     color: var(--sub); --mdc-icon-size:22px; }
   .mi-tabs button[aria-selected=true] { background: color-mix(in srgb, var(--txt) 8%, transparent); color: var(--txt); }
@@ -981,6 +982,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const st = h.states[sel];
     if (!st || !p) return close();
     const dv = h.devices && h.devices[key];
+    { const au = $(".mi-body hsc-area-automations"); if (au) au.hass = h; }  // the Automations tab keeps itself up to date
     const sig = JSON.stringify([sel, tab, sub, HSC_PREFS.size[key] || "", hscSize(h, key), confirmDel, delErr, !!(dinfo.removable && dinfo.removable.length), hscUpdates(h, key).map((u) => [u.attributes.latest_version, !!u.attributes.in_progress]), editName, labOpen, pickOpen, browse, regVer, primaryId, esInfo, esMenu, esArm, span, !!hist.get(hk(sel, tab === "history" ? span : 864e5)), tab === "settings" && dv ? [dv.name_by_user, dv.area_id, dv.labels, dinfo.loaded && !!dinfo.labels, confirmOff,
       devEntities(h, key).map((e) => h.states[e] && h.states[e].state)] : 0, ...list.map((id) => { const s = h.states[id]; return [s.state, s.last_changed, s.attributes.brightness, s.attributes.percentage,
       s.attributes.current_position, s.attributes.temperature, s.attributes.hvac_action, s.attributes.media_title, s.attributes.volume_level]; })]);
@@ -998,7 +1000,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi").style.setProperty("--state", activeColor(st) || activeColor(p) || MI_GREY);
     // body
     const body = $(".mi-body"), top = body.scrollTop;
-    let html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st) : control(sel, st);
+    let html = inBrowse ? featureList(list, dname) : tab === "history" ? historyView(sel, st) : tab === "settings" ? settings(sel, st)
+      : tab === "autos" ? `<hsc-area-automations class="mi-au"></hsc-area-automations>` : control(sel, st);
     // an update for the device: said once at the top of the control view, with the button to install it
     const ups = tab === "control" ? hscUpdates(h, key) : [];
     if (ups.length) { const u = ups[0], ua = u.attributes, busy = !!ua.in_progress, admin = !!(h.user && h.user.is_admin);
@@ -1019,6 +1022,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     const all = feats ? `<div class="mi-fold">${html}</div>${feats}` : solo ? `<div class="mi-solo">${html}</div>${solo}` : html;
     if (swap === true) body.innerHTML = all;
     else { const tpl = document.createElement("div"); tpl.innerHTML = all; hscMorph(body, tpl); }  // a value changed: patch, don't rebuild
+    { const au = body.querySelector("hsc-area-automations"); if (au) { au.device = key; au.hass = h; } }
     const view = inBrowse || tab !== "control" ? "" : body.querySelector(".mi-graph, .mi-wait.fill") ? "graph" : "center", fold = body.querySelector(".mi-fold");
     const soloEl = body.querySelector(":scope > .mi-solo");
     body.dataset.view = fold || soloEl ? "" : view; body.toggleAttribute("data-fold", !!fold);
@@ -1051,7 +1055,8 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     $(".mi-chips").hidden = true;  // the features are below the fold, not in a bar
     // views
     const kind = miKind(st), read = !MI_CONTROLS.has(kind);
-    const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"], ["settings", "Settings", "cog-outline"]];
+    const TABS = [["control", read ? (kind === "camera" ? "Live" : "Reading") : "Control", read ? "eye-outline" : "tune-variant"], ["history", "History", "chart-line"],
+      ...(h.devices && h.devices[key] ? [["autos", "Automations", "robot-outline"]] : []), ["settings", "Settings", "cog-outline"]];
     $(".mi-tabs").hidden = inBrowse;
     { const tb = document.createElement("div"); tb.innerHTML = TABS.map(([t, l, n]) => `<button role="tab" aria-selected="${t === tab}" data-tab="${t}">${miIcon(n)}${l}</button>`).join(""); hscMorph($(".mi-tabs"), tb); }
     { const fd = body.querySelector(".mi-fold"); if (fd) fd.style.minHeight = foldH(body); }  // again, now that the bar under the body is gone
@@ -1225,6 +1230,7 @@ function openDeviceDialog(host, key, primaryId, pickId, origin) {
     hscSheetOut($(".mi"), sheet, now, done, ms);
   }
   hscSheetDrag(sheet, [sh.querySelector(".hsc-grab"), sh.querySelector(".mi-head")], (now, ms) => close(now, ms), [sh.querySelector(".mi-body")]);
+  sh.addEventListener("hsc-leave", () => close(true));  // went to a Home Assistant page: the dialog goes
   sheet.addEventListener("hsc-drag-end", () => { if (heldRender) { heldRender = false; render(); } });
   sh.querySelector(".mi-body").addEventListener("scroll", peek, { passive: true });
   // swipe the control sideways: the next feature (left) or the one before (right), the main one first.
