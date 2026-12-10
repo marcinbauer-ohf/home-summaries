@@ -197,7 +197,7 @@ function hscLayoutWire(root) {
       return;
     }
     const tg = path.find((x) => x.dataset && x.dataset.vmToggle !== undefined);
-    if (tg) { e.stopPropagation(); hscSetGroup(tg.dataset.scope, tg.getAttribute("aria-pressed") === "true" ? "none" : "group"); return; }
+    if (tg) { e.stopPropagation(); const sc = tg.dataset.scope; hscSetGroup(sc, hscGroup(sc) === "none" ? "group" : "none"); return; }
     if (path.find((x) => x.dataset && x.dataset.vmClose !== undefined)) { e.stopPropagation(); closeAll(); return; }
     if (path.find((x) => x.getAttribute && x.getAttribute("aria-disabled") === "true" && x.closest && x.closest(".hsc-vmenu"))) { e.stopPropagation(); return; }
     const g = path.find((x) => x.dataset && x.dataset.vmG);
@@ -216,7 +216,7 @@ function hscOnLayout(el, scope, fn) {
 
 // How a dashboard page is grouped: rooms by floor on Home; a room's devices by type; a type's devices by room. Or by
 // whether they are on, or not at all. One choice per kind of page, kept per browser, like cards or a list.
-// grouped (Home by floor, a room by type, a type by room) or not grouped at all
+// a room by type and a type by room, or not grouped; on Home "none" means devices instead of the room cards
 const HSC_GROUP_OPTS = [["group", "Group", "mdi:format-list-group"], ["none", "No group", "mdi:view-grid-outline"]];
 const HSC_GROUPS = { home: HSC_GROUP_OPTS, area: HSC_GROUP_OPTS, kind: HSC_GROUP_OPTS };
 function hscGroup(scope) {
@@ -261,5 +261,7 @@ const HSC_GLASS_CSS = `
 // the group button: one tap groups the page (Home by floor, a room by type, a type by room), the next shows it all in one grid
 function hscViewMenu(scope) {
   const on = hscGroup(scope) !== "none";
+  // Home: rooms (the room cards) or devices (every room's devices, under the floors)
+  if (scope === "home") return `<button class="hsc-gl" data-vm-toggle data-scope="home" aria-pressed="${!on}" aria-label="Show devices" title="${on ? "Rooms: show every room's devices" : "Devices: show the rooms"}"><ha-icon icon="${on ? "mdi:texture-box" : "mdi:devices"}"></ha-icon></button>`;
   return `<button class="hsc-gl" data-vm-toggle data-scope="${scope}" aria-pressed="${on}" aria-label="Group" title="${on ? "Grouped: show everything together" : "Not grouped: group"}"><ha-icon icon="${on ? "mdi:format-list-group" : "mdi:view-grid-outline"}"></ha-icon></button>`;
 }

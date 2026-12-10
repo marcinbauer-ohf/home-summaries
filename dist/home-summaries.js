@@ -1,5 +1,5 @@
-// Home Summaries 0.7.94 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
-const HSC_VERSION = "0.7.94";
+// Home Summaries 0.7.95 (github.com/marcinbauer-ohf/home-summaries). Built file: edit src/, not this.
+const HSC_VERSION = "0.7.95";
 // ---- src/00-ha-icons-art.js
 // Device artwork from ha-icons (github.com/marcinbauer-ohf/ha-icons, devices.js @ 94af117): one two-tints drawing per device on a 48 grid.
 // Loaded next to the summary cards; they read window.HAI_ART to draw a device instead of its main entity's icon.
@@ -409,7 +409,7 @@ function hscLayoutWire(root) {
       return;
     }
     const tg = path.find((x) => x.dataset && x.dataset.vmToggle !== undefined);
-    if (tg) { e.stopPropagation(); hscSetGroup(tg.dataset.scope, tg.getAttribute("aria-pressed") === "true" ? "none" : "group"); return; }
+    if (tg) { e.stopPropagation(); const sc = tg.dataset.scope; hscSetGroup(sc, hscGroup(sc) === "none" ? "group" : "none"); return; }
     if (path.find((x) => x.dataset && x.dataset.vmClose !== undefined)) { e.stopPropagation(); closeAll(); return; }
     if (path.find((x) => x.getAttribute && x.getAttribute("aria-disabled") === "true" && x.closest && x.closest(".hsc-vmenu"))) { e.stopPropagation(); return; }
     const g = path.find((x) => x.dataset && x.dataset.vmG);
@@ -428,7 +428,7 @@ function hscOnLayout(el, scope, fn) {
 
 // How a dashboard page is grouped: rooms by floor on Home; a room's devices by type; a type's devices by room. Or by
 // whether they are on, or not at all. One choice per kind of page, kept per browser, like cards or a list.
-// grouped (Home by floor, a room by type, a type by room) or not grouped at all
+// a room by type and a type by room, or not grouped; on Home "none" means devices instead of the room cards
 const HSC_GROUP_OPTS = [["group", "Group", "mdi:format-list-group"], ["none", "No group", "mdi:view-grid-outline"]];
 const HSC_GROUPS = { home: HSC_GROUP_OPTS, area: HSC_GROUP_OPTS, kind: HSC_GROUP_OPTS };
 function hscGroup(scope) {
@@ -473,6 +473,8 @@ const HSC_GLASS_CSS = `
 // the group button: one tap groups the page (Home by floor, a room by type, a type by room), the next shows it all in one grid
 function hscViewMenu(scope) {
   const on = hscGroup(scope) !== "none";
+  // Home: rooms (the room cards) or devices (every room's devices, under the floors)
+  if (scope === "home") return `<button class="hsc-gl" data-vm-toggle data-scope="home" aria-pressed="${!on}" aria-label="Show devices" title="${on ? "Rooms: show every room's devices" : "Devices: show the rooms"}"><ha-icon icon="${on ? "mdi:texture-box" : "mdi:devices"}"></ha-icon></button>`;
   return `<button class="hsc-gl" data-vm-toggle data-scope="${scope}" aria-pressed="${on}" aria-label="Group" title="${on ? "Grouped: show everything together" : "Not grouped: group"}"><ha-icon icon="${on ? "mdi:format-list-group" : "mdi:view-grid-outline"}"></ha-icon></button>`;
 }
 
@@ -1564,19 +1566,6 @@ class AreaSummaryCard extends HTMLElement {
 
 // ---- src/21-area-summary-grid.js
 const AREA_GRIDS = new Set();
-// every room grid on the page, in the order they first drew: grouped by nothing, the first shows all their rooms
-const HSC_ROOM_GRIDS = new Set();
-// the dashboard section a card sits in (across shadow roots), and its heading cards
-function hscSectionOf(el) {
-  let n = el;
-  for (let i = 0; i < 30 && n; i++) { n = n.parentNode || n.host; if (n && /^hui-(grid-)?section$/.test(n.localName || "")) return n; }
-  return null;
-}
-function hscSectionHeadings(sec) {
-  const out = [], walk = (r) => { for (const x of r.querySelectorAll("*")) { if (x.localName === "hui-heading-card") out.push(x); if (x.shadowRoot && x.localName !== "area-summary-grid") walk(x.shadowRoot); } };
-  if (sec) { walk(sec); if (sec.shadowRoot) walk(sec.shadowRoot); }
-  return out;
-}
 // A grid of area cards: 2 across on a phone, up to 4 on a wide screen
 class AreaSummaryGrid extends HTMLElement {
   setConfig(config) {
@@ -1586,26 +1575,12 @@ class AreaSummaryGrid extends HTMLElement {
   }
   getCardSize() { return 6; }
   getGridOptions() { return { columns: "full", rows: "auto" }; }
-  // the rooms this grid shows: its own, or (grouped by nothing) every grid's rooms in the first grid and none in the rest
-  _areas() {
-    if (hscGroup("home") !== "none") return this._config.areas;
-    const all = [...HSC_ROOM_GRIDS].filter((g) => g.isConnected);
-    if (all[0] !== this) return [];
-    const seen = new Set();
-    return all.flatMap((g) => g._config.areas).filter((a) => { const k = typeof a === "string" ? a : a.area; return !seen.has(k) && seen.add(k); });
-  }
   set hass(hass) {
     this._hass = hass;
-    if (!HSC_ROOM_GRIDS.has(this)) {  // a grid that arrives later: the others look again
-      HSC_ROOM_GRIDS.add(this);
-      if (hscGroup("home") === "none") for (const g of HSC_ROOM_GRIDS) if (g !== this && g._hass) { g._mode = null; g.hass = g._hass; }
-    }
-    const mode = JSON.stringify([hscGroup("home"), this._areas()]);
-    if (mode !== this._mode) {
-      this._mode = mode; this._cards = null;
-      const none = hscGroup("home") === "none", sec = hscSectionOf(this), empty = !this._areas().length;
-      if (sec) { sec.style.display = none && empty ? "none" : ""; for (const hd of hscSectionHeadings(sec)) (hd.closest("hui-card") || hd).style.display = none ? "none" : ""; }
-    }
+    hscOnLayout(this, () => "home", () => { if (this._hass) this.hass = this._hass; });
+    // Home shows rooms (the cards) or devices: under each floor's own heading, every room's name and its device cards
+    if (hscGroup("home") === "none") return this._devices(hass);
+    if (this._devs) { this._devs = null; this._cards = null; }
     if (!this._cards) this._build();
     // cards or a list, as chosen on the home page
     const list = hscLayout("home") === "list", grid = this.shadowRoot.querySelector(".grid");
@@ -1613,8 +1588,34 @@ class AreaSummaryGrid extends HTMLElement {
       grid.classList.toggle("list", list); grid.classList.toggle("rows2", !list && this._config.mobile_rows === 2);
       for (const c of this._cards) c.toggleAttribute("list", list);
     }
-    hscOnLayout(this, () => "home", () => { if (this._hass) this.hass = this._hass; });
     for (const c of this._cards) c.hass = hass;
+  }
+  _devices(hass) {
+    if (!this._devs) {
+      this._cards = null;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      const base = this._config.navigation_base || "";
+      this.shadowRoot.innerHTML = `<style>
+          :host { display:block; }
+          .room + .room { margin-top:20px; }
+          .rh { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:8px; margin:0 0 10px 4px; font-size:18px; font-weight:600;
+                color: var(--primary-text-color); --mdc-icon-size:20px; border-radius:10px; }
+          .rh > ha-icon:first-child { color: var(--secondary-text-color); } .rh > ha-icon:last-child { color: var(--secondary-text-color); --mdc-icon-size:18px; }
+          .rh:hover { text-decoration:underline; } .rh:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+        </style>`;
+      this._devs = this._config.areas.map((a) => {
+        const id = typeof a === "string" ? a : a.area, ar = hass.areas[id];
+        const wrap = document.createElement("div"); wrap.className = "room";
+        wrap.innerHTML = `<button class="rh"><ha-icon icon="${esc((ar && ar.icon) || "mdi:texture-box")}"></ha-icon><span></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
+        wrap.querySelector("span").textContent = ar ? ar.name : id;
+        wrap.querySelector(".rh").addEventListener("click", () => hscNavigate(base + id));
+        const g = document.createElement("area-device-grid");
+        g.setConfig({ area: id, flat: true, automations: false, navigation_base: base });
+        wrap.appendChild(g); this.shadowRoot.appendChild(wrap);
+        return g;
+      });
+    }
+    for (const g of this._devs) g.hass = hass;
   }
   _build() {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
@@ -1689,7 +1690,7 @@ class AreaSummaryGrid extends HTMLElement {
         window.addEventListener("keydown", AREA_GRIDS.key);
       }
     }
-    this._cards = this._areas().map((a) => {
+    this._cards = this._config.areas.map((a) => {
       const el = document.createElement("area-summary-card");
       const cfg = typeof a === "string" ? { area: a } : { ...a };
       if (!cfg.navigation_path && this._config.navigation_base) cfg.navigation_path = this._config.navigation_base + cfg.area;
