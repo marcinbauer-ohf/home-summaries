@@ -281,7 +281,7 @@ class KindDeviceGrid extends HTMLElement {
     for (const v of devs) (by.get(v.area) || by.set(v.area, []).get(v.area)).push(v);
     this.shadowRoot.innerHTML = `<style>${DEVICE_CSS}${SHORTCUT_CSS}
         :host { display:block; container-type:inline-size; }${HSC_GLASS_CSS}
-        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-vm { margin-bottom:8px; }
+        .hdr { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; } .hl { min-width:0; } .hdr > .hsc-gl { margin-bottom:8px; flex:none; }
         .back { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; margin:-6px 0 8px -6px; padding:6px 10px 6px 6px;
                 border-radius:999px; font-size:14px; color: var(--secondary-text-color); --mdc-icon-size:20px; }
         .back:hover { background: rgba(var(--rgb-primary-text-color, 0,0,0), .05); }

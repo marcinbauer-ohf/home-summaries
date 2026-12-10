@@ -159,7 +159,8 @@ const climText = (t, hu) => [t !== null && t !== undefined ? `${fmt(t)}°` : nul
 // Cards or a list: one choice per kind of page (home, a room, a device type, the device dialog), kept per browser.
 // Every grid on such a page follows it, and changes as soon as the toggle is pressed anywhere.
 const HSC_LAYOUT_KEY = "hsc-layout:";
-function hscLayout(scope) { try { return localStorage.getItem(HSC_LAYOUT_KEY + scope) === "list" ? "list" : "grid"; } catch (e) { return "grid"; } }
+function hscLayout(scope) { if (scope !== "dialog") return "grid";  // dashboards are cards; the dialog can be a list
+  try { return localStorage.getItem(HSC_LAYOUT_KEY + scope) === "list" ? "list" : "grid"; } catch (e) { return "grid"; } }
 function hscSetLayout(scope, v) {
   try { localStorage.setItem(HSC_LAYOUT_KEY + scope, v); } catch (e) {}
   window.dispatchEvent(new CustomEvent("hsc-layout", { detail: { scope, layout: v } }));
@@ -195,6 +196,8 @@ function hscLayoutWire(root) {
       setTimeout(() => window.addEventListener("click", off, true));
       return;
     }
+    const tg = path.find((x) => x.dataset && x.dataset.vmToggle !== undefined);
+    if (tg) { e.stopPropagation(); hscSetGroup(tg.dataset.scope, tg.getAttribute("aria-pressed") === "true" ? "none" : "group"); return; }
     if (path.find((x) => x.dataset && x.dataset.vmClose !== undefined)) { e.stopPropagation(); closeAll(); return; }
     if (path.find((x) => x.getAttribute && x.getAttribute("aria-disabled") === "true" && x.closest && x.closest(".hsc-vmenu"))) { e.stopPropagation(); return; }
     const g = path.find((x) => x.dataset && x.dataset.vmG);
@@ -255,11 +258,8 @@ const HSC_GLASS_CSS = `
   .hsc-vmenu button > span { flex:1; }
   .hsc-vmenu button > ha-icon:last-child { color: var(--secondary-text-color); }
   @media (prefers-reduced-motion: reduce) { .hsc-vmenu { animation:none; } .hsc-gl { transition:none; } }`;
-// the view button: group by and show as, in one menu
+// the group button: one tap groups the page (Home by floor, a room by type, a type by room), the next shows it all in one grid
 function hscViewMenu(scope) {
-  const g = hscGroup(scope), l = hscLayout(scope);
-  const item = (attr, k, label, icon, on) => `<button role="menuitemradio" ${attr}="${k}" data-scope="${scope}" aria-checked="${on}"><ha-icon class="ck" icon="mdi:check"></ha-icon><span>${label}</span><ha-icon icon="${icon}"></ha-icon></button>`;
-  return `<div class="hsc-vm"><button class="hsc-gl" data-vm-open aria-haspopup="menu" aria-expanded="false" aria-label="View options" title="View options"><ha-icon icon="mdi:filter-variant"></ha-icon></button>
-    <div class="hsc-vmenu" role="menu" hidden>${(HSC_GROUPS[scope] || []).map(([k, n, i]) => item("data-vm-g", k, n, i, g === k)).join("")}
-    <hr><p>Show as</p>${item("data-lay", "grid", "Cards", "mdi:view-grid-outline", l === "grid")}${item("data-lay", "list", "List", "mdi:format-list-bulleted", l === "list")}</div></div>`;
+  const on = hscGroup(scope) !== "none";
+  return `<button class="hsc-gl" data-vm-toggle data-scope="${scope}" aria-pressed="${on}" aria-label="Group" title="${on ? "Grouped: show everything together" : "Not grouped: group"}"><ha-icon icon="${on ? "mdi:format-list-group" : "mdi:view-grid-outline"}"></ha-icon></button>`;
 }
